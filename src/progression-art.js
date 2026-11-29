@@ -17,12 +17,14 @@
         const offsetY = tier === 0 ? 0.03 : tier === 1 || tier === 3 ? 0.02 : tier === 4 ? -0.02 : 0;
         return sprite('vehicles-tier-' + (tier + 1), index, 6, 5, size, 'vehicle-insignia mastery-' + step, 1.12, offsetX, offsetY);
     };
-    window.leagueInsignia = (league, index, size = 120) => sprite('leagues-v3', Math.max(0, Math.min(11, index)), 4, 3, size);
+    window.leagueInsignia = (_league, index, size = 120) =>
+        '<img class="progression-sprite league-insignia" alt="League insignia" width="' + size +
+        '" height="' + size + '" src="' + window.gameEmblemImage('league', index) + '">';
     // The profile header is rendered by main.js, before the reward scripts load.
     window.leagueAvatarMarkup = (id, size) => {
         const match = /^league:(\d+)$/.exec(id || '');
         const index = match ? Number(match[1]) : 0;
-        return index >= 1 && index <= 11 ? window.leagueInsignia(null, index, size) : '';
+        return index >= 1 && index <= 15 ? window.leagueInsignia(null, index, size) : '';
     };
     window.tankRoadAvatarMarkup = (id, size) => {
         const match = /^tank-road:([a-zA-Z]+):(750|1750|3500|5000|10000)$/.exec(id || '');

@@ -13,7 +13,7 @@
     const MAX_ALLIES   = 50;          // max ally spawn points per map
     const STORAGE_KEY  = 'me_maps';  // localStorage key for saved maps
     const MEG_VERSION  = 1;          // .meg file format version
-    const BIOMES = ['forest', 'snow', 'desert', 'swamp', 'rain', 'night', 'lava'];
+    const BIOMES = ['forest', 'snow', 'desert', 'swamp', 'rain', 'night', 'lava', 'coast', 'steppe', 'tundra', 'mushroom', 'canyon', 'wasteland'];
     const BOT_FIELDS = {
         tankType: ['meBotTank', 'meUseTank'], health: ['meBotHealth', 'meUseHealth'],
         customName: ['meBotName', 'meUseName'], customLabel: ['meBotLabel', 'meUseLabel'],
@@ -361,7 +361,7 @@
         if (!data || typeof data !== 'object') return 'Неверный формат файла';
         if (data.v !== MEG_VERSION)            return 'Неподдерживаемая версия .meg';
         if (!Array.isArray(data.objects))      return 'Нет данных объектов';
-        if (data.terrainType !== undefined && !BIOMES.includes(data.terrainType)) return 'Неизвестный биом';
+        if (data.terrainType !== undefined && data.terrainType !== 'tropics' && !BIOMES.includes(data.terrainType)) return 'Неизвестный биом';
         if (data.enemyMode !== undefined && !['group', 'solo', 'custom'].includes(data.enemyMode)) return 'Неизвестный режим команд';
         for (const key of ['customWinMsg', 'customLoseMsg']) {
             const value = data[key];
@@ -540,7 +540,8 @@
         ctx.translate(camX, camY);
         ctx.scale(zoom, zoom);
 
-        GameTerrain.drawGround(ctx, -camX / zoom, -camY / zoom, canvas.width / zoom, canvas.height / zoom, editorTerrain);
+        GameTerrain.drawGround(ctx, -camX / zoom, -camY / zoom, canvas.width / zoom, canvas.height / zoom,
+            editorTerrain, 0, meObjects, true, curWorldW, curWorldH);
 
         // Grid lines
         ctx.strokeStyle = 'rgba(0,0,0,0.2)';
@@ -817,7 +818,7 @@
                     }
                     // Restore enemy mode
                     enemyMode = map.enemyMode || 'group';
-                    editorTerrain = map.terrainType || 'forest';
+                    editorTerrain = GameTerrain.normalize(map.terrainType);
                     if (biomeSelect) biomeSelect.value = editorTerrain;
                     if (enemyModeSelect) enemyModeSelect.value = enemyMode;
                     // Restore custom messages
@@ -912,7 +913,7 @@
             }
             // Restore enemy mode
             enemyMode = data.enemyMode || 'group';
-            editorTerrain = data.terrainType || 'forest';
+            editorTerrain = GameTerrain.normalize(data.terrainType);
             if (biomeSelect) biomeSelect.value = editorTerrain;
             if (enemyModeSelect) enemyModeSelect.value = enemyMode;
             // Restore custom messages

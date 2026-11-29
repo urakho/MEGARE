@@ -2,34 +2,33 @@
 (() => {
     const backgrounds = [];
     const rules = [];
-    TROPHY_LEAGUES.forEach((league, index) => {
-        if (!index) return;
-        const id = 'league-' + index;
+    const retiredCosmetics = [
+        { id: 7, name: 'Титановая Лига', color: '#b7b0df' },
+        { id: 8, name: 'Лига Легенд', color: '#f38b56' },
+        { id: 9, name: 'Мифическая Лига', color: '#d787ed' }
+    ];
+    for (const league of [...TROPHY_LEAGUES, ...retiredCosmetics]) {
+        if (!league.id) continue;
+        const id = 'league-' + league.id;
         backgrounds.push(id);
         PROFILE_BACKGROUNDS[id] = league.name;
-        const x = (index - 1) % 4 * 100 / 3;
-        const y = Math.floor((index - 1) / 4) * 50;
-        rules.push(`.profile-bg--${id}{--unique-league-color:${league.color};--unique-league-angle:${100 + index * 13}deg;--unique-league-spacing:${10 + index * 3}px}.profile-bg--${id}::after{background-position:${x}% ${y}%}`);
-    });
+        const art = window.leagueBackgroundImage(league.id);
+        rules.push(`.profile-bg--${id}{--unique-league-color:${league.color};--league-background:url("${art}")}`);
+    }
     window.UNIQUE_LEAGUE_BACKGROUNDS = backgrounds;
     const style = document.createElement('style');
     style.textContent = rules.join('\n');
     document.head.appendChild(style);
-    window.leagueAvatarMarkup = (id, size) => {
-        const index = Number(id.slice(7));
-        if (!Number.isInteger(index) || index < 1 || index >= TROPHY_LEAGUES.length) return '';
-        return window.leagueInsignia(TROPHY_LEAGUES[index], index, size);
-    };
-    window.claimLeagueCosmetics = index => {
-        if (!Number.isInteger(index) || index < 1 || index >= TROPHY_LEAGUES.length || trophies < TROPHY_LEAGUES[index].base) return;
-        const league = TROPHY_LEAGUES[index];
-        _unlockAvatar('league:' + index);
+    window.claimLeagueCosmetics = leagueId => {
+        const league = TROPHY_LEAGUES.find(item => item.id === leagueId);
+        if (!league?.id || trophies < league.base) return;
+        _unlockAvatar('league:' + leagueId);
         const unlocks = _getBackgroundUnlocks();
-        const id = 'league-' + index;
+        const id = 'league-' + leagueId;
         if (!unlocks.includes(id)) unlocks.push(id);
         localStorage.setItem('tankBackgroundUnlocks', JSON.stringify(unlocks));
         window.showProgressionRewards([
-            { title: 'УНИКАЛЬНАЯ ИКОНКА', label: league.name, leagueColor: league.color, art: window.leagueAvatarMarkup('league:' + index, 150) },
+            { title: 'УНИКАЛЬНАЯ ИКОНКА', label: league.name, leagueColor: league.color, art: window.leagueAvatarMarkup('league:' + leagueId, 150) },
             { title: 'УНИКАЛЬНЫЙ ФОН', label: league.name, leagueColor: league.color, background: true, art: `<div class="profile-background-option profile-bg--${id} unique-league-reveal"></div>` }
         ]);
     };

@@ -80,7 +80,7 @@ test('character previews pause behind tank details and resume after closing them
     ctx.airTankCtx = paint;
     ctx.airTankPreview = canvas;
     vm.runInContext(section(tanks, 'function stopCharacterPreviewAnimations()', 'function drawFrozenOverlay('), ctx);
-    vm.runInContext(section(tanks, 'function drawCharacterPreviews()', 'let menuBackdropWidth'), ctx);
+    vm.runInContext(section(tanks, 'function drawCharacterPreviews()', 'let poisonMistSprite'), ctx);
     ctx.drawCharacterPreviews();
     nextFrame(40);
     assert.equal(draws, 2);
@@ -127,12 +127,12 @@ test('one loop renders and catches up after a slow frame, without simulating pau
     listeners.visibilitychange();
 });
 
-test('cached menu rendering does not schedule a second world loop', () => {
+test('hidden menu battle rendering does not schedule another world loop', () => {
     let frames = 0, previews = 0;
     const objects = [];
     const ctx = vm.createContext({
         gameState: 'menu', mainMenu: { style: { display: 'flex' } }, canvas: { width: 800, height: 600 }, objects,
-        menuBackdropWidth: 800, menuBackdropHeight: 600, menuBackdropObjects: objects, menuBackdropObjectCount: 0,
+        menuBattleVisible: () => false, menuSpectator: {},
         drawPreview: () => { previews++; }, updateCoinDisplay: () => {}, requestAnimationFrame: () => { frames++; }
     });
     vm.runInContext(section(tanks, 'function renderGameFrame()', 'let drawLoopStarted = false;'), ctx);
@@ -166,7 +166,7 @@ test('drawing starts and renders again when window is the global object', () => 
     const objects = [];
     const ctx = vm.createContext({
         gameState: 'menu', mainMenu: { style: { display: 'flex' } }, canvas: { width: 800, height: 600 }, objects,
-        menuBackdropWidth: 800, menuBackdropHeight: 600, menuBackdropObjects: objects, menuBackdropObjectCount: 0,
+        menuBattleVisible: () => true, menuSpectator: null,
         drawPreview: () => { previews++; }, updateCoinDisplay: () => {}, requestAnimationFrame: () => { scheduled++; }
     });
     ctx.window = ctx;

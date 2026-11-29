@@ -148,7 +148,7 @@ test('custom map restart resets mech combat state and preserves placed obstacles
     const box = { type: 'box', x: 110, y: 62, w: 50, h: 50 };
     const spawn = { x: 50, y: 50, w: 50, h: 50 };
     window.startCustomMapMode([box], 900, 700, [{ x: 500, y: 300, w: 50, h: 50 }], [], spawn, 'group', '', '');
-    assert.equal(window.currentTerrain, 'rain');
+    assert.equal(window.currentTerrain, 'wasteland');
     assert.equal(context.tank.mechEnergy, 110);
     assert.equal(context.tank.mechBurstShots, 0);
     assert.equal(context.tank.heat, 0);
@@ -178,7 +178,7 @@ test('custom map restart resets mech combat state and preserves placed obstacles
     const neutral = { id: 'neutral', type: 'neutral', x: 600, y: 400, w: 50, h: 50, tankType: 'ice' };
     const rules = [{ when: 'timer', seconds: 5, targets: ['guard'], changes: { type: 'ally' } }];
     for (let restart = 0; restart < 2; restart++) {
-        window.startCustomMapMode([box], 900, 700, [enemy, neutral], [ally], spawn, 'custom', '', '', 'snow', rules);
+        window.startCustomMapMode([box], 900, 700, [enemy, neutral], [ally], spawn, 'custom', '', '', 'coast', rules);
         assert.equal(context.enemies.length, 1, 'legacy neutral spawn is discarded');
         assert.equal(context.enemies[0].tankType, 'pyro');
         assert.equal(context.enemies[0].hp, 1200);
@@ -187,8 +187,8 @@ test('custom map restart resets mech combat state and preserves placed obstacles
         assert.equal(context.enemies[0].team, 3);
         assert.equal(context.enemies[0].customName, 'Guard');
         assert.equal(context.enemies[0].customLabel, 'Hold position');
-        assert.equal(window.currentTerrain, 'snow');
-        assert.equal(window._customMapParams.terrainType, 'snow');
+        assert.equal(window.currentTerrain, 'coast');
+        assert.equal(window._customMapParams.terrainType, 'coast');
         assert.equal(window._customMapTriggerState.ticks, 0);
         assert.equal(window._customMapTriggerState.fired.size, 0);
         assert.equal(window._customMapTriggerState.units.get('guard'), context.enemies[0]);
@@ -554,6 +554,8 @@ test('map import rejects invalid objects and obstacles overlapping player spawn'
     loadMapRules(context);
     vm.runInNewContext(section(editor, '    function validateMegData(data)', '    function pushUndo('), context);
     const validate = objects => context.validateMegData({ v: 1, worldW: 900, worldH: 700, objects });
+    assert.equal(context.validateMegData({ v: 1, objects: [], terrainType: 'tropics' }), null);
+    assert.equal(typeof context.validateMegData({ v: 1, objects: [], terrainType: 'unknown' }), 'string');
     assert.equal(typeof validate([null]), 'string');
     assert.equal(typeof validate([{ type: 'wall', x: 0, y: 0, w: -10, h: 50 }]), 'string');
     assert.equal(typeof validate([{ type: 'wall', x: 0, y: 0, w: 50, h: 50 },
@@ -632,14 +634,15 @@ test('importing a map with an existing name keeps both maps', () => {
     context.importMeg(JSON.stringify({ name: 'Arena', objects: [{ type: 'player', x: 50, y: 50, w: 50, h: 50 },
         { type: 'enemy', id: 'guard', x: 300, y: 200, w: 50, h: 50, tankType: 'pyro', health: 2000, customName: 'Guard', team: 3 },
         { type: 'ally', id: 'friend', x: 100, y: 100, w: 50, h: 50, tankType: 'mechRocket', customLabel: 'Escort' }],
-        worldW: 900, worldH: 700, enemyMode: 'custom', terrainType: 'snow', customWinMsg: 'Новая победа',
+        worldW: 900, worldH: 700, enemyMode: 'custom', terrainType: 'tropics', customWinMsg: 'Новая победа',
         triggers: [{ when: 'destroyed', sourceId: 'guard', targets: ['friend'], changes: { type: 'enemy' } }] }));
     const maps = JSON.parse(store.get('me_maps'));
     assert.ok(maps.Arena);
     assert.ok(maps['Arena (импорт 2)']);
     assert.deepEqual(maps['Arena (импорт 2)'].customWinMsg, ['Новая победа']);
     assert.equal(context.nameInput.value, 'Arena (импорт 2)');
-    assert.equal(maps['Arena (импорт 2)'].terrainType, 'snow');
+    assert.equal(maps['Arena (импорт 2)'].terrainType, 'forest');
+    assert.equal(context.biomeSelect.value, 'forest');
     assert.equal(maps['Arena (импорт 2)'].objects[1].tankType, 'pyro');
     assert.equal(maps['Arena (импорт 2)'].objects[2].tankType, 'mechRocket');
     assert.equal(maps['Arena (импорт 2)'].objects[1].health, 2000);

@@ -1,0 +1,35 @@
+# External asset sources
+
+This register records the provenance of external materials used in MEGARE and supplies attribution for future in-game credits. Record the original source page even when a file is renamed or converted. Mark missing information as unverified.
+
+## Music
+
+| Asset and use | Source | Site | Author | License or terms |
+| --- | --- | --- | --- | --- |
+| `music/main-menu.wav` — main menu | [Menu Music](https://opengameart.org/content/menu-music) | OpenGameArt.org | [mrpoly](https://opengameart.org/users/mrpoly) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) as listed by the uploader. The original `awesomeness.wav` is included under a new filename. The uploader describes the track as a composition assembled from several GarageBand loops. [Apple's terms for loops in compositions](https://support.apple.com/en-us/102034). |
+| `music/mp3/tank.mp3` — single battle | [Один Против Всех](https://suno.com/song/8fd5973a-b679-46d8-aad5-61ac4764dd38) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/fight.mp3` — one against all | [Железный Марш Пиксельных Танков](https://suno.com/song/91182778-738d-4ede-9f92-fd8884a8e341) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/duel.mp3` — duel | [Дуэль Танк Один на Один](https://suno.com/song/4827e463-2aae-4132-9422-f93d0efc99e8) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/team.mp3` — team battle | [Танковый Марш 8-бит](https://suno.com/song/a0b0c0ab-6a18-46f0-abfb-63fc36f364cc) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/exfight.mp3` — vehicle trial | [Тренировочный бой](https://suno.com/song/df8c0cfa-37a5-4793-9bdc-37ee98799e4f) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/boss.mp3` — boss fight | [Битва стальных титанов](https://suno.com/song/505577ef-e4ff-438c-a10d-253589b0c964) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+| `music/mp3/angryboss.mp3` — final boss phase | [Битва стальных титанов](https://suno.com/song/1ed92bfb-d0cb-498d-8fb0-e7bcc1a5bb18) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |
+
+Suno titles, profile name, and source URLs come from the embedded MP3 tags. The tags do not identify the applicable plan, download status, or usage rights for each recording. Suno currently describes trial downloads as personal and noncommercial and qualifying paid downloads as eligible for commercial use. These general terms do not establish the rights for the bundled recordings. [Suno download and licensing FAQ](https://help.suno.com/en/articles/13614785).
+
+## Artwork
+
+| Asset and use | Source | Site | Author | License or terms |
+| --- | --- | --- | --- | --- |
+| Tabler icon artwork in `pictures/svg/profile-icons.svg` | [Tabler Icons](https://github.com/tabler/tabler-icons) | GitHub | Paweł Kuna | [MIT](https://github.com/tabler/tabler-icons/blob/main/LICENSE). The [bundled notice](../pictures/svg/TABLER-LICENSE.txt) contains the copyright and license text. |
+| Vehicle insignia atlases in `pictures/png/progression/` | Generated for MEGARE with ImageGen | OpenAI | MEGARE project | No asset-specific license recorded. |
+
+The repository does not document the original source or license of the legacy raster menu icons in `pictures/png/icons-png/menu-icons/`, profile icons in `pictures/png/icons-png/profile icons/`, or profile backgrounds in `pictures/png/rare-backgrounds/` and `pictures/png/profile-bg-*.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
+
+## Retired materials
+
+The former ImageGen league insignia and background atlases remain in the repository. The game uses original Canvas emblems and CSS backgrounds in their place.
+
+| Former file | Source | Site | Author | License or terms |
+| --- | --- | --- | --- | --- |
+| `music/mp3/menu.mp3` — former main menu music | [Стальной Штурм](https://suno.com/song/96654482-1d69-4f74-a7cf-e8fbd2dfed2f) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |

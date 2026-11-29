@@ -32,6 +32,59 @@ function bullet(team, type = 'normal', damage = 100) {
         life: 20, team, owner: team === 1 ? 'enemy' : 'player', type, damage };
 }
 
+test('the first mushroom stops the shot before a second mushroom or target', () => {
+    const battle = makeBattle();
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'terrain.js'), 'utf8'), battle);
+    battle.GameTerrain = battle.window.GameTerrain;
+    battle.window.currentTerrain = 'mushroom';
+    const target = { ...battle.tank, x: 215, y: 158 };
+    battle.enemies.push({ ...target, team: 1 });
+    const shot = { ...bullet(0), x: 135, y: 176, vx: 96 };
+    battle.bullets.push(shot);
+    battle.runBulletTick();
+    assert.equal(battle.bullets.length, 0);
+    assert.ok(shot.x > 135 && shot.x < 180);
+    assert.equal(battle.enemies[0].hp, target.hp);
+    // A mushroom still absorbs another shot while its first cloud is active.
+    battle.bullets.push({ ...shot, x: 135 });
+    battle.runBulletTick();
+    assert.equal(battle.bullets.length, 0);
+});
+
+test('rising tides extinguish wood and stop Pyro burn on flooded targets', () => {
+    const battle = makeBattle();
+    const terrain = fs.readFileSync(path.join(__dirname, '..', 'src', 'terrain.js'), 'utf8');
+    vm.runInContext(terrain, battle);
+    battle.GameTerrain = battle.window.GameTerrain;
+    battle.window.currentTerrain = 'coast';
+    const wall = { type: 'woodenWall', x: 100, y: 425, w: 50, h: 50, hp: 300 };
+    const dryWall = { ...wall, y: 850 };
+    const legionary = { x: 340, y: 450, w: 20, h: 20, romanSummon: 'legionary' };
+    battle.igniteWoodenWall(wall);
+    assert.equal(wall.burning, true);
+    const terrainTick = () => battle.GameTerrain.updateMovement(battle.tank, [], [], 'normal');
+    for (let i = 0; i < 1120; i++) terrainTick();
+    battle.updateWoodenWallBurn(wall);
+    assert.equal(wall.hp, 300);
+    assert.equal(wall.burning, false);
+    assert.equal(wall.burnTimer, 0);
+    battle.igniteWoodenWall(wall);
+    battle.igniteWoodenWall(dryWall);
+    assert.equal(wall.burning, false);
+    assert.equal(dryWall.burning, true);
+    battle.bullets.push({ ...bullet(1, 'pyroBullet', 70), x: 514, y: 514 });
+    battle.runBulletTick();
+    assert.equal(battle.tank.hp, 230);
+    assert.equal(battle.tank.burnTimer, 0);
+    battle.applyPyroBurn(legionary);
+    assert.equal(legionary.burnTimer, 0);
+    for (let i = 1120; i < 2520; i++) terrainTick();
+    battle.igniteWoodenWall(wall);
+    battle.applyPyroBurn(battle.tank);
+    assert.equal(wall.burning, true);
+    assert.equal(battle.tank.burnTimer, 300);
+});
+
 test('allied groups damage other groups while every group stays friendly to the player', () => {
     for (const team of [0, -1, -2, 1]) {
         const battle = makeBattle();
@@ -694,6 +747,24 @@ test('ice ultimate immediately freezes targets in range before they can escape',
     assert.equal(friendly.paralyzed, undefined);
     assert.equal(iceTank.paralyzed, undefined);
     assert.equal(distant.paralyzed, undefined);
+});
+
+test('ice ultimate chooses sea ice only when cast in coastal water and keeps its radius', () => {
+    const battle = makeBattle();
+    const terrain = fs.readFileSync(path.join(__dirname, '..', 'src', 'terrain.js'), 'utf8');
+    vm.runInContext(terrain, battle);
+    battle.GameTerrain = battle.window.GameTerrain;
+    battle.window.currentTerrain = 'coast';
+    battle.createIceNova(250, 10, 220, 0);
+    battle.createIceNova(250, 300, 220, 0);
+    battle.window.currentTerrain = 'snow';
+    battle.createIceNova(250, 10, 220, 0);
+    const [sea, shore, snow] = battle.objects;
+    assert.equal(sea.coastalIce, true);
+    assert.equal(shore.coastalIce, false);
+    assert.equal(snow.coastalIce, false);
+    assert.ok(battle.objects.every(field => field.radius === 220));
+    assert.deepEqual(sea.cells, snow.cells);
 });
 
 test('burovoy drill deals 40 damage per second and paralyzes only hostile tanks it touches', () => {

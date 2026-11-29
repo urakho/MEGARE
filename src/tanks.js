@@ -4289,6 +4289,54 @@ function drawFrozenOverlay(ctx, x, y, w, h, life) {
     ctx.restore();
 }
 
+function drawTundraSnow(ctx, unit, unitType) {
+    if (unitType === 'ice' || unit.burovoyBurrowActive || GameTerrain.current() !== 'tundra') return;
+    const cold = GameTerrain.tundraChill(unit);
+    if (cold <= 0) return;
+    const w = unit.w, h = unit.h;
+    const motion = GameTerrain.getMotion(unit);
+    const seed = motion.snowSeed || 0;
+    ctx.save();
+    ctx.rotate(motion.angle || 0);
+    ctx.scale(seed < 0.5 ? -1 : 1, seed < 0.26 || seed > 0.76 ? -1 : 1);
+    for (const [x, y, length, depth, angle, threshold] of [
+        [-0.07, -0.261, 0.31, 0.092, -0.05, 0],
+        [-0.18, 0.237, 0.22, 0.107, 0.09, 0.12],
+        [0.21, 0.221, 0.12, 0.071, -0.17, 0.3],
+        [-0.34, -0.045, 0.14, 0.053, Math.PI / 2, 0.43]
+    ]) {
+        const growth = Math.max(0, (cold - threshold) / (1 - threshold));
+        if (growth <= 0) continue;
+        const variation = Math.sin(seed * 28 + x * 11 + y * 23);
+        const rx = w * length * (0.47 + growth * 0.53) * (1 + variation * 0.24);
+        const ry = h * depth * (0.36 + growth * 0.64) * (1 - variation * 0.19);
+        ctx.save(); ctx.translate(w * (x + variation * 0.035), h * (y - variation * 0.026));
+        ctx.rotate(angle + variation * 0.14);
+        ctx.globalAlpha = Math.min(1, growth * 2.1);
+        const snow = ctx.createLinearGradient(0, -ry, 0, ry);
+        snow.addColorStop(0, '#f6fcfa');
+        snow.addColorStop(0.46, '#e9f4f1');
+        snow.addColorStop(1, '#89aeb9');
+        ctx.fillStyle = snow;
+        ctx.beginPath(); ctx.moveTo(-rx, -ry * 0.19);
+        ctx.bezierCurveTo(-rx * 0.67, -ry * 1.07, -rx * 0.44, -ry * 0.53, -rx * 0.18, -ry * 0.69);
+        ctx.bezierCurveTo(rx * 0.32, -ry * 1.08, rx * 0.51, -ry * 0.24, rx, -ry * 0.04);
+        ctx.bezierCurveTo(rx * 0.72, ry * 0.21, rx * 0.68, ry * 0.91, rx * 0.29, ry * 0.68);
+        ctx.bezierCurveTo(-rx * 0.04, ry * 0.5, -rx * 0.21, ry * 1.07, -rx * 0.51, ry * 0.53);
+        ctx.bezierCurveTo(-rx * 0.73, ry * 0.72, -rx * 0.92, ry * 0.29, -rx, -ry * 0.19);
+        ctx.closePath(); ctx.fill();
+        for (let i = 0; i < 7; i++) {
+            const px = (i - 3) * rx * 0.27;
+            const py = ry * (0.63 + (i * 7 % 11) * 0.085);
+            const grain = Math.min(w, h) * (0.009 + i % 3 * 0.005);
+            ctx.fillStyle = i % 3 ? '#e7f3f1c4' : '#aecfdaab';
+            ctx.fillRect(px, py, grain * 1.5, grain);
+        }
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 function drawIceSlowOverlay(ctx, x, y, w, h, life, unit) {
     const alpha = Math.min(1, life / 24);
     if (unit._iceVisualSeed === undefined) unit._iceVisualSeed = Math.random() * 1000;
@@ -4511,6 +4559,54 @@ function drawBurovoyBurrowCracks(ctx, unit) {
     ctx.restore();
 }
 
+function drawCoastalIceField(ctx, obj, elapsed, freezeInTicks, thawOutTicks) {
+    const radius = obj.radius;
+    if (!(radius > 0)) return;
+    const span = Math.max(0, Math.min(1, (elapsed + 4) / freezeInTicks));
+    const thaw = Math.min(1, obj.life / thawOutTicks);
+    if (span <= 0 || thaw <= 0) return;
+    ctx.save();
+    ctx.translate(obj.x, obj.y);
+    const reach = radius * span;
+    const edges = [];
+    for (let i = 0; i < 72; i++) {
+        const angle = i * Math.PI / 36;
+        const edge = reach * (0.97 + 0.014 * Math.sin(angle * 7) + 0.013 * Math.cos(angle * 19));
+        edges.push([Math.cos(angle) * edge, Math.sin(angle) * edge]);
+    }
+    ctx.beginPath(); ctx.moveTo(...edges[0]);
+    for (const point of edges) ctx.lineTo(...point);
+    ctx.closePath();
+    const ice = ctx.createRadialGradient(-reach * 0.19, -reach * 0.23, 0, 0, 0, reach);
+    ice.addColorStop(0, '#e5fff2d4'); ice.addColorStop(0.36, '#93dfdfba');
+    ice.addColorStop(0.82, '#418da6b3'); ice.addColorStop(0.96, '#71c5cdbb'); ice.addColorStop(1, '#bdf6ece2');
+    ctx.globalAlpha = thaw; ctx.fillStyle = ice; ctx.fill();
+    ctx.strokeStyle = '#cbfff28f'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.clip();
+    for (let i = 0; i < 9; i++) {
+        const angle = i * Math.PI * 2 / 9 + Math.sin(i * 5.2) * 0.16;
+        ctx.save(); ctx.rotate(angle);
+        const middle = reach * (0.34 + (i % 3) * 0.086), fork = reach * (0.08 + (i % 4) * 0.037);
+        const side = i % 2 ? -1 : 1;
+        ctx.fillStyle = i % 2 ? '#d2fffa26' : '#174d752b';
+        ctx.beginPath(); ctx.moveTo(reach * 0.08, 0); ctx.lineTo(middle, fork * side);
+        ctx.lineTo(reach, reach * 0.2 * side); ctx.lineTo(reach, -reach * 0.13 * side);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(reach * 0.08, 0); ctx.lineTo(middle * 0.54, -fork * 0.43 * side);
+        ctx.lineTo(middle, fork * side); ctx.lineTo(reach * 0.77, -fork * 0.34 * side); ctx.lineTo(reach, fork * side);
+        ctx.moveTo(middle, fork * side); ctx.lineTo(reach * 0.68, fork * 1.52 * side);
+        ctx.lineTo(reach * 0.91, fork * 2.47 * side);
+        ctx.strokeStyle = '#1462819c'; ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.translate(0, -1.2); ctx.strokeStyle = '#e6fff6c4'; ctx.lineWidth = 0.9; ctx.stroke();
+        ctx.restore();
+    }
+    const glint = ctx.createLinearGradient(-reach * 0.7, -reach, reach * 0.3, reach * 0.65);
+    glint.addColorStop(0, '#e4fff300'); glint.addColorStop(0.33, '#c0fff025');
+    glint.addColorStop(0.45, '#edfff259'); glint.addColorStop(0.51, '#e4fff300');
+    ctx.fillStyle = glint; ctx.fillRect(-reach, -reach, reach * 2, reach * 2);
+    ctx.restore();
+}
+
 function drawIceFieldGround(ctx, obj) {
     if (!obj) return;
     const maxLife = obj.maxLife || 240;
@@ -4527,6 +4623,12 @@ function drawIceFieldGround(ctx, obj) {
     ctx.beginPath();
     ctx.rect(0, 0, worldWidth, worldHeight);
     ctx.clip();
+
+    if (obj.coastalIce) {
+        drawCoastalIceField(ctx, obj, elapsed, freezeInTicks, thawOutTicks);
+        ctx.restore();
+        return;
+    }
 
     const fieldFreeze = Math.max(0, Math.min(1, elapsed / Math.max(16, freezeInTicks)));
     const fieldThaw = Math.max(0, Math.min(1, (obj.life || 0) / Math.max(18, thawOutTicks)));
@@ -4993,10 +5095,6 @@ function drawCharacterPreviews() {
 
 }
 
-let menuBackdropWidth = 0;
-let menuBackdropHeight = 0;
-let menuBackdropObjects = null;
-let menuBackdropObjectCount = 0;
 let poisonMistSprite = null;
 
 function getPoisonMistSprite() {
@@ -5376,7 +5474,9 @@ function drawOrdnanceExplosion(ctx, obj) {
 const terrainDebrisWoodPalettes = {
     forest: ['#976b40', '#503922', '#cca273'], rain: ['#715333', '#382d21', '#a38960'],
     snow: ['#c7b793', '#756b54', '#ede0bd'], desert: ['#ab704a', '#633f2d', '#d6a67b'],
-    swamp: ['#7b644a', '#3f392c', '#ad9873'], lava: ['#403830', '#211e1b', '#76624b']
+    swamp: ['#7b644a', '#3f392c', '#ad9873'], lava: ['#403830', '#211e1b', '#76624b'],
+    coast: ['#935747', '#553536', '#c2a18e'],
+    steppe: ['#a37d4e', '#61472e', '#d0ae76'], tundra: ['#c9bba0', '#736c5f', '#ede3cc']
 };
 
 function drawTerrainDebris(ctx, obj) {
@@ -6423,7 +6523,11 @@ function updateImmersionPresentation(unit, biome, frame, motionStrength) {
     const frozen = (unit.frozenEffect || 0) > 0;
     const cold = frozen || !!unit.iceSlowed || (unit.iceSlowedTime || 0) > 0;
     const heatHit = frame >= unit._immersionHeatFrame && frame - unit._immersionHeatFrame < 45;
-    const pyroBurn = !!unit.burning && (unit.burnTimer || 0) > 0;
+    const flooded = biome === 'coast' && GameTerrain.isFlooded(unit, biome);
+    const pyroBurn = !flooded && !!unit.burning && (unit.burnTimer || 0) > 0;
+    if (flooded && state.pyro > 0) {
+        state.pyro = 0; state.smoke.length = 0; state.smokeClock = 0;
+    }
     const drilling = !!unit.burovoyDrillParalysis;
     if (drilling && !state.drilling) state.drillSeed = Math.floor(Math.random() * 4294967296);
     state.drilling = drilling;
@@ -7363,6 +7467,7 @@ function drawImmersionEffects(ctx, width, height, unit) {
         const state = updateImmersionPresentation(unit, biome, window.frameCount || 0, GameTerrain.getMotion(unit).strength || 0);
         if (state) {
             const time = (window.frameCount || 0) / 60;
+            GameTerrain.drawBiomeImmersion(ctx, width, height, unit, biome, tankType);
             for (const type of ['snow', 'swamp']) if (state[type] > 0.005) {
                 ctx.globalAlpha = state[type];
                 const drift = type === 'swamp' ? Math.sin(time * 0.3) * 2 : 0;
@@ -7414,15 +7519,12 @@ function drawImmersionEffects(ctx, width, height, unit) {
 }
 
 function renderGameFrame() {
-    const isMenuBackdrop = gameState === 'menu' && mainMenu && mainMenu.style.display !== 'none';
-    if (isMenuBackdrop && menuBackdropWidth === canvas.width &&
-        menuBackdropHeight === canvas.height && menuBackdropObjects === objects &&
-        menuBackdropObjectCount === objects.length) {
+    const spectating = gameState === 'menu';
+    if (spectating && (!menuBattleVisible() || !menuSpectator)) {
         drawPreview();
         updateCoinDisplay();
         return;
     }
-    menuBackdropWidth = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     // ensure normal drawing mode
     ctx.globalCompositeOperation = 'source-over';
@@ -7432,16 +7534,18 @@ function renderGameFrame() {
     let camY = 0;
     let cameraTranslated = false;
 
-    if (cameraFollow) {
-        const offsetX = canvas.width/2 - (tank.x + tank.w/2);
-        const offsetY = canvas.height/2 - (tank.y + tank.h/2);
+    if (cameraFollow || spectating) {
+        const viewer = spectating ? menuSpectator : tank;
+        const offsetX = canvas.width/2 - (viewer.x + viewer.w/2);
+        const focusY = canvas.height * (spectating && canvas.width >= canvas.height ? 0.32 : 0.5);
+        const offsetY = focusY - (viewer.y + viewer.h/2);
 
         ctx.save();
         ctx.translate(offsetX, offsetY);
         cameraTranslated = true;
 
-        camX = tank.x + tank.w/2 - canvas.width/2;
-        camY = tank.y + tank.h/2 - canvas.height/2;
+        camX = -offsetX;
+        camY = -offsetY;
         // Expose to mobile controls
         window._camX = camX;
         window._camY = camY;
@@ -7465,7 +7569,7 @@ function renderGameFrame() {
 
     // 1. Фон (сетка)
     GameTerrain.drawGround(ctx, viewLeft, viewTop, viewRight - viewLeft, viewBottom - viewTop);
-    if ((currentMode !== 'training' || gameState !== 'playing') && GameTerrain.current() !== 'lava') {
+    if (!spectating && (currentMode !== 'training' || gameState !== 'playing') && GameTerrain.current() !== 'lava') {
         drawWorldGrid(viewLeft, viewRight, viewTop, viewBottom);
     }
 
@@ -9345,7 +9449,11 @@ function renderGameFrame() {
 
     // 4. Враги
     allies.forEach(a => {
-        if (!a || !a.alive || !isVisible(a.x, a.y, a.w, a.h) || !GameTerrain.canSee(tank, a, objects)) return;
+        if (!a || !a.alive || !isVisible(a.x, a.y, a.w, a.h)) return;
+        const opacity = GameTerrain.vehicleVisibility(tank, a, objects);
+        if (opacity <= 0) return;
+        ctx.save();
+        ctx.globalAlpha *= opacity;
         ctx.save();
         ctx.translate(a.x + a.w/2, a.y + a.h/2);
         // Draw mirror shield for ally bots
@@ -9375,6 +9483,7 @@ function renderGameFrame() {
         }
         const _aBurovoyDrill = getBurovoyDrillRenderState(a);
         drawTankOn(ctx, 0, 0, a.w, a.h, a.color || '#888', a.turretAngle || 0, 1, a.tankType || 'normal', { heat: a.heat, overheated: a.overheated, spartanRage: a.hp < (a.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(a), burovoyDrillAnim: _aBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _aBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _aBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _aBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _aBurovoyDrill.burovoyDrillHit, isMyasnoyBody: !!(a.isMyasnoyBody) }, GameTerrain.getMotion(a));
+        drawTundraSnow(ctx, a, a.tankType);
         drawTankDamage(ctx, a);
         drawEmbeddedProjectiles(ctx, a);
         drawSandCurseOverlay(ctx, Math.max(a.w, a.h) * 0.85, a.sandCurseTimer || 0);
@@ -9413,6 +9522,7 @@ function renderGameFrame() {
         ctx.fillText(Math.ceil(a.hp) + '/' + maxAllyHp, a.x + a.w / 2, a.y - 7);
         drawReloadBar(ctx, a, a.tankType, '#86aebd');
         drawCustomBotLabel(ctx, a);
+        ctx.restore();
     });
 
     // Helper for beam drawing (applied to all)
@@ -9526,7 +9636,7 @@ function renderGameFrame() {
     // Draw beams for all known entities
     allies.forEach(a => drawUnitBeam(a));
     enemies.forEach(e => drawUnitBeam(e));
-    if (tank.alive !== false) drawUnitBeam(tank);
+    if (!spectating && tank.alive !== false) drawUnitBeam(tank);
 
     // ── Water jet stream renderer ─────────────────────────────────────────
     function drawUnitWaterjet(unit) {
@@ -9666,12 +9776,16 @@ function renderGameFrame() {
     }
     allies.forEach(a => drawUnitWaterjet(a));
     enemies.forEach(e => drawUnitWaterjet(e));
-    if (tank.alive !== false) drawUnitWaterjet(tank);
+    if (!spectating && tank.alive !== false) drawUnitWaterjet(tank);
 
     enemies.forEach(enemy => {
-        if (!enemy || !enemy.alive || !isVisible(enemy.x, enemy.y, enemy.w, enemy.h) || !GameTerrain.canSee(tank, enemy, objects)) return;
+        if (!enemy || !enemy.alive || !isVisible(enemy.x, enemy.y, enemy.w, enemy.h)) return;
+        const opacity = GameTerrain.vehicleVisibility(tank, enemy, objects);
+        if (opacity <= 0) return;
         // Hide enemy burovoy completely while burrowed - player cannot see its position
         if (enemy.tankType === 'burovoy' && enemy.burovoyBurrowActive === true) return;
+        ctx.save();
+        ctx.globalAlpha *= opacity;
         ctx.save();
         // Smooth movement interpolation: render at interpolated position
         const renderX = enemy.x + enemy.w/2;
@@ -9713,6 +9827,7 @@ function renderGameFrame() {
             const _eTankType = enemy.tankType || 'normal';
             _enemyBurovoyDrill = getBurovoyDrillRenderState(enemy);
             drawTankOn(ctx, 0, 0, enemy.w, enemy.h, _drawColor, enemy.turretAngle || 0, 1, _eTankType, { heat: enemy.heat, overheated: enemy.overheated, spartanRage: enemy.hp < (enemy.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(enemy), burovoyDrillAnim: _enemyBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _enemyBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _enemyBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _enemyBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _enemyBurovoyDrill.burovoyDrillHit }, _moveAnim);
+            drawTundraSnow(ctx, enemy, _eTankType);
             drawSandCurseOverlay(ctx, Math.max(enemy.w, enemy.h) * 0.85, enemy.sandCurseTimer || 0);
         }
         drawTankDamage(ctx, enemy);
@@ -9815,6 +9930,7 @@ function renderGameFrame() {
         if ((enemy.tankType === 'mechDiy' || enemy.tankType === 'mechShield' || enemy.tankType === 'mechRocket') && typeof drawMechEnergyBar === 'function') {
             drawMechEnergyBar(ctx, enemy);
         }
+        ctx.restore();
     });
 
     // 6. Иллюзии
@@ -9832,7 +9948,7 @@ function renderGameFrame() {
     });
 
     // 7. Танк
-    if (tank.alive !== false) {
+    if (!spectating && tank.alive !== false) {
         ctx.save();
         ctx.translate(tank.x + tank.w/2, tank.y + tank.h/2);
         
@@ -9872,6 +9988,7 @@ function renderGameFrame() {
         drawTankOn(ctx, 0, 0, tank.w, tank.h, tank.color, tank.turretAngle, 1, tankType, { heat: tank.heat, overheated: tank.overheated, spartanRage: tank.hp < tank.maxHp * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(tank), burovoyDrillAnim: _playerBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _playerBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _playerBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _playerBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _playerBurovoyDrill.burovoyDrillHit, myasnoyEyeForm: tankType === 'myasnoy' && typeof tank !== 'undefined' && !!tank.myasnoyUltActive, myasnoyAttackTimer: (tankType === 'myasnoy' && tank.myasnoyUltActive ? (tank.myasnoyAttackTimer || 0) : 0), myasnoyAttackAngle: tank.myasnoyAttackAngle, myasnoyHypnoBeamTimer: (tankType === 'myasnoy' && tank.myasnoyUltActive ? (tank.myasnoyHypnoBeamTimer || 0) : 0), myasnoySeparationPulse: (tankType === 'myasnoy' && tank.myasnoyUltActive && (tank.myasnoySeparationAnim || 0) > 0)
             ? ((tank.myasnoySeparationAnim || 0) / Math.max(1, tank.myasnoySeparationAnimMax || 18))
             : 0 }, moveAnim);
+        drawTundraSnow(ctx, tank, tankType);
         drawTankDamage(ctx, tank);
         drawEmbeddedProjectiles(ctx, tank);
         drawSandCurseOverlay(ctx, Math.max(tank.w, tank.h) * 0.85, tank.sandCurseTimer || 0);
@@ -10423,8 +10540,9 @@ function renderGameFrame() {
         ctx.font = '13px Arial'; ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = '#cbd0c4';
         const terrainLabelY = battleCounterText ? 42 : 14;
-        ctx.strokeText(GameTerrain.label(), 14, terrainLabelY);
-        ctx.fillText(GameTerrain.label(), 14, terrainLabelY);
+        const terrainLabel = GameTerrain.label();
+        ctx.strokeText(terrainLabel, 14, terrainLabelY);
+        ctx.fillText(terrainLabel, 14, terrainLabelY);
         ctx.restore();
     }
 
@@ -10433,8 +10551,8 @@ function renderGameFrame() {
         ctx.fillText('Возрождение через ' + Math.ceil(tank.respawnTimer / 60) + ' с', canvas.width/2, 40);
     }
 
-    if (gameState === 'menu') {
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    if (spectating) {
+        ctx.fillStyle = 'rgba(10,15,19,0.26)';
         ctx.fillRect(0,0,canvas.width, canvas.height);
     } else if (gameState === 'win' || gameState === 'lose') {
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -10446,14 +10564,8 @@ function renderGameFrame() {
         syncResultOverlay();
     }
 
-    drawImmersionEffects(ctx, canvas.width, canvas.height, tank);
+    if (!spectating) drawImmersionEffects(ctx, canvas.width, canvas.height, tank);
 
-    if (isMenuBackdrop) {
-        menuBackdropWidth = canvas.width;
-        menuBackdropHeight = canvas.height;
-        menuBackdropObjects = objects;
-        menuBackdropObjectCount = objects.length;
-    }
     drawPreview();
     updateCoinDisplay();
 }

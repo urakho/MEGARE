@@ -2,6 +2,7 @@
 
 // Apply damage with god mode multiplier if enabled
 function applyPlayerDamage(damage) {
+    if (typeof GameTerrain !== 'undefined' && typeof tank !== 'undefined') damage *= GameTerrain.truffleBoost?.(tank) ?? 1;
     if (typeof godMode !== 'undefined' && godMode) {
         return damage * 1000; // Massive damage in god mode
     }
@@ -84,7 +85,7 @@ function getEntityFireCooldownStep(entity) {
     const baseStep = !entity || (entity.burovoyFireSlowTimer || 0) <= 0 || entity._burovoyFireSlowTick ? 1 : 0;
     const type = getEntityTankType(entity);
     const reloadSpeed = type === 'electric' || type === 'plasma' || type === 'fire' ? 1 : 1.25;
-    return baseStep * GameTerrain.reloadFactor() * reloadSpeed;
+    return baseStep * GameTerrain.reloadFactor() * reloadSpeed * (GameTerrain.truffleBoost?.(entity) ?? 1);
 }
 
 const TANK_SHOT_COOLDOWNS = Object.freeze({
@@ -584,7 +585,7 @@ function hitCombatDroneWithBullet(bullet, drone) {
     const blocked = drone.romanSummon === 'legionary' && drone.bracing && Math.cos(facing) > 0.55;
     if (blocked) drone.shieldHit = 9;
     damageCombatDrone(drone, blocked ? damage * 0.65 : damage);
-    if (bullet.type === 'pyroBullet' && drone.romanSummon === 'legionary') { drone.burnTimer = 300; drone.burnDps = 10; }
+    if (bullet.type === 'pyroBullet' && drone.romanSummon === 'legionary') applyPyroBurn(drone);
     if (bullet.type === 'ice' && drone.romanSummon === 'legionary') {
         drone.iceSlowed = true; drone.iceSlowedTime = 240;
     } else if (bullet.type === 'ice') {
@@ -1225,6 +1226,8 @@ function createIceNova(centerX, centerY, radius = 220, ownerTeam = 0) {
             freezeInTicks: 42,
             thawOutTicks: 56,
             contactFreezeTime: 240,
+            coastalIce: typeof GameTerrain !== 'undefined' &&
+                GameTerrain.isFlooded?.({ x: centerX, y: centerY, w: 0, h: 0 }) === true,
             cells: cells
         };
         objects.push(field);
@@ -1681,7 +1684,7 @@ function updateRomanLegionary(unit, context) {
     if (unit.iceSlowedTime > 0) { unit.iceSlowedTime--; unit.iceSlowed = unit.iceSlowedTime > 0; }
     if (typeof syncBurovoyState === 'function') syncBurovoyState(unit);
     if (unit.paralyzedTime > 0) { unit.paralyzedTime--; unit.paralyzed = unit.paralyzedTime > 0; }
-    if (unit.burnTimer > 0) {
+    if (unit.burnTimer > 0 && !extinguishTidalBurn(unit)) {
         unit.burnTimer--; damageCombatDrone(unit, (unit.burnDps || 10) / 60);
         if (!unit.alive) return;
     }
@@ -1760,7 +1763,7 @@ function updateRomanLegionary(unit, context) {
     const distance = Math.hypot(gx - cx, gy - cy);
     const escortSpeed = Math.max(2.1, (guard.speed || 3.2) * (guardDistance > 110 ? 1.18 : 0.9));
     const mountedAdvance = unit.isCenturion && unit.attackType === 'cavalrySpear' && unit.meleeWindup > 0 && !unit.paralyzed;
-    const speed = escortSpeed * (unit.isCenturion ? 1.25 : 1) * (mountedAdvance ? 1.45 : 1) * (typeof GameTerrain === 'undefined' ? 1 : GameTerrain.speedFactor()) * (unit.iceSlowed ? 0.5 : 1);
+    const speed = escortSpeed * (unit.isCenturion ? 1.25 : 1) * (mountedAdvance ? 1.45 : 1) * (typeof GameTerrain === 'undefined' ? 1 : GameTerrain.speedFactor(undefined, unit)) * (unit.iceSlowed ? 0.5 : 1);
     const spearGap = target ? Math.hypot(target.x + target.w / 2 - cx, target.y + target.h / 2 - cy) : Infinity;
     const spearStop = target ? Math.max(unit.w, unit.h) / 2 + Math.max(target.w, target.h) / 2 + 20 : 0;
     unit.walking = mountedAdvance
@@ -1849,8 +1852,24 @@ function explodeGas(bullet, mega = false) {
     }
 }
 
+function extinguishTidalBurn(entity) {
+    if (typeof GameTerrain === 'undefined' || !GameTerrain.isFlooded?.(entity)) return false;
+    entity.burning = false;
+    entity.burnTimer = 0;
+    entity.burnDps = 0;
+    return true;
+}
+
+function applyPyroBurn(unit) {
+    if (unit.isBoss || extinguishTidalBurn(unit)) return;
+    if (!unit.romanSummon) unit.burning = true;
+    unit.burnTimer = 300;
+    unit.burnDps = 10;
+}
+
 function igniteWoodenWall(obj, duration = 300, damagePerSecond = 20, hitX = null, hitY = null) {
     if (!obj || obj.type !== 'woodenWall' || obj.hp <= 0) return;
+    if (extinguishTidalBurn(obj)) return;
     const rain = typeof GameTerrain !== 'undefined' && typeof GameTerrain.current === 'function' && GameTerrain.current() === 'rain';
     const burnDuration = Math.max(1, Math.round(duration * (rain ? 0.8 : 1)));
     if (!obj.burning) obj.woodBurnAge = 0;
@@ -1869,6 +1888,7 @@ function igniteWoodenWall(obj, duration = 300, damagePerSecond = 20, hitX = null
 
 function updateWoodenWallBurn(obj) {
     if (!obj || obj.type !== 'woodenWall' || !obj.burning) return;
+    if (extinguishTidalBurn(obj)) return;
     if ((obj.burnTimer || 0) <= 0) { obj.burning = false; obj.burnTimer = 0; return; }
     obj.burnTimer--;
     obj.woodBurnAge = (obj.woodBurnAge || 0) + 1;
@@ -1930,7 +1950,7 @@ function destroyWoodenWall(obj, options = {}) {
     if (options.materialEffect === 'rot') {
         if (window.effectsEnabled !== false) objects.push({ type: 'woodDecay', x: obj.x, y: obj.y, w: obj.w, h: obj.h,
             wall: obj, sourceHp, life: 64, maxLife: 64 });
-    } else if (options.materialEffect !== 'ice') spawnTerrainDebris(obj, { ...options, destroyed: true });
+    } else if (options.materialEffect !== 'ice' && options.materialEffect !== 'acid') spawnTerrainDebris(obj, { ...options, destroyed: true });
     return true;
 }
 
@@ -2068,8 +2088,8 @@ function damageWoodenWall(obj, damage, options = {}) {
         destroyWoodenWall(obj, { ...options, sourceHp });
         return true;
     }
-    // Chemical decay erodes the grain; it never creates impact dents or splinters.
-    if (effect === 'rot') return true;
+    // Chemical decay never creates impact dents or splinters.
+    if (effect === 'rot' || effect === 'acid') return true;
     const point = {
         x: Math.max(0, Math.min(1, ((options.hitX ?? obj.x + obj.w / 2) - obj.x) / obj.w)),
         y: Math.max(0, Math.min(1, ((options.hitY ?? obj.y + obj.h / 2) - obj.y) / obj.h)),
@@ -2287,7 +2307,7 @@ function updateKamikazeDash(unit, steeringAngle = unit.kamikazeDashAngle) {
     unit.kamikazeDashAngle += Math.max(-0.008, Math.min(0.008, difference));
     unit.baseAngle = unit.kamikazeDashAngle;
     unit.kamikazeDashTimer--;
-    const speed = 9 * GameTerrain.speedFactor() * (unit.iceSlowed ? 0.5 : 1);
+    const speed = 9 * GameTerrain.speedFactor(undefined, unit) * (unit.iceSlowed ? 0.5 : 1);
     const steps = Math.ceil(speed / 3);
     const vx = Math.cos(unit.kamikazeDashAngle) * speed / steps;
     const vy = Math.sin(unit.kamikazeDashAngle) * speed / steps;
@@ -3252,7 +3272,63 @@ function updateTankDamageEffects() {
     }
 }
 
+function expireProjectile(b) {
+    if (b.type === 'kamikazeBullet') explodeKamikazeProjectile(b);
+    else if (b.type === 'rocket' || b.type === 'smallRocket') explodeRocket(b);
+    else if (b.type === 'mechRocketBullet') explodeMechRocket(b);
+    else if (b.type === 'toxic' || b.type === 'megabomb') explodeGas(b, b.type === 'megabomb');
+    else if (b.hasExplosion) {
+        spawnExplosion(b.x, b.y, b.explosionRadius, 'blast');
+        let explosionDamage = b.damage || 100;
+        if (b.owner === 'player') explosionDamage = applyPlayerDamage(explosionDamage);
+        applyDamage(b.x, b.y, b.explosionRadius, explosionDamage, b.team, b.sourceUnit);
+    }
+}
+
+function updateCanyonRockfall() {
+    const rock = GameTerrain.stepCanyonRockfall(worldWidth, worldHeight, objects);
+    if (!rock || objects.some(obj => (obj.type === 'wall' || obj.type === 'woodenWall' || obj.type === 'box' ||
+        obj.type === 'barrel') && checkRectCollision(rock, obj))) return;
+    objects.push(rock);
+    navNeedsRebuild = true;
+    const cx = rock.x + rock.w / 2, cy = rock.y + rock.h / 2;
+    spawnExplosion(cx, cy, 37, 'impact');
+    for (const unit of [tank, ...enemies, ...allies]) {
+        if (!unit || unit.alive === false || unit.hp <= 0 || !checkRectCollision(rock, unit)) continue;
+        dealDamageToEntity(unit, 100);
+        if (unit.hp <= 0) {
+            unit.hp = 0;
+            unit.alive = false;
+            if (unit === tank) {
+                spawnExplosion(unit.x + unit.w / 2, unit.y + unit.h / 2, 65, 'tank', unit);
+                if (currentMode === 'war') unit.respawnTimer = 600;
+                else if (currentMode !== 'training') {
+                    gameState = 'lose';
+                    loseModeTrophies();
+                    syncResultOverlay('lose');
+                }
+            }
+            continue;
+        }
+        const dx = unit.x + unit.w / 2 - cx, dy = unit.y + unit.h / 2 - cy;
+        const distance = Math.hypot(dx, dy);
+        const pushX = distance > 4 ? dx / distance : rock.rockPushX;
+        const pushY = distance > 4 ? dy / distance : rock.rockPushY;
+        const reach = Math.max(rock.w, unit.w, unit.h) + 9;
+        const clear = findFreeSpot(cx + pushX * reach - unit.w / 2, cy + pushY * reach - unit.h / 2,
+            unit.w, unit.h, 140, 10, unit, 0);
+        if (clear) {
+            unit.x = clear.x; unit.y = clear.y;
+            unit.windPushVx = pushX * 8; unit.windPushVy = pushY * 8;
+        } else if (objects.includes(rock)) {
+            // Keep a vehicle from being sealed inside the new wall.
+            objects.splice(objects.indexOf(rock), 1);
+        }
+    }
+}
+
 function updatePhysics() {
+    if (typeof GameTerrain !== 'undefined' && GameTerrain.current?.() === 'canyon') updateCanyonRockfall();
     updateBarrelFuses();
     updateTankDamageEffects();
     updateEmbeddedProjectiles(tank);
@@ -3314,12 +3390,28 @@ function updatePhysics() {
     // Обновление пуль
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
+        if (b.owner !== 'player' && b.sourceUnit && b.damage && !b.truffleChecked &&
+            typeof GameTerrain !== 'undefined' && GameTerrain.current?.() === 'mushroom') {
+            b.damage *= GameTerrain.truffleBoost(b.sourceUnit);
+            b.truffleChecked = true;
+        }
         // gravity only for bullets that explicitly enable it via hasGravity
         if (b.hasGravity) {
             if (b.gravityDelay && b.gravityDelay > 0) {
                 b.gravityDelay--;
             } else {
                 b.vy += 0.18; // gravity
+            }
+        }
+        if (b.life > 1 && typeof GameTerrain !== 'undefined' && GameTerrain.current?.() === 'mushroom') {
+            const hit = GameTerrain.hitMushrooms(b.x + b.vx, b.y + b.vy, b.x, b.y, (x, y) =>
+                objects.some(obj => (obj.type === 'wall' || obj.type === 'woodenWall' || obj.type === 'box' || obj.type === 'barrel') &&
+                    lineIntersectsRect(b.x, b.y, x, y, obj.x, obj.y, obj.w, obj.h)));
+            if (hit) {
+                b.x = hit.x; b.y = hit.y;
+                expireProjectile(b);
+                bullets.splice(i, 1);
+                continue;
             }
         }
         b.x += b.vx;
@@ -3462,17 +3554,7 @@ function updatePhysics() {
         }
         
         if (b.life <= 0) {
-            if (b.type === 'kamikazeBullet') explodeKamikazeProjectile(b);
-            else if (b.type === 'rocket' || b.type === 'smallRocket') explodeRocket(b);
-            else if (b.type === 'mechRocketBullet') explodeMechRocket(b);
-            else if (b.type === 'toxic' || b.type === 'megabomb') explodeGas(b, b.type === 'megabomb');
-            else if (b.hasExplosion) {
-                // Buratino enhanced shot: large explosion
-                spawnExplosion(b.x, b.y, b.explosionRadius, 'blast');
-                let explosionDamage = b.damage || 100;
-                if (b.owner === 'player') explosionDamage = applyPlayerDamage(explosionDamage);
-                applyDamage(b.x, b.y, b.explosionRadius, explosionDamage, b.team, b.sourceUnit);
-            }
+            expireProjectile(b);
             bullets.splice(i, 1);
             continue;
         }
@@ -3851,7 +3933,7 @@ function updatePhysics() {
                          tank._immersionAirAngle = Math.atan2(b.vy, b.vx);
                      }
                      if (b.type === 'ice' && tankType !== 'ice') { tank.iceSlowed = true; tank.iceSlowedTime = 240; }
-                     if (b.type === 'pyroBullet') { tank.burning = true; tank.burnTimer = 300; tank.burnDps = 10; }
+                     if (b.type === 'pyroBullet') applyPyroBurn(tank);
                      // Air bullet: apply smooth wind knockback to player
                      if (b.type === 'airBullet') {
                          const kbAng = Math.atan2(b.vy, b.vx);
@@ -4123,9 +4205,7 @@ function updatePhysics() {
                         if (b.type === 'ice' && e.tankType !== 'ice') { e.iceSlowed = true; e.iceSlowedTime = 240; }
                         if (b.type === 'musical') { e.confused = 120; } // 2 seconds confusion
                         // Pyro bullet: apply burn DoT (10 HP/sec for 5 sec)
-                        if (b.type === 'pyroBullet') { 
-                            if (!e.isBoss) { e.burning = true; e.burnTimer = 300; e.burnDps = 10; }
-                        }
+                        if (b.type === 'pyroBullet') applyPyroBurn(e);
                         // Air bullet: apply smooth wind knockback
                         if (b.type === 'airBullet') {
                             const kbAng = Math.atan2(b.vy, b.vx);
@@ -4768,21 +4848,53 @@ function updatePhysics() {
             }
         }
     };
+    const acidBiome = typeof GameTerrain !== 'undefined' && GameTerrain.current?.() === 'wasteland';
+    if (acidBiome && (window.frameCount || 0) % 12 === 0) {
+        for (let i = objects.length - 1; i >= 0; i--) {
+            const obj = objects[i];
+            if ((obj.type !== 'woodenWall' && obj.type !== 'box' && obj.type !== 'barrel') || !GameTerrain.inAcid(obj)) continue;
+            obj.acidDamage = (obj.acidDamage || 0) + 12;
+            GameTerrain.corrodeInAcid(obj);
+            if (obj.type === 'woodenWall') {
+                damageWoodenWall(obj, 12, { exactDamage: true, materialEffect: 'acid' });
+                if (obj.hp <= 0) GameTerrain.corrodeInAcid(obj, true);
+            } else {
+                if (obj.acidDamage >= (obj.type === 'box' ? 150 : 220)) {
+                    GameTerrain.corrodeInAcid(obj, true);
+                    objects.splice(i, 1);
+                    navNeedsRebuild = true;
+                }
+            }
+        }
+    }
+    const applyAcidTick = ent => {
+        if (!acidBiome || !ent || ent.alive === false || ent.hp <= 0 || !GameTerrain.inAcid(ent)) return;
+        if (dealDamageToEntity(ent, 18 / 60) <= 0) return;
+        GameTerrain.corrodeInAcid(ent);
+        if (ent.hp > 0) return;
+        ent.hp = 0;
+        ent.alive = false;
+        GameTerrain.corrodeInAcid(ent, true);
+        if (ent === tank && currentMode === 'war') ent.respawnTimer = 600;
+        return true;
+    };
     applyPoisonTick(tank);
+    applyAcidTick(tank);
     
     // Allies poison check
     for (let i = allies.length - 1; i >= 0; i--) {
         const a = allies[i];
         applyPoisonTick(a);
+        const dissolved = applyAcidTick(a);
         if (a.hp <= 0 && a.alive === false) {
              if (currentMode === 'war') {
                  if (!a.respawnTimer) {
                      a.respawnTimer = 600;
-                     spawnExplosion(a.x+a.w/2, a.y+a.h/2, 65, 'tank', a);
+                     if (!dissolved) spawnExplosion(a.x+a.w/2, a.y+a.h/2, 65, 'tank', a);
                  }
              } else {
                  allies.splice(i, 1);
-                 spawnExplosion(a.x+a.w/2, a.y+a.h/2, 65, 'tank', a);
+                 if (!dissolved) spawnExplosion(a.x+a.w/2, a.y+a.h/2, 65, 'tank', a);
              }
         }
     }
@@ -4791,15 +4903,16 @@ function updatePhysics() {
     for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
         applyPoisonTick(e);
+        const dissolved = applyAcidTick(e);
         if (e.hp <= 0 && e.alive === false) {
              if (currentMode === 'war') {
                  if (!e.respawnTimer) {
                      e.respawnTimer = 600;
-                     spawnExplosion(e.x+e.w/2, e.y+e.h/2, 65, 'tank', e);
+                     if (!dissolved) spawnExplosion(e.x+e.w/2, e.y+e.h/2, 65, 'tank', e);
                  }
              } else {
                  enemies.splice(i, 1);
-                 spawnExplosion(e.x+e.w/2, e.y+e.h/2, 65, 'tank', e);
+                 if (!dissolved) spawnExplosion(e.x+e.w/2, e.y+e.h/2, 65, 'tank', e);
              }
         }
     }

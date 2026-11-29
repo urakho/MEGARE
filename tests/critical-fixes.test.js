@@ -169,6 +169,7 @@ function profileContext(localStorage) {
         parts = Number(localStorage.getItem('tankParts') ?? 100), trophies = 0;
         let claimedRewards = [], unlockedTanks = ['normal'],
         tankUpgrades = JSON.parse(localStorage.getItem('tankUpgrades') || '{}');`, context);
+    vm.runInContext(section(main, 'const trophyRoadRewards = [', '// Unlocked tanks list'), context);
     vm.runInContext(section(main, 'function saveTankUpgrades()', '// Returns damage multiplier'), context);
     vm.runInContext(section(main, 'function saveProgress()', '// Camera follow flag'), context);
     return context;

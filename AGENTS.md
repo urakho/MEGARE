@@ -23,6 +23,7 @@ Read the relevant documents before substantial changes:
 | Current architecture, entry points, state, dependencies, limitations | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Existing gameplay rules and progression | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) |
 | Running, testing, conventions, assets | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| External materials, authors, and licenses for credits | [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) |
 | Confirmed direction and open technical decisions | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Reusable project skills, when available | [.agents/skills/](.agents/skills/) |
 | Active concrete implementation plans, when available | [plans/](plans/) |
@@ -37,6 +38,7 @@ Reusable development workflows are available in `.agents/skills/`; choose the re
 - Check implementations and tests before documenting behavior. Distinguish implemented functionality, known limitations, and future goals. Filenames, UI descriptions, and old chat assessments are not sufficient evidence by themselves.
 - Verify changes with appropriate existing tests and, when relevant, browser checks; see [development instructions](docs/DEVELOPMENT.md). Never claim tests passed unless they were executed, and report verification limits accurately.
 - Write new or changed code comments in English. Keep them concise and useful, explaining the behavior or a non-obvious reason. Keep technical documentation in English and preserve existing identifiers and game terminology.
+- Register every new external resource in [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) in the same change. Record the local file or usage, original source URL, site, author, and license or usage terms. Note edits and any required credit wording. Keep applicable license notices with the files.
 
 ## Responses
 

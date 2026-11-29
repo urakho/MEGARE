@@ -41,7 +41,13 @@ let musicalSoundWaves = []; // Sound ricochet projectiles (musical tank ultimate
 let mines = [];        // Placed landmines (landmine tank)
 let kamikazeGhosts = []; // Death ghosts from Kamikaze passive
 let gameState = 'menu';
-let menuMusic = new Audio('music/mp3/menu.mp3');
+let menuSpectator = null;
+let menuBattleEndsAt = 0;
+let menuBattleStartedAt = 0;
+let menuBattleLastAction = 0;
+const menuBattlePositions = new Map();
+const menuObserver = { x: -500, y: -500, w: 38, h: 38, hp: 0, alive: false, team: 0 };
+let menuMusic = new Audio('music/main-menu.wav');
 menuMusic.loop = true;
 menuMusic.volume = 0.5;
 let fightMusic = new Audio('music/mp3/fight.mp3');
@@ -114,7 +120,7 @@ const PROFILE_SAVE_KEYS = [
     'tankClaimedRewards','tankUnlockedTanks','tankUpgrades',
     'tankTrophiesData','tankSelected','achievementData','tankDevUnlocked',
     'tankAvatarUnlocks','tankBackgroundUnlocks','tankPromoUsed','tankSelectedAvatars',
-    'playerTitle','playerTitleUnlocks','pendingFreeContainers','cosmeticShop','tankRoadProgress','secretLeagueVisible','megareAlphaRewardV2'
+    'playerTitle','playerTitleUnlocks','pendingFreeContainers','cosmeticShop','tankRoadProgress','secretLeagueVisible','inhumanLeagueVisible','megareAlphaRewardV2'
 ];
 
 const COSMETIC_SHOP_TITLES = {
@@ -534,25 +540,31 @@ const trophyRoadRewards = [
 ];
 // League boundaries also protect progress when a reward has not been claimed.
 const TROPHY_LEAGUES = [
-    { base: 0, name: 'БЕЗ ЛИГИ', color: '#9eacb5' },
-    { base: 100, name: 'Бронзовая Лига', color: '#cd8a53' },
-    { base: 400, name: 'Серебряная Лига', color: '#c2d0dc' },
-    { base: 900, name: 'Золотая Лига', color: '#efc75e' },
-    { base: 1600, name: 'Сапфировая Лига', color: '#568fed' },
-    { base: 2500, name: 'Алмазная Лига', color: '#72d8e5' },
-    { base: 3500, name: 'Платиновая Лига', color: '#b6e4d6' },
-    { base: 5000, name: 'Титановая Лига', color: '#b7b0df' },
-    { base: 6500, name: 'Лига Легенд', color: '#f38b56' },
-    { base: 8000, name: 'Мифическая Лига', color: '#d787ed' },
-    { base: 10000, name: 'Лига MEGARE', color: '#f4db87' },
-    { base: 50000, name: 'Лига Секрета', color: '#c35b70', secret: true }
+    { id: 0, base: 0, name: 'Без лиги', color: '#9eacb5' },
+    { id: 12, base: 100, name: 'Новичок', color: '#9aaa81' },
+    { id: 13, base: 400, name: 'Любитель', color: '#6eaca6' },
+    { id: 14, base: 900, name: 'Ученик', color: '#809bcc' },
+    { id: 1, base: 1600, name: 'Бронза', color: '#cd8a53' },
+    { id: 2, base: 2500, name: 'Серебро', color: '#c2d0dc' },
+    { id: 3, base: 3500, name: 'Золото', color: '#efc75e' },
+    { id: 6, base: 5000, name: 'Платина', color: '#b6e4d6' },
+    { id: 4, base: 6500, name: 'Сапфир', color: '#568fed' },
+    { id: 5, base: 8000, name: 'Алмаз', color: '#72d8e5' },
+    { id: 10, base: 10000, name: 'Слава MEGARE', color: '#f4db87' },
+    { id: 11, base: 50000, name: 'Секретная', color: '#c35b70', revealAt: 20000, discoveryKey: 'secretLeagueVisible' },
+    { id: 15, base: 100000, name: 'Нечеловеческая', color: '#beb0cb', revealAt: 80000, discoveryKey: 'inhumanLeagueVisible' }
 ];
 function getTrophyLeague(count) {
     return TROPHY_LEAGUES.reduce((current, league) => count >= league.base ? league : current, TROPHY_LEAGUES[0]);
 }
+function isTrophyLeagueVisible(league) {
+    return !league.discoveryKey || trophies >= league.revealAt || localStorage.getItem(league.discoveryKey) === 'true';
+}
 function getVisibleTrophyLeagues() {
-    const discovered = trophies >= 20000 || localStorage.getItem('secretLeagueVisible') === 'true';
-    return TROPHY_LEAGUES.filter(league => !league.secret || discovered);
+    return TROPHY_LEAGUES.filter(isTrophyLeagueVisible);
+}
+function isTrophyRewardVisible(reward) {
+    return !reward.retired && isTrophyLeagueVisible(getTrophyLeague(reward.trophies));
 }
 
 // Existing reward indices stay stable for older profiles.
@@ -583,10 +595,17 @@ for (let count = 2125; count < 10000; count += 250) {
     const gemsReward = count % 500 === 125;
     trophyRoadRewards.push({ trophies: count, type: gemsReward ? 'gems' : 'coins', amount: gemsReward ? 30 : 1000, reward: gemsReward ? '30 гемов' : '1000 монет' });
 }
-// Append cosmetics without shifting any existing claim indices.
-TROPHY_LEAGUES.forEach((league, index) => {
-    if (index) trophyRoadRewards.push({ trophies: league.base, type: 'league', leagueIndex: index, secret: league.secret, reward: 'Уникальные иконка и фон — ' + league.name });
-});
+function addLeagueReward(league) {
+    trophyRoadRewards.push({ trophies: league.base, type: 'league', leagueId: league.id, reward: 'Уникальные иконка и фон — ' + league.name });
+}
+// Keep old slots and trophy floors for profiles that already claimed them.
+const previousLeagueThresholds = [0, 100, 400, 900, 1600, 2500, 3500, 5000, 6500, 8000, 10000, 50000];
+for (let id = 1; id < previousLeagueThresholds.length; id++) {
+    const base = previousLeagueThresholds[id];
+    const league = TROPHY_LEAGUES.find(item => item.id === id && item.base === base);
+    if (league) addLeagueReward(league);
+    else trophyRoadRewards.push({ trophies: base, type: 'league', retired: true });
+}
 const megareAlphaReward = trophyRoadRewards.find(reward => reward.trophies === 10000 && reward.level === 'alpha');
 Object.assign(megareAlphaReward, { type: 'containers', amount: 3, reward: '3 альфа-контейнера' });
 // Append rewards so saved claim indices from earlier versions stay unchanged.
@@ -601,6 +620,33 @@ Object.assign(megareAlphaReward, { type: 'containers', amount: 3, reward: '3 а�
     { trophies: 3000, type: 'avatar', avatar: 'new-icon:rare-hawk', reward: 'Иконка профиля «Боевой орёл»' },
     { trophies: 5500, type: 'avatar', avatar: 'new-icon:unique-wolf', reward: 'Иконка профиля «Бронированный волк»' },
     { trophies: 8000, type: 'avatar', avatar: 'new-icon:animated-phoenix', reward: 'Иконка профиля «Солнечный феникс»' }
+].forEach(reward => trophyRoadRewards.push(reward));
+for (const league of TROPHY_LEAGUES) {
+    if (league.id && previousLeagueThresholds[league.id] !== league.base) addLeagueReward(league);
+}
+// Append late-game milestones after all existing claim slots.
+[
+    { trophies: 10500, type: 'coins', amount: 4000, reward: '4000 монет' },
+    { trophies: 11000, type: 'container', level: 'mechParts', reward: 'Контейнер деталей' },
+    { trophies: 11500, type: 'gems', amount: 75, reward: '75 гемов' },
+    { trophies: 12000, type: 'tokens', amount: 350, reward: '350 жетонов' },
+    { trophies: 12500, type: 'containers', level: 'omega', amount: 2, reward: '2 омега-контейнера' },
+    { trophies: 13000, type: 'coins', amount: 6000, reward: '6000 монет' },
+    { trophies: 13500, type: 'gems', amount: 100, reward: '100 гемов' },
+    { trophies: 14000, type: 'containers', level: 'mythic', amount: 2, reward: '2 мифических контейнера' },
+    { trophies: 14500, type: 'tokens', amount: 500, reward: '500 жетонов' },
+    { trophies: 15000, type: 'containers', level: 'alpha', amount: 4, reward: '4 альфа-контейнера' },
+    { trophies: 50000, type: 'containers', level: 'alpha', amount: 5, reward: '5 альфа-контейнеров' },
+    { trophies: 60000, type: 'gems', amount: 300, reward: '300 гемов' },
+    { trophies: 70000, type: 'containers', level: 'mechParts', amount: 4, reward: '4 контейнера деталей' },
+    { trophies: 80000, type: 'tokens', amount: 1200, reward: '1200 жетонов' },
+    { trophies: 90000, type: 'containers', level: 'alpha', amount: 6, reward: '6 альфа-контейнеров' },
+    { trophies: 100000, type: 'containers', level: 'alpha', amount: 8, reward: '8 альфа-контейнеров' },
+    { trophies: 105000, type: 'coins', amount: 25000, reward: '25000 монет' },
+    { trophies: 110000, type: 'containers', level: 'mechParts', amount: 6, reward: '6 контейнеров деталей' },
+    { trophies: 115000, type: 'gems', amount: 500, reward: '500 гемов' },
+    { trophies: 120000, type: 'tokens', amount: 2000, reward: '2000 жетонов' },
+    { trophies: 125000, type: 'containers', level: 'alpha', amount: 10, reward: '10 альфа-контейнеров' }
 ].forEach(reward => trophyRoadRewards.push(reward));
 // Unlocked tanks list
 let unlockedTanks = JSON.parse(localStorage.getItem('tankUnlockedTanks')) || ['normal'];
@@ -816,7 +862,11 @@ function loseModeTrophies() {
 
 function saveProgress() {
     if (window._isProfileSwitching) return;
-    if (trophies >= 20000) localStorage.setItem('secretLeagueVisible', 'true');
+    for (const league of TROPHY_LEAGUES) {
+        if (league.discoveryKey && trophies >= league.revealAt && localStorage.getItem(league.discoveryKey) !== 'true') {
+            localStorage.setItem(league.discoveryKey, 'true');
+        }
+    }
     localStorage.setItem('tankCoins', coins);
     localStorage.setItem('tankTokens', tokens);
     localStorage.setItem('tankGems', gems);
@@ -993,7 +1043,7 @@ function sanitizeBattleSpawns() {
     for (const enemy of enemies) sanitizeSpawnEntity(enemy, radius, 16);
 }
 
-const tank = {
+let tank = {
     x: 50,
     y: 50,
     w: 38,
@@ -2087,6 +2137,7 @@ const modeCancel = document.getElementById('modeCancel');
 const modeOneVsAll = document.getElementById('modeOneVsAll');
 
 function startGame(mode) {
+    menuSpectator = null;
     if (typeof mode !== 'string' || !mode) {
         mode = (typeof currentMode === 'string' && currentMode && currentMode !== 'menu' && currentMode !== 'custom') ? currentMode : 'single';
     }
@@ -2354,6 +2405,7 @@ function startGame(mode) {
     }
 
     sanitizeBattleSpawns();
+    GameTerrain.setBiomeSpawns?.(tank, enemies, allies);
     
     // set current mode for runtime logic
     currentMode = mode;
@@ -2381,6 +2433,7 @@ function startGame(mode) {
 // ─── Custom Map Mode (Map Editor → Play) ────────────────────────────────────
 // Loads player-created map objects and starts a single-player game with no rewards.
 window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns, allySpawns, playerSpawn, enemyMode, customWinMsg, customLoseMsg, terrainType, triggers = []) {
+    if (typeof menuSpectator !== 'undefined') menuSpectator = null;
     const cleanMap = removeNeutralMapData({ objects: [...(enemySpawns || []), ...(allySpawns || [])], triggers });
     const enemyCount = (enemySpawns || []).filter(spawn => spawn?.type !== 'neutral').length;
     if (Array.isArray(enemySpawns)) enemySpawns = cleanMap.objects.slice(0, enemyCount);
@@ -2579,6 +2632,7 @@ window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns,
     };
 
     sanitizeBattleSpawns();
+    GameTerrain.setBiomeSpawns?.(tank, enemies, allies);
 
     // Mark as custom map (disables all rewards in win-lose logic)
     window._customMapActive = true;
@@ -4260,7 +4314,7 @@ function updateAutopilotEvasion() {
         const angleAwayFrom = Math.atan2(pcy - ecy, pcx - ecx);
         
         // Move away with evasion speed
-        const evadeSpeed = GameTerrain.movementSpeed(tank.speed) * 1.2; // Slightly faster during evasion
+        const evadeSpeed = GameTerrain.movementSpeed(tank.speed, tank) * 1.2; // Slightly faster during evasion
         const dx = Math.cos(angleAwayFrom) * evadeSpeed;
         const dy = Math.sin(angleAwayFrom) * evadeSpeed;
         
@@ -4618,7 +4672,7 @@ function update() {
         if (isS) { dy += tank.speed; tank.baseAngle = Math.PI/2; }
         if (isA) { dx -= tank.speed; tank.baseAngle = Math.PI; }
         if (isD) { dx += tank.speed; tank.baseAngle = 0; }
-        const terrainSpeedFactor = GameTerrain.speedFactor();
+        const terrainSpeedFactor = GameTerrain.speedFactor(undefined, tank);
         dx *= terrainSpeedFactor; dy *= terrainSpeedFactor;
         if (tankType === 'kamikaze' && (tank.kamikazeRecoveryTimer || 0) > 0) { dx *= 0.65; dy *= 0.65; }
         // Apply ice-slow 50% movement penalty
@@ -5453,6 +5507,7 @@ function update() {
         for (let bi = enemies.length - 1; bi >= 0; bi--) {
             const be = enemies[bi];
             if (!be || !be.alive || !be.burning) continue;
+            if (extinguishTidalBurn(be)) continue;
             if (be.isBoss) { be.burning = false; be.burnTimer = 0; continue; } // Boss immune to burn
             be.burnTimer = (be.burnTimer || 0) - 1;
             // Deal 10 HP/sec at 60fps = 10/60 per frame
@@ -5468,7 +5523,7 @@ function update() {
         }
 
         // Burn DoT on player (from enemy pyro)
-        if (tank.burning) {
+        if (tank.burning && !extinguishTidalBurn(tank)) {
             tank.burnTimer = (tank.burnTimer || 0) - 1;
             if (!tank.mirrorShieldActive) {
                 if (!isPlayerDamageProtected()) tank.hp -= (tank.burnDps || 10) / 60;
@@ -6011,7 +6066,7 @@ function updateCoinDisplay() {
     const trophyBarFill = _domCache.trophyBarFill;
     if (trophyBarFill) {
         let prev = 0;
-        const visibleRewards = trophyRoadRewards.filter(reward => !reward.secret || trophies >= 20000 || localStorage.getItem('secretLeagueVisible') === 'true');
+        const visibleRewards = trophyRoadRewards.filter(isTrophyRewardVisible);
         let next = Math.max(100, ...visibleRewards.map(reward => reward.trophies));
         for (const reward of [...visibleRewards].sort((a, b) => a.trophies - b.trophies)) {
             const tReq = reward.trophies;
@@ -6210,18 +6265,22 @@ function generateTrophyRoad() {
     const roadModal = document.getElementById('trophyRoadModal');
     if (roadModal) roadModal.style.setProperty('--league-color', league.color);
     const visibleLeagues = getVisibleTrophyLeagues();
+    const visibleRewards = trophyRoadRewards.map((reward, index) => ({ reward, index }))
+        .filter(({ reward }) => isTrophyRewardVisible(reward))
+        .sort((a, b) => a.reward.trophies - b.reward.trophies);
     const nextLeague = visibleLeagues.find(item => item.base > league.base);
-    const progress = nextLeague ? Math.min(100, (trophies - league.base) / (nextLeague.base - league.base) * 100) : 100;
+    const target = nextLeague ? nextLeague.base : visibleRewards[visibleRewards.length - 1].reward.trophies;
+    const progress = Math.min(100, (trophies - league.base) / (target - league.base) * 100);
     const header = document.createElement('div');
     header.className = 'trophy-league-summary';
     header.style.setProperty('--league-color', league.color);
-    header.innerHTML = `<div class="league-emblem">★</div><div class="league-caption">ВАША ЛИГА</div><strong>${league.name}</strong><div>${trophies} / ${nextLeague ? nextLeague.base : Math.max(10000, league.base)} трофеев</div><div class="league-progress"><span style="width:${progress}%"></span></div><small>${nextLeague ? 'Следующая лига: ' + nextLeague.name : 'Высшая лига достигнута'}</small>`;
+    header.innerHTML = `<div class="league-emblem">★</div><div class="league-caption">ВАША ЛИГА</div><strong>${league.name}</strong><div>${trophies} / ${target} трофеев</div><div class="league-progress"><span style="width:${progress}%"></span></div><small>${nextLeague ? 'Следующая лига: ' + nextLeague.name : 'Цель Трофейной дороги: ' + target + ' трофеев'}</small>`;
     container.appendChild(header);
     const leagueArt = window.leagueInsignia;
-    if (leagueArt) header.querySelector('.league-emblem').innerHTML = leagueArt(league, TROPHY_LEAGUES.indexOf(league));
+    if (leagueArt) header.querySelector('.league-emblem').innerHTML = leagueArt(league, league.id);
 
     let currentStage = '';
-    trophyRoadRewards.map((reward, index) => ({ reward, index })).filter(({ reward }) => !reward.secret || visibleLeagues.some(item => item.secret)).sort((a, b) => a.reward.trophies - b.reward.trophies).forEach(({ reward, index }) => {
+    visibleRewards.forEach(({ reward, index }) => {
         const stage = getTrophyLeague(reward.trophies);
         if (stage.name !== currentStage) {
             currentStage = stage.name;
@@ -6229,7 +6288,7 @@ function generateTrophyRoad() {
             stageDiv.className = 'trophy-stage trophy-league-stage';
             stageDiv.style.setProperty('--league-color', stage.color);
             stageDiv.textContent = stage.name;
-            if (leagueArt) stageDiv.innerHTML = leagueArt(stage, TROPHY_LEAGUES.indexOf(stage)) + '<span>' + stage.name + '</span>';
+            if (leagueArt) stageDiv.innerHTML = leagueArt(stage, stage.id) + '<span>' + stage.name + '</span>';
             container.appendChild(stageDiv);
         }
         const itemDiv = document.createElement('div');
@@ -6269,14 +6328,14 @@ function showTrophyRoadReward(reward, label, art, onComplete, hint) {
 // Claim trophy reward
 function claimTrophyReward(index) {
     const reward = trophyRoadRewards[index];
-    if (!reward || reward.type === 'start' || claimedRewards.includes(index) || trophies < reward.trophies) return;
+    if (!reward || reward.type === 'start' || reward.retired || claimedRewards.includes(index) || trophies < reward.trophies) return;
     
     claimedRewards.push(index);
     
     // Process reward
     switch (reward.type) {
         case 'league':
-            if (window.claimLeagueCosmetics) window.claimLeagueCosmetics(reward.leagueIndex);
+            if (window.claimLeagueCosmetics) window.claimLeagueCosmetics(reward.leagueId);
             break;
         case 'coins':
             coins += reward.amount;
@@ -6432,6 +6491,71 @@ const GAME_LOOP_STEP = 1000 / 60;
 const MAX_CATCHUP_STEPS = 12;
 const MAX_CATCHUP_MS = 1000;
 let lastMobileHudState = '';
+
+function menuBattleVisible() {
+    return !document.hidden && mainMenu?.style.display !== 'none' && !!mainMenu;
+}
+
+function updateMenuBattle() {
+    const player = tank;
+    // Keep the selected vehicle out of both targeting and the demo's physics.
+    tank = menuObserver;
+    try {
+        const tick = window.frameCount;
+        if (!menuSpectator || (menuBattleEndsAt && tick >= menuBattleEndsAt)) {
+            worldWidth = 1150; worldHeight = 850;
+            window.currentTerrain = 'forest';
+            GameTerrain.resetBattle();
+            particles = []; bullets = []; flames = []; soundWaves = []; illusions = [];
+            electricRays = []; novaZones = []; allies = []; playerDrones = []; enemyDrones = [];
+            medicalZones = []; buratinoBarrages = []; musicalSoundWaves = []; mines = []; kamikazeGhosts = [];
+            bossMeteors = [];
+            generateMap();
+            const roster = ['normal', 'ice', 'machinegun', 'buckshot'];
+            const colors = ['#ba773e', '#66b4c2', '#ac5d57', '#8b9d4c'];
+            const spawns = [[250, 215], [860, 223], [850, 610], [255, 600]];
+            enemies = [];
+            for (let i = 0; i < roster.length; i++) {
+                const [x, y] = spawns[i];
+                const position = findFreeSpot(x, y, 38, 38, 850, 16) || { x, y };
+                const tankType = roster[i];
+                const hp = tankMaxHpByType[tankType];
+                enemies.push({ ...position, w: 38, h: 38, tankType, hp, maxHp: hp, alive: true,
+                    team: i + 1, color: colors[i], speed: 2.5, turretAngle: 0, baseAngle: 0,
+                    fireCooldown: 18 + i * 7, dodgeAccuracy: 0.8, stuckCount: 0 });
+            }
+            menuSpectator = enemies[0];
+            menuBattleEndsAt = 0;
+            menuBattleStartedAt = tick;
+            menuBattleLastAction = tick;
+            menuBattlePositions.clear();
+            navGrid = null; navNeedsRebuild = true;
+        }
+        if (!menuBattleEndsAt) {
+            allyPathReserve = 0;
+            globalPathBudget = MAX_PATH_BUDGET;
+            if (navNeedsRebuild && (!navGrid || tick % 4 === 0)) {
+                buildNavGrid();
+                navNeedsRebuild = false;
+            }
+            updateEnemyAI();
+        }
+        updatePhysics();
+        for (const unit of enemies) {
+            const previous = menuBattlePositions.get(unit);
+            if (previous && Math.hypot(unit.x - previous.x, unit.y - previous.y) < 18 && unit.hp === previous.hp) continue;
+            menuBattlePositions.set(unit, { x: unit.x, y: unit.y, hp: unit.hp });
+            menuBattleLastAction = tick;
+        }
+        if (!enemies.includes(menuSpectator) && enemies.length) menuSpectator = enemies[0];
+        GameTerrain.updateMovement(menuSpectator, enemies.filter(unit => unit !== menuSpectator), [], menuSpectator.tankType);
+        if (!menuBattleEndsAt && (enemies.length <= 1 || tick - menuBattleStartedAt >= 60 * 120)) menuBattleEndsAt = tick + 150;
+        if (!menuBattleEndsAt && tick - menuBattleLastAction >= 8 * 60) menuBattleEndsAt = tick;
+    } finally {
+        tank = player;
+    }
+}
+
 function gameLoop(now) {
     const delta = Math.max(0, Math.min(MAX_CATCHUP_MS, now - lastGameLoopTime));
     lastGameLoopTime = now;
@@ -6447,6 +6571,15 @@ function gameLoop(now) {
             steps++;
             if (performance.now() - start >= 8) break;
         }
+    } else if (gameState === 'menu' && !paused && typeof mainMenu !== 'undefined' && menuBattleVisible()) {
+        if (!menuSpectator) gameLoopAccumulator = GAME_LOOP_STEP;
+        gameLoopAccumulator = Math.min(4 * GAME_LOOP_STEP, gameLoopAccumulator + delta);
+        while (gameLoopAccumulator >= GAME_LOOP_STEP) {
+            window.frameCount++;
+            updateMenuBattle();
+            gameLoopAccumulator -= GAME_LOOP_STEP;
+        }
+        updateMusic();
     } else {
         gameLoopAccumulator = 0;
         update();
@@ -6469,7 +6602,6 @@ window.addEventListener('load', () => {
     requestAnimationFrame(gameLoop);
     try {
         console.log('Game init');
-        generateMap();
         // draw() may be block-scoped in some environments; retry until available
         const tryStart = () => {
             if (typeof draw === 'function') {

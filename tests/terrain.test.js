@@ -94,14 +94,358 @@ test('rain and swamp water darkens with local oil volume and clears between batt
     }
 });
 
-test('random terrain selects the five active map types and skips night', () => {
+test('random terrain skips the removed tropics and dedicated night and lava arenas', () => {
+    const types = ['forest', 'snow', 'desert', 'swamp', 'rain', 'coast', 'steppe', 'tundra', 'mushroom', 'canyon', 'wasteland'];
     const selected = [];
-    for (let i = 0; i < 5; i++) {
-        const context = { window: {}, Math: Object.assign(Object.create(Math), { random: () => (i + 0.5) / 5 }) };
+    for (let i = 0; i < types.length; i++) {
+        const context = { window: {}, Math: Object.assign(Object.create(Math), { random: () => (i + 0.5) / types.length }) };
         vm.runInNewContext(source, context);
         selected.push(context.window.GameTerrain.randomType());
     }
-    assert.deepEqual(selected, ['forest', 'snow', 'desert', 'swamp', 'rain']);
+    assert.deepEqual(selected, types);
+});
+
+test('acid rain is rolled once per wasteland battle and keeps distant pools filled until restart', () => {
+    let chance = 0.099, rolls = 0;
+    const window = { currentTerrain: 'wasteland', effectsEnabled: false };
+    const context = { window, Math: Object.assign(Object.create(Math), { random: () => { rolls++; return chance; } }) };
+    vm.runInNewContext(source, context);
+    const t = window.GameTerrain;
+    const sample = (left, top) => {
+        let count = 0;
+        for (let y = top; y < top + 420; y += 20) {
+            for (let x = left; x < left + 420; x += 20) {
+                if (t.movementSpeed(1, { x, y, w: 0, h: 0 }) === 0.76) count++;
+            }
+        }
+        return count;
+    };
+    const advance = ticks => { for (let i = 0; i < ticks; i++) t.updateMovement(null, [], [], 'normal'); };
+    const spawns = [{ x: 100, y: 100, w: 38, h: 38 }, { x: 849, y: 490, w: 38, h: 38 }];
+    const spawnsStayDry = () => {
+        for (const spawn of spawns) for (const x of [spawn.x, spawn.x + spawn.w]) {
+            for (const y of [spawn.y, spawn.y + spawn.h]) assert.equal(t.inAcid({ x, y, w: 0, h: 0 }), false);
+        }
+    };
+    t.resetBattle();
+    t.setBiomeSpawns(spawns[0], [spawns[1]], []);
+    const dry = [sample(0, 0), sample(840, 420)];
+    advance(680);
+    assert.ok(sample(0, 0) > dry[0] + 60);
+    assert.ok(sample(840, 420) > dry[1] + 60);
+    spawnsStayDry();
+    const flooded = [sample(0, 0), sample(840, 420)];
+    advance(1200);
+    assert.deepEqual([sample(0, 0), sample(840, 420)], flooded);
+    spawnsStayDry();
+    assert.equal(rolls, 3);
+    chance = 0.1;
+    t.resetBattle();
+    const newDry = [sample(0, 0), sample(840, 420)];
+    assert.notDeepEqual(newDry, dry);
+    advance(680);
+    assert.deepEqual([sample(0, 0), sample(840, 420)], newDry);
+    assert.equal(rolls, 5);
+    window.currentTerrain = 'canyon';
+    t.resetBattle();
+    assert.ok(!t.inAcid({ x: 100, y: 100, w: 0, h: 0 }));
+    assert.equal(rolls, 6);
+});
+
+test('canyon rockfall produces one solid obstacle per landing away from initial spawns', () => {
+    const t = terrain('canyon');
+    t.resetBattle();
+    const player = { x: 90, y: 80, w: 38, h: 38 };
+    const enemy = { x: 650, y: 490, w: 38, h: 38 };
+    t.setBiomeSpawns(player, [enemy], []);
+    const obstacles = [];
+    for (let i = 0; i < 810; i++) {
+        const wall = t.stepCanyonRockfall(900, 700, obstacles);
+        if (wall) obstacles.push(wall);
+        t.updateMovement(null, [], [], 'normal');
+    }
+    assert.equal(obstacles.length, 1);
+    const [rock] = obstacles;
+    assert.equal(rock.type, 'wall');
+    assert.equal(rock.canyonBoulder, true);
+    assert.ok(rock.w >= 48 && rock.x >= 0 && rock.y >= 0 && rock.x + rock.w <= 900 && rock.y + rock.h <= 700);
+    for (const unit of [player, enemy]) {
+        assert.ok(rock.x >= unit.x + unit.w + 18 || rock.x + rock.w <= unit.x - 18 ||
+            rock.y >= unit.y + unit.h + 18 || rock.y + rock.h <= unit.y - 18);
+    }
+    t.resetBattle();
+    assert.equal(t.stepCanyonRockfall(900, 700, []), null);
+});
+
+test('mushroom spores conceal tanks, fill the view and dissipate', () => {
+    const context = { window: { currentTerrain: 'mushroom', effectsEnabled: false } };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    const inside = { x: 161, y: 192, w: 38, h: 38 };
+    const outside = { ...inside, x: -181 };
+    const nearby = { ...inside, x: 135 };
+    assert.equal(t.canSee(outside, inside, []), true);
+    t.updateMovement(inside, [], [], 'normal');
+    assert.equal(t.canSee(outside, inside, []), true);
+    inside.x = nearby.x;
+    t.updateMovement(inside, [], [], 'normal');
+    assert.equal(t.canSee(outside, inside, []), true);
+    inside.x = 161;
+    t.updateMovement(inside, [], [], 'normal');
+    assert.equal(t.canSee(outside, inside, []), true);
+    t.hitMushrooms(220, 176, 140, 176);
+    for (let i = 0; i < 35; i++) t.updateMovement(inside, [], [], 'normal');
+    assert.equal(t.canSee(outside, inside, []), false);
+    assert.equal(t.canSee(inside, outside, []), false);
+    assert.equal(t.canSee(inside, nearby, []), true);
+    const washes = [];
+    const ctx = new Proxy({}, { get(_, prop) {
+        if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => ({ addColorStop() {} });
+        if (prop === 'fillRect') return (...rect) => washes.push(rect);
+        return () => {};
+    } });
+    t.drawAtmosphere(ctx, { width: 800, height: 600 }, inside, 0, 0, [], 1);
+    assert.ok(washes.some(rect => rect.join() === '0,0,800,600'));
+    washes.length = 0;
+    t.drawAtmosphere(ctx, { width: 800, height: 600 }, outside, 0, 0, [], 1);
+    assert.ok(!washes.some(rect => rect.join() === '0,0,800,600'));
+    washes.length = 0;
+    t.drawBiomeImmersion(ctx, 800, 600, inside);
+    assert.ok(washes.length > 0);
+    for (let i = 0; i < 350; i++) t.updateMovement(inside, [], [], 'normal');
+    assert.equal(t.canSee(outside, inside, []), true);
+    t.resetBattle();
+    washes.length = 0;
+    t.drawBiomeImmersion(ctx, 800, 600, inside);
+    assert.deepEqual(washes, []);
+});
+
+test('projectiles disturb mushrooms and puffballs release spores without traffic', () => {
+    const context = { window: { currentTerrain: 'mushroom', effectsEnabled: false }, worldWidth: 420, worldHeight: 420 };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    const observer = { x: -200, y: 0, w: 38, h: 38 };
+    const agarics = { x: 161, y: 192, w: 38, h: 38 };
+    const puffballs = { x: 48, y: 60, w: 38, h: 38 };
+    t.hitMushrooms(180, 176, 180, 176);
+    assert.equal(t.canSee(observer, agarics, []), false);
+    t.resetBattle();
+    const smallPuffball = { x: 379, y: 165, w: 0, h: 0 };
+    t.hitMushrooms(393, 152, 365, 152);
+    assert.equal(t.canSee(observer, smallPuffball, []), true);
+    t.hitMushrooms(105, 40, 61, 40);
+    assert.equal(t.canSee(observer, { x: 81, y: 66, w: 0, h: 0 }, []), false);
+    t.resetBattle();
+    assert.equal(t.canSee(observer, puffballs, []), true);
+    let released = false;
+    for (let tick = 0; tick < 705; tick++) {
+        t.updateMovement(null, [], [], 'normal');
+        if (!t.canSee(observer, puffballs, [])) released = true;
+        assert.equal(t.canSee(observer, agarics, []), true);
+        assert.equal(t.canSee(observer, smallPuffball, []), true);
+    }
+    assert.equal(released, true);
+});
+
+test('wall overlap excludes mushrooms and the fifth hit breaks a mushroom into a longer-lived cloud', () => {
+    const context = { window: { currentTerrain: 'mushroom' }, worldWidth: 420, worldHeight: 420,
+        objects: [{ type: 'wall', x: 155, y: 155, w: 52, h: 62 }] };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    const hit = () => t.hitMushrooms(219, 176, 145, 176);
+    assert.equal(hit(), null);
+    context.objects.length = 0;
+    for (let i = 0; i < 5; i++) assert.ok(hit());
+    assert.equal(hit(), null);
+    for (let i = 0; i < 225; i++) t.updateMovement(null, [], [], 'normal');
+    const observer = { x: -1000, y: 169, w: 0, h: 0 };
+    const opacity = x => t.vehicleVisibility(observer, { x, y: 169, w: 0, h: 0 }, []);
+    const samples = Array.from({ length: 150 }, (_, i) => opacity(i * 5 - 200));
+    assert.ok(samples.some(value => value > 0 && value < 1));
+    assert.ok(samples.filter(value => value < 0.5).length > 50);
+    for (let i = 0; i < 155; i++) t.updateMovement(null, [], [], 'normal');
+    assert.equal(opacity(180), 1);
+    t.resetBattle();
+    assert.ok(hit());
+});
+
+test('a lucky truffle hit drops a pickup with ten seconds of boost', () => {
+    let roll = 0.1;
+    const context = { window: { currentTerrain: 'mushroom' }, Math: Object.assign(Object.create(Math), { random: () => roll }) };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    const unit = { x: 292, y: 289, w: 38, h: 38 };
+    const hit = () => t.hitMushrooms(320, 305, 302, 305);
+    assert.ok(hit());
+    for (let i = 0; i < 20; i++) t.updateMovement(unit, [], [], 'normal');
+    assert.equal(t.truffleBoost(unit), 1);
+    roll = 0.099;
+    assert.ok(hit());
+    assert.equal(hit(), null);
+    for (let i = 0; i < 16; i++) t.updateMovement(unit, [], [], 'normal');
+    assert.equal(t.movementSpeed(10, unit), 11);
+    for (let i = 0; i < 599; i++) t.updateMovement(unit, [], [], 'normal');
+    assert.equal(t.truffleBoost(unit), 1.1);
+    t.updateMovement(unit, [], [], 'normal');
+    assert.equal(t.truffleBoost(unit), 1);
+});
+
+test('high tide floods most of coasts at different map sizes, holds and recedes', () => {
+    for (const worldHeight of [700, 2800]) {
+        const context = { window: { currentTerrain: 'coast' }, worldHeight };
+        vm.runInNewContext(source, context);
+        const t = context.window.GameTerrain;
+        const inland = { x: 100, y: worldHeight * 0.86, w: 38, h: 38 };
+        const dry = { ...inland, y: worldHeight * 0.96 };
+        assert.equal(t.movementSpeed(3, inland), 3);
+        let tick = 0;
+        const advanceTo = end => {
+            for (; tick < end; tick++) t.updateMovement(inland, [dry], [], 'normal');
+        };
+        advanceTo(720);
+        assert.equal(t.movementSpeed(3, inland), 3);
+        for (const peak of [1020, 1380, 1700]) {
+            advanceTo(peak);
+            assert.equal(t.movementSpeed(3, inland), 3 * 0.78);
+            assert.equal(t.movementSpeed(3, dry), 3);
+        }
+        advanceTo(2520);
+        assert.equal(t.movementSpeed(3, inland), 3);
+        advanceTo(3540);
+        assert.equal(t.movementSpeed(3, inland), 3 * 0.78);
+        t.resetBattle();
+        assert.equal(t.movementSpeed(3, inland), 3);
+    }
+});
+
+test('ice vehicles leave temporary frozen water while moving during the tide', () => {
+    const context = { window: { currentTerrain: 'coast', effectsEnabled: false }, worldHeight: 700 };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    const player = { x: 100, y: 250, w: 38, h: 38, alive: true };
+    const bot = { x: 220, y: 250, w: 38, h: 38, alive: true, tankType: 'ice' };
+    for (let tick = 0; tick < 1100; tick++) t.updateMovement(player, [bot], [], 'ice');
+    for (let tick = 0; tick < 60; tick++) {
+        player.x += 2; bot.x += 2;
+        t.updateMovement(player, [bot], [], 'ice');
+    }
+    assert.equal(t.getMotion(player).coastIce, 1);
+    assert.equal(t.getMotion(bot).coastIce, 1);
+    const colors = [], floes = [];
+    let firstPoint;
+    const ctx = new Proxy({}, { get(target, key) {
+        if (key === 'moveTo') return (x, y) => { firstPoint = [x, y]; };
+        if (key === 'fill') return () => {
+            colors.push(target.fillStyle);
+            if (target.fillStyle === '#78bdcb') floes.push(firstPoint);
+        };
+        return target[key] ?? (() => {});
+    } });
+    t.drawMovement(ctx, 0, 0, 800, 700, player, []);
+    assert.ok(colors.includes('#a9e4e5'), 'frozen patches are visible even with particles disabled');
+    const before = floes.slice();
+    assert.ok(before.length > 0);
+    for (let tick = 0; tick < 15; tick++) t.updateMovement(player, [bot], [], 'ice');
+    floes.length = 0;
+    t.drawMovement(ctx, 0, 0, 800, 700, player, []);
+    assert.ok(floes.length > 0);
+    assert.notDeepEqual(floes, before, 'the trail floats while the vehicles are stationary');
+    for (let tick = 0; tick < 400; tick++) t.updateMovement(player, [bot], [], 'ice');
+    assert.equal(t.getMotion(player).coastIce, 0);
+    colors.length = 0;
+    t.drawMovement(ctx, 0, 0, 800, 700, player, []);
+    assert.ok(!colors.includes('#a9e4e5'), 'patches melt after their lifetime');
+    t.resetBattle();
+    assert.equal(t.getMotion(bot).coastIce, undefined);
+});
+
+test('biome HUD labels match the editor names without describing effects', () => {
+    const t = terrain();
+    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const options = /<select id="meBiome"[^>]*>(.*?)<\/select>/s.exec(index)[1];
+    assert.doesNotMatch(options, /tropics/);
+    for (const [, type, name] of options.matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)) {
+        assert.equal(t.label(type), name);
+    }
+});
+
+test('legacy battles that requested the removed tropics use forest', () => {
+    assert.equal(terrain('tropics').current(), 'forest');
+});
+
+test('steppe gusts limit sight reversibly and tundra chill follows each unit', () => {
+    const far = { x: 600, y: 0, w: 38, h: 38 };
+    const near = { ...far, x: 0 };
+    const steppe = terrain('steppe');
+    assert.equal(steppe.canSee(near, far, []), true);
+    for (let i = 0; i < 650; i++) steppe.updateMovement(near, [far], [], 'normal');
+    assert.equal(steppe.canSee(near, far, []), false);
+    assert.equal(steppe.canSee(near, { ...far, x: 400 }, []), true);
+    for (let i = 0; i < 250; i++) steppe.updateMovement(near, [far], [], 'normal');
+    assert.equal(steppe.canSee(near, far, []), true);
+    const tundra = terrain('tundra');
+    const moving = { ...far };
+    const tick = () => { moving.x += 3; tundra.updateMovement(near, [far], [moving], 'normal'); };
+    for (let i = 0; i <= 180; i++) tick();
+    assert.equal(tundra.speedFactor(undefined, near), 1);
+    for (let i = 0; i < 120; i++) tick();
+    assert.ok(Math.abs(tundra.speedFactor(undefined, near) - 0.76) < 1e-10);
+    assert.ok(Math.abs(tundra.speedFactor(undefined, far) - 0.76) < 1e-10);
+    assert.equal(tundra.speedFactor(undefined, moving), 1);
+    assert.ok(tundra.movementStats().marks > 0);
+    for (let i = 0; i < 60; i++) { near.x += 2; tick(); }
+    assert.equal(tundra.speedFactor(undefined, near), 1);
+    tundra.resetBattle();
+    assert.equal(tundra.speedFactor(undefined, far), 1);
+    assert.equal(tundra.movementStats().marks, 0);
+});
+
+test('tundra snow skips Ice tanks while the ambient chill still builds', () => {
+    const t = terrain('tundra');
+    const player = { x: 0, y: 0, w: 38, h: 38 };
+    for (let i = 0; i < 350; i++) t.updateMovement(player, [], [], 'ice');
+    assert.equal(t.speedFactor(undefined, player), 0.76);
+    const drawing = fs.readFileSync(path.join(__dirname, '..', 'src', 'tanks.js'), 'utf8');
+    const paintSnow = vm.runInNewContext(
+        drawing.slice(drawing.indexOf('function drawTundraSnow('), drawing.indexOf('function drawIceSlowOverlay(')) + '\ndrawTundraSnow',
+        { GameTerrain: t }
+    );
+    let fills = 0;
+    const ctx = new Proxy({}, { get: (_, prop) => {
+        if (prop === 'fill') return () => fills++;
+        if (prop === 'createLinearGradient') return () => ({ addColorStop() {} });
+        return () => {};
+    } });
+    paintSnow(ctx, player, 'ice');
+    assert.equal(fills, 0);
+    paintSnow(ctx, player, 'normal');
+    assert.ok(fills > 0);
+});
+
+test('tundra preserves ice, fire, organic and hovering trail differences', () => {
+    const context = { window: { currentTerrain: 'tundra', effectsEnabled: false } };
+    vm.runInNewContext(source, context);
+    const t = context.window.GameTerrain;
+    function paintTrail(type, extra) {
+        t.resetBattle();
+        const tank = { x: 20, y: 80, w: 38, h: 38, ...extra };
+        t.updateMovement(tank, [], [], type);
+        for (let i = 0; i < 12; i++) { tank.x += 3; t.updateMovement(tank, [], [], type); }
+        const painted = [];
+        const ctx = new Proxy({}, { get(target, key) {
+            if (key === 'fill' || key === 'stroke') return () => painted.push(target[key + 'Style']);
+            return target[key] ?? (() => {});
+        } });
+        t.drawMovement(ctx, -100, -100, 300, 300, tank, []);
+        return painted;
+    }
+    const regular = paintTrail('normal');
+    assert.ok(regular.length);
+    assert.notDeepEqual(paintTrail('ice'), regular);
+    assert.notDeepEqual(paintTrail('kamikaze', { kamikazeUltActive: true }), regular);
+    assert.notDeepEqual(paintTrail('myasnoy'), regular);
+    assert.notDeepEqual(paintTrail('mechDiy'), paintTrail('mechRocket'));
+    assert.equal(paintTrail('air').length, 0);
 });
 
 test('lava is a dedicated boss terrain without speed or reload penalties', () => {

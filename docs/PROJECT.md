@@ -26,7 +26,7 @@ This variety gives players reasons to try another vehicle and learn how to handl
 
 ### Battlefields and modes
 
-The environment contributes to combat. Boxes can be pushed, wooden walls can be destroyed and affected by fire or other attacks, and explosive barrels can trigger nearby barrels. Obstacles shape movement, cover, and lines of fire. Generated maps vary the layout, while forest, snow, desert, swamp, and rain terrain provide different settings. Swamp and rain also apply gameplay modifiers.
+The environment contributes to combat. Boxes can be pushed, wooden walls can be destroyed and affected by fire or other attacks, and explosive barrels can trigger nearby barrels. Obstacles shape movement, cover, and lines of fire. Generated maps vary the layout and use forest, snow, desert, swamp, rain, coast, steppe, tundra, mushroom forest, canyon, or acid wasteland. Terrain can affect movement, reloads, sight, and vehicle health.
 
 Solo, team, duel, and one-versus-all modes offer different arrangements of AI opponents and allies. Duels add a shrinking safe zone; the boss encounter uses a dedicated lava arena and phased attacks. Trial and training support learning and vehicle testing. All current battles run locally against bots, including the teammates in team mode; no online players are involved.
 
@@ -57,7 +57,7 @@ The application loads classic scripts directly from [index.html](../index.html);
 | [index.html](../index.html), [style.css](../style.css) | Page structure, script loading, DOM UI, styling |
 | [src/](../src/) | Shared state, gameplay, physics, AI, rendering, UI, persistence |
 | [tests/](../tests/) | Node.js regression tests and existing browser/image artifacts |
-| [music/](../music/) | Audio assets; current music paths use `music/mp3/`; `music/m4a/` also exists |
+| [music/](../music/) | Menu WAV and battle MP3s, listed in the [external asset register](ASSET_SOURCES.md) |
 | [pictures/](../pictures/) | Raster artwork and vector assets, including profile and currency icons |
 | [AGENTS.md](../AGENTS.md) | Shared Codex and Copilot working rules and knowledge entry point |
 | [docs/](./) | Current project knowledge and confirmed direction |

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -6,14 +6,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>MEGARE</title>
-    <link rel="stylesheet" href="style.css?v=3.4.3">
+    <link rel="stylesheet" href="style.css?v=3.4.6">
 </head>
 <body>
-
 <canvas id="gameCanvas"></canvas>
 
 <!-- Animated particle background for all modals -->
-<canvas id="bgParticleCanvas" style="position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:9;background:transparent;"></canvas>
+
 
 <!-- Game info modal -->
 <div id="gameInfoModal" class="modal-overlay" style="display:none;z-index:199;">
@@ -520,7 +519,7 @@
 <div id="versionModal" class="modal-overlay">
     <div class="modal-box">
         <h2 class="modal-title">MEGARE</h2>
-        <p style="margin: 10px 0; font-size: 18px;">Версия: <span id="versionText" style="color: #2ecc71; font-weight: bold;">3.0</span></p>
+        <p style="margin: 10px 0; font-size: 18px;">Версия: <span id="versionText" style="color: #2ecc71; font-weight: bold;">3.5</span></p>
         <p style="margin: 10px 0; font-size: 14px; color: #bdc3c7;">Retro Tanks with Procedural Walls</p>
         <button id="versionClose" class="btn btn-shop" style="margin-top:20px;">Закрыть</button>
     </div>
@@ -986,6 +985,8 @@
         <label for="meBiome" class="me-label">Биом</label>
         <select id="meBiome" class="me-input">
           <option value="forest">Лес</option><option value="snow">Снег</option><option value="desert">Пустыня</option><option value="swamp">Болото</option><option value="rain">Дождь</option><option value="night">Ночь</option><option value="lava">Лавовая арена</option>
+          <option value="coast">Побережье</option><option value="steppe">Степь</option><option value="tundra">Тундра</option><option value="mushroom">Грибной лес</option>
+          <option value="canyon">Каньон</option><option value="wasteland">Кислотные пустоши</option>
         </select>
       </div>
       <div>
@@ -1112,167 +1113,23 @@
 <script src="src/mode-map.js"></script>
 <script src="src/admin.js"></script>
 <script src="src/container-art.js"></script>
-<script src="src/progression-art.js"></script>
-<script src="src/main.js?v=3.4.1"></script>
+<script src="src/emblem-art.js"></script>
+<script src="src/league-background-art.js"></script>
+<script src="src/progression-art.js?v=3"></script>
+<script src="src/main.js?v=3.4.4"></script>
 <script src="src/cosmetic-shop.js"></script>
 <script src="src/mechs.js"></script>
 <script src="src/rank.js?v=3.4.3"></script>
-<script src="src/tanks.js?v=3.3.3"></script>
+<script src="src/tanks.js?v=3.3.5"></script>
 <script src="src/tank-road.js?v=3.4.2"></script>
-<script src="src/league-rewards.js"></script>
-<script src="src/physics.js?v=3.3.3"></script>
+<script src="src/league-rewards.js?v=3"></script>
+<script src="src/physics.js?v=3.3.4"></script>
 <script src="src/bot.js"></script>
-<script src="src/news.js"></script>
+<script src="src/news.js?v=3.5"></script>
 <script src="src/win-lose.js"></script>
 <script src="src/mapeditor.js"></script>
 
-<script>
-// ─── Animated background particle system ───────────────────────────────────
-(function() {
-    const pc = document.getElementById('bgParticleCanvas');
-    if (!pc) return;
-    const cx = pc.getContext('2d');
 
-    // Resize canvas to viewport
-    function resize() {
-        pc.width  = window.innerWidth;
-        pc.height = window.innerHeight;
-    }
-    window.addEventListener('resize', resize);
-    resize();
-
-    const PARTICLE_COLORS = ['#f39c12','#e74c3c','#2ecc71','#3498db','#fff','#f1c40f'];
-
-    // Shape types
-    const SHAPES = ['circle', 'triangle', 'cross', 'hex', 'dot', 'spark'];
-
-    // Particle pool
-    const MAX_P = 60;
-    const particles = [];
-
-    function randColor() {
-        return PARTICLE_COLORS[Math.floor(Math.random() * PARTICLE_COLORS.length)];
-    }
-
-    function spawnParticle() {
-        return {
-            x: Math.random() * pc.width,
-            y: pc.height + 20,
-            vx: (Math.random() - 0.5) * 0.6,
-            vy: -(0.3 + Math.random() * 0.9),
-            size: 3 + Math.random() * 14,
-            alpha: 0,
-            maxAlpha: 0.12 + Math.random() * 0.22,
-            shape: SHAPES[Math.floor(Math.random() * SHAPES.length)],
-            color: randColor(),
-            rot: Math.random() * Math.PI * 2,
-            rotV: (Math.random() - 0.5) * 0.025,
-            life: 0,
-            maxLife: 120 + Math.random() * 200,
-        };
-    }
-
-    function drawShape(p) {
-        cx.save();
-        cx.translate(p.x, p.y);
-        cx.rotate(p.rot);
-        cx.globalAlpha = p.alpha;
-        cx.strokeStyle = p.color;
-        cx.fillStyle   = p.color;
-        cx.lineWidth   = 1.5;
-        const s = p.size;
-        if (p.shape === 'circle') {
-            cx.beginPath(); cx.arc(0, 0, s / 2, 0, Math.PI * 2);
-            cx.stroke();
-        } else if (p.shape === 'dot') {
-            cx.beginPath(); cx.arc(0, 0, s / 4, 0, Math.PI * 2);
-            cx.fill();
-        } else if (p.shape === 'triangle') {
-            cx.beginPath();
-            cx.moveTo(0, -s/2); cx.lineTo(s/2, s/2); cx.lineTo(-s/2, s/2);
-            cx.closePath(); cx.stroke();
-        } else if (p.shape === 'cross') {
-            cx.beginPath();
-            cx.moveTo(-s/2, 0); cx.lineTo(s/2, 0);
-            cx.moveTo(0, -s/2); cx.lineTo(0, s/2);
-            cx.stroke();
-        } else if (p.shape === 'hex') {
-            cx.beginPath();
-            for (let i = 0; i < 6; i++) {
-                const a = (i / 6) * Math.PI * 2;
-                i === 0 ? cx.moveTo(Math.cos(a)*s/2, Math.sin(a)*s/2)
-                        : cx.lineTo(Math.cos(a)*s/2, Math.sin(a)*s/2);
-            }
-            cx.closePath(); cx.stroke();
-        } else if (p.shape === 'spark') {
-            cx.beginPath();
-            cx.moveTo(0, -s/2); cx.lineTo(s*0.15, 0); cx.lineTo(0, s/2); cx.lineTo(-s*0.15, 0);
-            cx.closePath(); cx.fill();
-        }
-        cx.restore();
-    }
-
-    let frame = 0;
-    let animationFrameId = null;
-    const menuEl = document.getElementById('mainMenu');
-    const menuVisible = () => menuEl && menuEl.style.display !== 'none' && menuEl.style.display !== '' && !document.hidden && window.effectsEnabled !== false;
-
-    function start() {
-        if (animationFrameId === null && menuVisible()) {
-            animationFrameId = requestAnimationFrame(tick);
-        }
-    }
-
-    function stop() {
-        if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
-        animationFrameId = null;
-        cx.clearRect(0, 0, pc.width, pc.height);
-        particles.length = 0;
-    }
-
-    function tick() {
-        animationFrameId = null;
-        if (!menuVisible()) {
-            stop();
-            return;
-        }
-
-        frame++;
-        cx.clearRect(0, 0, pc.width, pc.height);
-
-        // Spawn
-        if (particles.length < MAX_P && frame % 3 === 0) {
-            particles.push(spawnParticle());
-        }
-
-        // Update + draw
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i];
-            p.life++;
-            p.x += p.vx;
-            p.y += p.vy;
-            p.rot += p.rotV;
-
-            // Fade in/out
-            const t = p.life / p.maxLife;
-            p.alpha = t < 0.15 ? (t / 0.15) * p.maxAlpha
-                    : t > 0.75 ? ((1 - t) / 0.25) * p.maxAlpha
-                    : p.maxAlpha;
-
-            if (p.life >= p.maxLife || p.y < -20) { particles.splice(i, 1); continue; }
-            drawShape(p);
-        }
-        start();
-    }
-    if (menuEl) {
-        new MutationObserver(() => menuVisible() ? start() : stop())
-            .observe(menuEl, { attributes: true, attributeFilter: ['style'] });
-    }
-    document.addEventListener('visibilitychange', () => menuVisible() ? start() : stop());
-    window.addEventListener('effectschange', () => menuVisible() ? start() : stop());
-    start();
-})();
-</script>
 
 <script>
 // ─── Random favicon and title icon ────────────────────────────────────────

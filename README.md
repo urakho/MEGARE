@@ -10,7 +10,7 @@ The game focuses on trying different fighting styles: holding a firing line, att
 
 - **Find your fighting style.** Tanks use cannons, machineguns, rockets, flamethrowers, beams, mines, and other weapons. Special abilities include shields, temporary transformations, drones, and summoned legionaries. Three mech types combine health with an energy resource used by their weapons.
 - **Use the surroundings.** Push boxes, break or burn wooden walls, and trigger explosive barrels. Different attacks interact with obstacles in different ways, making positioning and firing angles part of the fight.
-- **Fight across different environments.** Generated battlefields can use forest, snow, desert, swamp, or rain terrain. Swamp slows movement; rain changes movement and reload speed. The boss has a dedicated lava arena.
+- **Fight across different environments.** Generated battles use eleven biomes, from the cliffs of the canyon to the acid pools of the wasteland. Take cover in spore clouds or adapt to changing terrain during an acid storm. The boss has a dedicated lava arena. [See biome rules](docs/GAME_DESIGN.md#ai-and-maps).
 - **Develop a collection.** Earn tokens and trophies in standard battles, spend tokens on containers, claim progression rewards, unlock vehicles, and spend parts on upgrades. Containers unlock profile avatars and backgrounds; a daily cosmetic shop also offers profile items and titles for coins. Ranks and achievements add further customization.
 - **Create your own battles.** Place obstacles and player, enemy, and ally spawns in the map editor. Save maps locally and exchange them as `.meg` files. Touch mode offers map loading/import rather than the full editor.
 
@@ -67,6 +67,7 @@ MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS,
 | [Architecture](docs/ARCHITECTURE.md) | Script loading, shared state, and subsystem boundaries |
 | [Game design](docs/GAME_DESIGN.md) | Implemented modes, combat, progression, and map rules |
 | [Development](docs/DEVELOPMENT.md) | Running the game, tests, and working conventions |
+| [External asset sources](docs/ASSET_SOURCES.md) | Music and artwork sources, authors, and licenses |
 | [Roadmap](docs/ROADMAP.md) | Confirmed direction and open decisions |
 | [Agent instructions](AGENTS.md) | Shared working rules for Codex and GitHub Copilot |
 

@@ -12,7 +12,7 @@ function createGame(count, claimed = []) {
     return ctx;
 }
 test('league boundaries protect progress without claiming a road reward', () => {
-    for (const boundary of [100, 400, 900, 1600, 2500, 3500, 5000, 6500, 8000, 10000]) {
+    for (const boundary of [100, 400, 900, 1600, 2500, 3500, 5000, 6500, 8000, 10000, 50000, 100000]) {
         const ctx = createGame(boundary + 1);
         vm.runInContext('loseTrophies(15)', ctx);
         assert.equal(ctx.trophies, boundary);
@@ -23,19 +23,47 @@ test('existing claimed reward floor and indices remain valid', () => {
     vm.runInContext('loseTrophies(15)', ctx);
     assert.equal(ctx.trophies, 125);
     assert.equal(vm.runInContext('trophyRoadRewards[14].tank', ctx), 'ice');
-    assert.equal(vm.runInContext('Math.max(...trophyRoadRewards.map(r => r.trophies))', ctx), 50000);
+    assert.equal(vm.runInContext('Math.max(...trophyRoadRewards.map(r => r.trophies))', ctx), 125000);
+    assert.equal(vm.runInContext('trophyRoadRewards.filter(r => r.retired).map(r => r.trophies).join(",")', ctx), '100,400,900,1600,2500,3500,5000,6500,8000');
 });
-test('secret league reveals at 20000, is earned at 50000, and MEGARE awards three alphas', () => {
-    for (const count of [19999, 20000, 49999, 50000]) {
+test('hidden leagues reveal and are reached at their own thresholds', () => {
+    for (const count of [19999, 20000, 49999, 50000, 79999, 80000, 99999, 100000]) {
         const ctx = createGame(count);
-        assert.equal(vm.runInContext('getVisibleTrophyLeagues().some(league => league.secret)', ctx), count >= 20000);
-        assert.equal(vm.runInContext('!!getTrophyLeague(trophies).secret', ctx), count >= 50000);
+        assert.equal(vm.runInContext('getVisibleTrophyLeagues().filter(league => league.discoveryKey).map(league => league.id).join(",")', ctx), count >= 80000 ? '11,15' : count >= 20000 ? '11' : '');
+        assert.equal(vm.runInContext('getTrophyLeague(trophies).id', ctx), count >= 100000 ? 15 : count >= 50000 ? 11 : 10);
     }
     const ctx = createGame(10000);
     assert.equal(vm.runInContext('trophyRoadRewards.find(r => r.trophies === 10000 && r.level === "alpha").amount', ctx), 3);
-    ctx.localStorage.getItem = () => 'true';
     ctx.trophies = 19000;
-    assert.equal(vm.runInContext('getVisibleTrophyLeagues().some(league => league.secret)', ctx), true);
+    ctx.localStorage.getItem = key => key === 'secretLeagueVisible' ? 'true' : null;
+    assert.equal(vm.runInContext('getVisibleTrophyLeagues().filter(league => league.discoveryKey).length', ctx), 1);
+    ctx.localStorage.getItem = key => ['secretLeagueVisible', 'inhumanLeagueVisible'].includes(key) ? 'true' : null;
+    assert.equal(vm.runInContext('getVisibleTrophyLeagues().filter(league => league.discoveryKey).length', ctx), 2);
+});
+test('late reward cards and progress use only the milestones visible to the profile', () => {
+    const ctx = createGame(12500);
+    const items = [];
+    ctx.document = {
+        getElementById: () => ({ style: { setProperty() {} }, set innerHTML(value) { items.length = 0; }, appendChild: item => items.push(item) }),
+        createElement: () => ({ style: { setProperty() {} }, classList: { add() {} } })
+    };
+    vm.runInContext(section('function generateTrophyRoad()', '// Simple notification system'), ctx);
+    const hasMilestone = count => items.some(item => item.innerHTML?.includes(`>${count} <span`));
+    ctx.generateTrophyRoad();
+    assert.match(items[0].innerHTML, /12500 \/ 15000 трофеев/);
+    assert.ok(hasMilestone(15000));
+    for (const count of [50000, 90000, 100000, 125000]) assert.equal(hasMilestone(count), false);
+    ctx.trophies = 20000;
+    ctx.generateTrophyRoad();
+    for (const count of [50000, 90000]) assert.ok(hasMilestone(count));
+    for (const count of [100000, 125000]) assert.equal(hasMilestone(count), false);
+    ctx.trophies = 80000;
+    ctx.generateTrophyRoad();
+    for (const count of [50000, 90000, 100000, 125000]) assert.ok(hasMilestone(count));
+    ctx.trophies = 115000;
+    ctx.generateTrophyRoad();
+    assert.match(items[0].innerHTML, /115000 \/ 125000 трофеев/);
+    assert.match(items[0].innerHTML, /width:60%/);
 });
 test('the start marker cannot be claimed while ordinary rewards remain claimable', () => {
     const ctx = createGame(0);
