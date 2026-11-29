@@ -8,6 +8,20 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'ut
 const start = source.indexOf('window.frameCount = 0;');
 const end = source.indexOf('// Function to set selected tank', start);
 
+test('game canvas follows viewport rotation without changing world dimensions', () => {
+    const resize = source.slice(source.indexOf('function resizeGameCanvas()'), source.indexOf("window.addEventListener('resize', resizeGameCanvas)"));
+    assert.ok(resize.includes('canvas.width = width'));
+    const canvas = { width: 390, height: 844, style: {} };
+    const context = vm.createContext({ canvas, window: { innerWidth: 844, innerHeight: 390 }, DISPLAY_W: 390, DISPLAY_H: 844, worldWidth: 1200, worldHeight: 900 });
+    vm.runInContext(resize, context);
+    context.resizeGameCanvas();
+    assert.deepEqual([canvas.width, canvas.height, canvas.style.width, canvas.style.height], [844, 390, '844px', '390px']);
+    assert.deepEqual([context.worldWidth, context.worldHeight], [1200, 900]);
+    canvas.style.width = 'unchanged';
+    context.resizeGameCanvas();
+    assert.equal(canvas.style.width, 'unchanged');
+});
+
 test('game loop waits until later scripts have loaded', () => {
     let onLoad;
     let mobileHudUpdates = 0;

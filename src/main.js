@@ -14,6 +14,19 @@ canvas.style.height = '100vh';
 canvas.style.position = 'fixed';
 canvas.style.top = '0';
 canvas.style.left = '0';
+function resizeGameCanvas() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (canvas.width === width && canvas.height === height &&
+        DISPLAY_W === width && DISPLAY_H === height) return;
+    DISPLAY_W = width;
+    DISPLAY_H = height;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+}
+window.addEventListener('resize', resizeGameCanvas);
 // World size (can be larger than display for big maps like War)
 let worldWidth = DISPLAY_W, worldHeight = DISPLAY_H;
 

@@ -41,6 +41,8 @@ Roman banners and soldiers share the existing `playerDrones` and `enemyDrones` a
 
 `gameLoop(now)` schedules itself with `requestAnimationFrame`. During unpaused play, an accumulator advances simulation in `1000 / 60` millisecond steps, with time and step limits on catch-up. It increments `window.frameCount` before each `update()`. It then renders one frame and updates the mobile HUD. Paused/non-playing paths still call `update()`, which updates music and returns before normal combat. A visibility-change handler resets the accumulator.
 
+The game canvas follows viewport resize events, including phone rotation, while world dimensions remain unchanged. Screen-space overlays and camera bounds use the resized canvas dimensions.
+
 Within `update()`, the main order is:
 
 1. Music, pause/state guards, training and duel-zone updates.

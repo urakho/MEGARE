@@ -1920,7 +1920,9 @@ canvas.tank-display {
     }
     #mainMenu #previewCanvas {
         width: 6.25rem !important;
-        height: 4.69rem !important;
+        height: auto !important;
+        aspect-ratio: 300 / 220;
+        box-sizing: border-box;
     }
     #mainMenu #previewLabel { font-size: 0.875rem; margin-top: 0.5rem; }
     /* Actions: компактный */
@@ -2095,6 +2097,24 @@ canvas.tank-display {
     #mainMenu .menu-actions .btn { font-size: 0.94rem; min-height: 2.75rem; }
     #mainMenu .menu-sidebar .btn-sidebar { width: 2.13rem; height: 2.13rem; min-width: 2.13rem; font-size: 1rem; }
     .char-grid > div > canvas { width: 5.63rem; height: 5.63rem; }
+}
+
+/* Phone character cards must follow the square drawing surface at every width. */
+@media (max-width: 600px) {
+    #characterModal .char-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #characterModal .char-grid > div { min-width: 0; width: 100%; box-sizing: border-box; }
+    #characterModal .char-grid > div > canvas {
+        width: min(100%, 9.375rem) !important;
+        height: auto !important;
+        aspect-ratio: 1;
+        box-sizing: border-box;
+    }
+    #characterModal, #shopModal { overflow: hidden; padding: 0; }
+    #mainMenu .menu-header { flex-wrap: wrap; justify-content: center; }
+    #mainMenu .menu-currency { justify-content: center; }
+    #mainMenu .menu-sidebar { justify-content: center; }
+    #mainMenu .menu-preview { border-bottom: 0; }
+    #mainMenu .menu-actions { border-bottom: 0; }
 }
 
 /* ========================
