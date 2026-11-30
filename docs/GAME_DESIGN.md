@@ -10,6 +10,8 @@ The main menu shows a live free-for-all between four standard AI-controlled vehi
 
 Mode setup is in `startGame` in [src/main.js](../src/main.js), with spawning and map rules in [src/mode-map.js](../src/mode-map.js).
 
+On phones, the battle mode picker fills the screen and arranges the available modes in rows.
+
 | Mode identifier | Current behavior |
 | --- | --- |
 | `single` | Player against three randomly selected bots on a generated map. |
@@ -144,6 +146,8 @@ Wooden walls, boxes, and barrels use region-specific palettes and grain. Referen
 - Upgrades are stored by vehicle and stat. Upgrade UI in `tanks.js` spends parts and limits upgrade levels; stat availability differs by vehicle. Damage, health, speed and mech energy are among the supported improvements.
 
 The global trophy road adds vehicle choices at 2200 (medical or musical), 4000 (robot or pharaoh), 6000 (electric or drill) and 8500 (Illuminat or plasma). A choice can be postponed; confirming grants one vehicle, or 50 gems if it is already owned. Token rewards appear at 750, 2000, 4000, 6500 and 9000. Profile icons from the existing collection are awarded at 1200, 3000, 5500 and 8000; an already owned icon gives 50 gems instead. New rewards are appended to preserve existing claim indices.
+
+On phones, swipe the rewards list to browse the global trophy road. The title, trophy count, and close button stay visible.
 
 Vehicle mastery roads extend to 10000 trophies and retain each vehicle's best observed score independently of its current trophies. Each road has resource rewards without containers, unique profile insignia at 750, 1750 and 3500, and mastery insignia at 5000 and 10000. Four vehicle-specific titles unlock at 1000, 2500, 5000 and 10000; only one title is selected in the profile. Claimed rewards and titles remain available after losses. Legacy titles remain unlocked. New road rewards use a separate per-profile claim history, leaving the original global reward indices intact.
 

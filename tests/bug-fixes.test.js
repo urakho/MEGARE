@@ -51,17 +51,28 @@ function section(source, first, last) {
 }
 
 test('mobile close buttons invoke each menu’s existing close action', () => {
-    const actions = { modeModal: 'modeCancel', settingsModal: 'settingsCancel', tankDetailModal: 'tankDetailClose',
-        characterModal: 'characterCancel', meSettingsModal: 'meSettingsClose', meMapsModal: 'meMapsClose', meConfirmOverlay: 'meConfirmNo' };
+    const actions = {
+        modeModal: 'modeCancel', settingsModal: 'settingsCancel', characterModal: 'characterCancel',
+        shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad', newsModal: 'newsClose',
+        gameInfoModal: 'gameInfoCloseBtn', profilesModal: 'profilesCloseBtn', profileEditModal: 'profileEditCancel',
+        tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose', meMapsModal: 'meMapsClose',
+        meConfirmOverlay: 'meConfirmNo'
+    };
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     const calls = [];
     const modals = Object.entries(actions).map(([id, action]) => {
+        const compact = html.match(new RegExp(`id="${id}"[^>]*>`))?.[0].includes('compact-dialog') || false;
+        const hasCloseAction = html.match(new RegExp(`id="${action}"[^>]*>`))?.[0].includes('data-dialog-close');
+        if (compact) assert.ok(hasCloseAction, `Missing close action for ${id}`);
         const cancel = { id: action, style: {}, click() { calls.push(action); } };
         const box = { firstChild: null, button: null, querySelector: () => box.button,
             insertBefore(button) { box.button = button; } };
-        return { id, style: { display: 'flex' }, cancel, box,
+        return { id, compact, classList: { contains: name => name === 'compact-dialog' && compact },
+            style: { display: 'flex' }, cancel, box,
             querySelector(selector) {
                 if (selector === '.modal-box, .container-flow-box') return box;
                 if (selector === '.modal-close-btn') return box.button;
+                if (selector === '[data-dialog-close]') return hasCloseAction ? cancel : null;
                 return cancel;
             } };
     });
@@ -73,17 +84,19 @@ test('mobile close buttons invoke each menu’s existing close action', () => {
     vm.runInNewContext(section(main, 'function _initMobileCloseButtons()', 'function _updateMapEditorMobileCloseBtn()'), context);
     context._initMobileCloseButtons();
     for (const modal of modals) {
-        assert.equal(modal.box.button.style.display, 'flex');
+        assert.equal(modal.box.button.style.display, modal.compact ? undefined : 'flex');
         modal.box.button.handler({ preventDefault() {} });
     }
     assert.deepEqual(calls, Object.values(actions));
     context.window.deviceModeMobile = false;
     context.window.matchMedia = () => ({ matches: true });
     context._updateMobileCloseButtons();
-    assert.equal(modals[0].box.button.style.display, 'flex');
+    const legacyModal = modals.find(modal => !modal.compact);
+    assert.equal(legacyModal.box.button.style.display, 'flex');
     context.window.matchMedia = () => ({ matches: false });
     context._updateMobileCloseButtons();
-    assert.equal(modals[0].box.button.style.display, 'none');
+    assert.equal(legacyModal.box.button.style.display, 'none');
+    assert.equal(modals[0].box.button.style.display, undefined);
 });
 
 test('legacy maps lose neutral bots and only their related trigger actions', () => {

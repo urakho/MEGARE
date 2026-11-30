@@ -8002,8 +8002,7 @@ if (profileEditCancel) profileEditCancel.addEventListener('click', () => {
 function _initMobileCloseButtons() {
     const excludeModals = ['mainMenu', 'mapEditorModal', 'containerFlowModal'];
     const closeActions = {
-        modeModal: 'modeCancel', settingsModal: 'settingsCancel', tankDetailModal: 'tankDetailClose',
-        characterModal: 'characterCancel', meSettingsModal: 'meSettingsClose',
+        tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',
         meMapsModal: 'meMapsClose', meConfirmOverlay: 'meConfirmNo'
     };
     const modals = document.querySelectorAll('.modal-overlay');
@@ -8029,7 +8028,7 @@ function _initMobileCloseButtons() {
         // Add click handler to close modal
         closeBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            const action = document.getElementById(closeActions[modal.id]);
+            const action = modal.querySelector('[data-dialog-close]') || document.getElementById(closeActions[modal.id]);
             if (action) action.click();
             else modal.style.display = 'none';
         });
@@ -8047,7 +8046,7 @@ function _updateMobileCloseButtons() {
     const modals = document.querySelectorAll('.modal-overlay');
     
     modals.forEach(modal => {
-        if (modal.id === 'mainMenu') return;
+        if (modal.id === 'mainMenu' || modal.classList.contains('compact-dialog')) return;
         
         const closeBtn = modal.querySelector('.modal-close-btn');
         const cancelBtn = modal.querySelector('[id*="Cancel"], [id*="Close"], .btn-secondary');
@@ -8058,8 +8057,8 @@ function _updateMobileCloseButtons() {
             return;
         }
         
-        // For settingsModal and meMapsModal, always show cancel button regardless of mobile mode
-        if (modal.id === 'settingsModal' || modal.id === 'meMapsModal') {
+        // Keep the map list's cancel button visible in both layouts.
+        if (modal.id === 'meMapsModal') {
             if (closeBtn) closeBtn.style.display = isMobile ? 'flex' : 'none';
             if (cancelBtn) cancelBtn.style.display = '';
             return;
