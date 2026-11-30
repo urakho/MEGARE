@@ -6,7 +6,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>MEGARE</title>
-    <link rel="stylesheet" href="style.css?v=3.5.1">
+    <link rel="stylesheet" href="style.css?v=3.5.2">
 </head>
 <body>
 <canvas id="gameCanvas"></canvas>
@@ -80,8 +80,8 @@
 
             <!-- Preview column -->
             <div class="menu-preview">
-                <canvas id="previewCanvas" width="300" height="220" style="border-radius:14px;box-shadow:0 10px 50px rgba(0,0,0,0.8);width:min(420px,90%);height:auto;"></canvas>
-                <div id="previewLabel" style="margin-top:14px;font-size:18px;font-weight:700;color:#f1c40f;letter-spacing:2px;text-transform:uppercase;text-shadow:0 0 12px #f39c12,2px 2px 0 #000;">&#9654; Ваша бронемашина</div>
+                <canvas id="previewCanvas" width="300" height="220"></canvas>
+                <div id="previewLabel">&#9654; Ваша бронемашина</div>
             </div>
 
             <!-- Action buttons column -->
@@ -104,7 +104,7 @@
                     <img id="gameInfoIcon" src="" alt="🎮" style="width:32px; height:32px; border-radius:4px; object-fit:cover;">
                 </button>
 
-                <div style="flex:1;"></div>
+                <div class="menu-sidebar-spacer" style="flex:1;"></div>
                 <button id="cmdBtn" class="btn btn-sidebar" title="Командная строка" style="margin:0;">/</button>
             </div>
 
