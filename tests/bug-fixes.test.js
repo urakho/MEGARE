@@ -55,7 +55,8 @@ test('mobile close buttons invoke each menu’s existing close action', () => {
         modeModal: 'modeCancel', settingsModal: 'settingsCancel', characterModal: 'characterCancel',
         shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad', newsModal: 'newsClose',
         gameInfoModal: 'gameInfoCloseBtn', profilesModal: 'profilesCloseBtn', profileEditModal: 'profileEditCancel',
-        tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose', meMapsModal: 'meMapsClose',
+        meMapsModal: 'meMapsClose', achievementsModal: 'achievementsModalClose',
+        tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',
         meConfirmOverlay: 'meConfirmNo'
     };
     const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');

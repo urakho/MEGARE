@@ -8003,7 +8003,7 @@ function _initMobileCloseButtons() {
     const excludeModals = ['mainMenu', 'mapEditorModal', 'containerFlowModal'];
     const closeActions = {
         tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',
-        meMapsModal: 'meMapsClose', meConfirmOverlay: 'meConfirmNo'
+        meConfirmOverlay: 'meConfirmNo'
     };
     const modals = document.querySelectorAll('.modal-overlay');
     
@@ -8057,17 +8057,10 @@ function _updateMobileCloseButtons() {
             return;
         }
         
-        // Keep the map list's cancel button visible in both layouts.
-        if (modal.id === 'meMapsModal') {
-            if (closeBtn) closeBtn.style.display = isMobile ? 'flex' : 'none';
-            if (cancelBtn) cancelBtn.style.display = '';
-            return;
-        }
-        
         if (isMobile) {
             // Show close button (X), hide cancel button
             if (closeBtn) closeBtn.style.display = 'flex';
-            if (cancelBtn && !cancelBtn.id.includes('achievementsModalClose')) {
+            if (cancelBtn) {
                 cancelBtn.style.display = 'none';
             }
         } else {

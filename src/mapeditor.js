@@ -795,17 +795,16 @@
             names.forEach(name => {
                 const map = removeNeutralMapData(maps[name]);
                 const row = document.createElement('div');
-                row.style.cssText = 'display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.4);padding:10px 12px;border-radius:8px;border:1px solid rgba(243,156,18,0.25);';
+                row.className = 'me-map-card';
 
                 const info = document.createElement('span');
-                info.style.flex = '1';
+                info.className = 'me-map-details';
                 const date = map.savedAt ? new Date(map.savedAt).toLocaleDateString('ru-RU') : '';
-                info.innerHTML = `<b>${escapeHtml(name)}</b> <span style="color:#aaa;font-size:12px;">${map.objects.length} объектов · ${date}</span>`;
+                info.innerHTML = `<b>${escapeHtml(name)}</b><small>${map.objects.length} объектов${date ? ' · ' + date : ''}</small>`;
 
                 const loadBtn = document.createElement('button');
                 loadBtn.textContent = '✏️ Изменить';
                 loadBtn.className = 'btn me-btn me-btn-blue';
-                loadBtn.style.cssText = 'font-size:12px;padding:5px 10px;margin:0;min-height:30px;';
                 loadBtn.onclick = () => {
                     meObjects = JSON.parse(JSON.stringify(map.objects));
                     meTriggers = JSON.parse(JSON.stringify(map.triggers || []));
@@ -835,7 +834,6 @@
                 const playBtn = document.createElement('button');
                 playBtn.textContent = '▶ Играть';
                 playBtn.className = 'btn me-btn me-btn-green';
-                playBtn.style.cssText = 'font-size:12px;padding:5px 10px;margin:0;min-height:30px;';
                 playBtn.onclick = () => {
                     if (launchCustomMap(map.objects, map.worldW || 900, map.worldH || 700, map.terrainType || 'forest', map.triggers || [], map)) mapsModal.style.display = 'none';
                 };
@@ -843,7 +841,7 @@
                 const delBtn = document.createElement('button');
                 delBtn.textContent = '🗑️';
                 delBtn.className = 'btn me-btn me-btn-gray';
-                delBtn.style.cssText = 'font-size:12px;padding:5px 8px;margin:0;min-height:30px;';
+                delBtn.setAttribute('aria-label', `Удалить карту «${name}»`);
                 delBtn.onclick = () => {
                     showEditorConfirm(`Удалить карту «${name}»?`, () => {
                         deleteMapByName(name);
@@ -851,7 +849,10 @@
                     });
                 };
 
-                row.append(info, loadBtn, playBtn, delBtn);
+                const actions = document.createElement('div');
+                actions.className = 'me-map-card-actions';
+                actions.append(loadBtn, playBtn, delBtn);
+                row.append(info, actions);
                 listEl.appendChild(row);
             });
         }
