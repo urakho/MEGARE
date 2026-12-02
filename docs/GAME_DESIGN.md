@@ -10,7 +10,7 @@ The main menu shows a live free-for-all between four standard AI-controlled vehi
 
 Mode setup is in `startGame` in [src/main.js](../src/main.js), with spawning and map rules in [src/mode-map.js](../src/mode-map.js).
 
-On phones, the battle mode picker fills the screen and arranges the available modes in rows.
+The battle mode picker fills the screen on desktop and phones. Each card independently picks a random cover when the picker opens, excluding its previous cover. Four modes use screenshots from their eleven available biomes. Boss Fight uses eleven screenshots from the lava arena. The covers are grouped by mode under `pictures/webp/mode-covers/`. The loading screen stays visible through game startup or arena preparation and clears when the first frame is rendered.
 
 | Mode identifier | Current behavior |
 | --- | --- |

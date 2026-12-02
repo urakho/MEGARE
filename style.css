@@ -1076,11 +1076,6 @@ b { color: #ffcc00; }
     padding: 8px;
     border-radius: 8px;
 }
-#modeModal .modal-box {
-    background: #001a00;
-}
-.mode-grid { display: flex; flex-direction: column; align-items: center; width: 100%; gap: 12px; }
-.mode-grid .btn { width: 80%; }
 #resultOverlay .modal-box {
     background: #0d0d0d;
 }
@@ -3578,28 +3573,6 @@ canvas.tank-display {
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
         gap: 8px;
     }
-    #modeModal .mode-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-content: start;
-        gap: 12px;
-        padding: 10px 4px;
-        width: min(100%, 60rem);
-        align-self: center;
-        box-sizing: border-box;
-    }
-    #modeModal .mode-grid .btn {
-        width: 100%;
-        min-height: clamp(56px, 17dvh, 126px);
-        align-self: stretch;
-        margin: 0;
-        padding: 8px;
-        font-size: clamp(14px, 3.8vw, 20px);
-        line-height: 1.2;
-        white-space: normal;
-    }
-    .mode-detail { display: block; margin-top: 4px; font-size: .8em; }
-    #modeBossFight { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
     #achievementsList .achievement-card { display: grid; grid-template-columns: auto minmax(0, 1fr); }
@@ -3610,8 +3583,177 @@ canvas.tank-display {
 @media (min-width: 490px) and (pointer: coarse), (min-width: 490px) and (max-width: 600px) {
     #shopModal.compact-dialog .shop-tabs { display: flex; }
 }
-@media (orientation: landscape) and (max-width: 600px), (orientation: landscape) and (pointer: coarse) {
-    #modeModal .mode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #modeModal .mode-grid .btn { font-size: clamp(14px, 2.6vw, 18px); }
-    #modeBossFight { grid-column: span 2; }
+
+#modeModal { padding: 0; overflow: hidden; }
+#modeModal.compact-dialog > .modal-box {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+             max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    background: #0d1012;
+    justify-content: center;
+    overflow: hidden;
+}
+.mode-picker {
+    box-sizing: border-box;
+    border: 3px solid #f39c12;
+    border-radius: .85rem;
+    background: #1e2a38;
+    box-shadow: 0 0 2.5rem #000b;
+}
+.mode-picker {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 72rem);
+    min-height: 0;
+    overflow: hidden;
+    align-self: center;
+}
+.mode-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 8px;
+    padding: clamp(6px, 2dvh, 18px) clamp(10px, 2.5vw, 26px);
+    background: #141c24;
+    border-bottom: 2px solid #f39c12;
+    text-align: left;
+}
+.mode-heading .modal-title { margin: 0; font-size: clamp(14px, 3vw, 26px); }
+#modeModal .mode-heading #modeCancel {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    min-height: 40px;
+    margin: 0 0 3px;
+    padding: 6px 10px;
+    font-size: clamp(12px, 2vw, 14px);
+    white-space: nowrap;
+}
+#modeModal.compact-dialog > .modal-box > .modal-close-btn { display: none; }
+#modeModal .mode-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-content: start;
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    scrollbar-color: #f39c12 #51361e;
+    gap: clamp(8px, 1.5vw, 16px);
+    padding: clamp(9px, 2vw, 24px);
+}
+#modeModal .mode-card {
+    --accent: #a9c77c;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    grid-column: span 2;
+    box-sizing: border-box;
+    width: 100%;
+    height: clamp(100px, 28dvh, 215px);
+    min-height: 0;
+    margin: 0 0 3px;
+    padding: 0;
+    border: 2px solid var(--accent);
+    border-radius: .5rem;
+    background: #111a21;
+    box-shadow: 0 4px 0 #0b1015;
+    color: #fff6e6;
+    text-align: left;
+    font-size: clamp(14px, 2vw, 22px);
+    line-height: 1.2;
+}
+.mode-card strong { font-weight: 800; }
+.mode-card-label {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 3px;
+    padding: clamp(5px, 1.2dvh, 11px) clamp(7px, 1.5vw, 15px);
+    border-top: 1px solid var(--accent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #263443), #1e2a38);
+}
+.mode-card-label > span { color: #f2d5a0; font-size: clamp(11px, 1.4vw, 15px); }
+.mode-card img {
+    display: block;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    height: 0;
+    object-fit: cover;
+    object-position: center;
+}
+#modeModal #modeTeam { --accent: #5ba8e8; }
+#modeModal #modeDuel { --accent: #a970d4; }
+#modeModal #modeOneVsAll { --accent: #f3be67; grid-column: span 3; }
+#modeModal #modeBossFight { --accent: #fa9777; grid-column: span 3; }
+#modeModal .mode-card:is(:hover, :focus-visible) { border-color: #ffdd9f; transform: none; }
+#modeModal .mode-card:focus-visible, #modeCancel:focus-visible {
+    outline: 2px solid #ffd28b;
+    outline-offset: 2px;
+}
+@media (orientation: portrait) and (max-width: 600px), (orientation: portrait) and (pointer: coarse) {
+    #modeModal .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #modeModal .mode-card, #modeModal #modeOneVsAll { grid-column: auto; height: clamp(102px, 20dvh, 168px); }
+    #modeModal #modeBossFight { grid-column: 1 / -1; }
+}
+
+.game-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    box-sizing: border-box;
+    background: #0d1012;
+    color: #f4ead7;
+    text-align: center;
+}
+.game-loading[hidden], .game-loading .btn[hidden] { display: none; }
+.game-loading-panel {
+    width: min(100%, 24rem);
+    overflow: hidden;
+    margin: 0;
+    padding: clamp(18px, 5dvh, 36px) clamp(18px, 5vw, 34px);
+}
+.game-loading-brand {
+    margin: 0;
+    font-size: clamp(27px, 7vw, 42px);
+    letter-spacing: .18em;
+    animation: none;
+}
+.game-loading-brand::before, .game-loading-brand::after { content: none; }
+.game-loading-panel p { margin: 14px 0 18px; font-size: 15px; font-weight: bold; line-height: 1.4; }
+.game-loading-track {
+    width: 100%;
+    box-sizing: border-box;
+    height: 12px;
+    border: 1px solid #80551e;
+    border-radius: 3px;
+    overflow: hidden;
+    background: #0d1012;
+}
+.game-loading-track::after {
+    content: '';
+    display: block;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(180deg, #ffb347, #e67e22, #c0520a);
+    animation: game-loading-sweep .9s ease-in-out infinite alternate;
+}
+@keyframes game-loading-sweep { to { transform: translateX(150%); } }
+.game-loading-error .game-loading-track { display: none; }
+.game-loading .btn { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+    .game-loading-track::after { animation: none; margin-inline: auto; }
 }

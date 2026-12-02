@@ -6,7 +6,7 @@ GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.
 
 ## Loading and initialization
 
-[index.html](../index.html) defines the page, game canvas, menu and dialog elements, and loads [style.css](../style.css). Its external scripts execute in this order:
+[index.html](../index.html) defines the page, game canvas, menu and dialog elements, and loads [style.css](../style.css). The startup screen is present in the HTML while the deferred scripts load. [src/game-loading.js](../src/game-loading.js) controls the screen through preparation and the first rendered frame. The remaining external scripts execute in this order:
 
 1. `src/pause-menu.js`
 2. `src/terrain.js`
@@ -29,7 +29,7 @@ GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.
 
 An inline script manages the random favicon/info icon. `src/ui-icons.js` loads last. These are classic scripts, without `type="module"`, imports, or a bundler. Order matters: some earlier scripts declare functions that use state or functions defined by later scripts when eventually called.
 
-[src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, restores local profile data, initializes progression and settings, and binds UI/input. Its `window` load handler starts `gameLoop`, generates a map, and calls `draw()` once available. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`; `draw()` enables rendering rather than starting a second battlefield animation loop.
+[src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, restores local profile data, initializes progression and settings, and binds UI/input. Its `DOMContentLoaded` handler calls `draw()` and starts `gameLoop` after the deferred scripts execute. The loop initializes the menu exhibition on the first simulation step. Standard and custom battles prepare the map and navigation grid while the loading screen is visible. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`. The existing frame loop renders the first battle frame before dismissing the loading screen.
 
 ## State and frame sequence
 

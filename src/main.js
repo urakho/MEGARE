@@ -2139,7 +2139,19 @@ const mechRocketTankCtx = mechRocketTankPreview && mechRocketTankPreview.getCont
 const mainMenu = document.getElementById('mainMenu');
 const modeModal = document.getElementById('modeModal');
 const startBtn = document.getElementById('startBtn');
+const modeCovers = modeModal?.querySelectorAll('[data-cover-mode]') || [];
+const bossCoverVariants = ['lava', ...Array.from({ length: 10 }, (_, i) => `lava-${String(i + 1).padStart(2, '0')}`)];
 if (startBtn) startBtn.addEventListener('click', () => {
+    for (const cover of modeCovers) {
+        const mode = cover.dataset.coverMode;
+        const variants = mode === 'bossfight' ? bossCoverVariants : GameTerrain.randomBiomes;
+        const previous = variants.indexOf(cover.dataset.lastCover);
+        let next = Math.floor(Math.random() * (variants.length - (previous < 0 ? 0 : 1)));
+        if (previous >= 0 && next >= previous) next++;
+        const selected = variants[next];
+        cover.dataset.lastCover = selected;
+        cover.src = `pictures/webp/mode-covers/${mode}/${selected}.webp?v=2`;
+    }
     if (modeModal) modeModal.style.display = 'flex';
 });
 
@@ -2150,6 +2162,18 @@ const modeCancel = document.getElementById('modeCancel');
 const modeOneVsAll = document.getElementById('modeOneVsAll');
 
 function startGame(mode) {
+    loadBattle(() => prepareBattle(mode));
+}
+
+function loadBattle(prepare) {
+    window.GameLoading.run(() => {
+        prepare();
+        buildNavGrid();
+        navNeedsRebuild = false;
+    });
+}
+
+function prepareBattle(mode) {
     menuSpectator = null;
     if (typeof mode !== 'string' || !mode) {
         mode = (typeof currentMode === 'string' && currentMode && currentMode !== 'menu' && currentMode !== 'custom') ? currentMode : 'single';
@@ -2671,6 +2695,9 @@ window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns,
     navNeedsRebuild = true;
     if (typeof draw === 'function') draw();
 };
+
+const prepareCustomBattle = window.startCustomMapMode;
+window.startCustomMapMode = (...args) => loadBattle(() => prepareCustomBattle(...args));
 
 function validateCustomMapTriggers(rules, markers) {
     if (!Array.isArray(rules) || rules.length > 500) return 'Слишком много триггеров на карте';
@@ -6570,6 +6597,12 @@ function updateMenuBattle() {
 }
 
 function gameLoop(now) {
+    if (window.GameLoading?.preparing) {
+        lastGameLoopTime = now;
+        gameLoopAccumulator = 0;
+        requestAnimationFrame(gameLoop);
+        return;
+    }
     const delta = Math.max(0, Math.min(MAX_CATCHUP_MS, now - lastGameLoopTime));
     lastGameLoopTime = now;
     const paused = typeof window.isPaused === 'function' && window.isPaused();
@@ -6597,7 +6630,10 @@ function gameLoop(now) {
         gameLoopAccumulator = 0;
         update();
     }
-    if (typeof window.renderActiveGameFrame === 'function') _measureGamePhase('render', window.renderActiveGameFrame);
+    if (typeof window.renderActiveGameFrame === 'function') {
+        _measureGamePhase('render', window.renderActiveGameFrame);
+        window.GameLoading?.frameRendered();
+    }
     const mobileHudState = `${typeof gameState === 'undefined' ? '' : gameState}|${!!window.deviceModeMobile}`;
     if (typeof updateMobileHud === 'function' && ((typeof gameState !== 'undefined' && gameState === 'playing') || mobileHudState !== lastMobileHudState)) updateMobileHud();
     lastMobileHudState = mobileHudState;
@@ -6609,24 +6645,14 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
     lastGameLoopTime = performance.now();
 });
 
-// Инициализация после загрузки страницы — защищаем от ранних ошибок
-window.addEventListener('load', () => {
-    lastGameLoopTime = performance.now();
-    requestAnimationFrame(gameLoop);
+document.addEventListener('DOMContentLoaded', () => {
+    window.GameLoading?.menuReady();
     try {
-        console.log('Game init');
-        // draw() may be block-scoped in some environments; retry until available
-        const tryStart = () => {
-            if (typeof draw === 'function') {
-                draw();
-            } else {
-                console.warn('draw not ready, retrying');
-                setTimeout(tryStart, 50);
-            }
-        };
-        tryStart();
-    } catch (err) {
-        console.error('Init error', err);
+        draw();
+        lastGameLoopTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    } catch (error) {
+        window.GameLoading?.fail('Не удалось загрузить игру.', error);
     }
 });
 
@@ -6772,7 +6798,7 @@ if (tankDetailSelect) tankDetailSelect.addEventListener('click', () => {
 });
 
 // Set up trial controls once the page has loaded.
-window.addEventListener('load', () => {
+document.addEventListener('DOMContentLoaded', () => {
     // Try button — launch FFA trial with the previewed tank
     const tankDetailTry = document.getElementById('tankDetailTry');
     if (tankDetailTry) {
@@ -8079,20 +8105,13 @@ function _updateMapEditorMobileCloseBtn() {
     if (desktopBtn) desktopBtn.style.display = isMobile ? 'none' : '';
 }
 
-// Initialize close buttons on load
-window.addEventListener('load', () => {
-    setTimeout(() => {
-        _initMobileCloseButtons();
-        _updateMapEditorMobileCloseBtn();
-        // Map editor mobile close button handler
-        const meCloseBtnMobile = document.getElementById('meCloseBtnMobile');
-        if (meCloseBtnMobile) {
-            meCloseBtnMobile.addEventListener('click', () => {
-                const mapEditorModal = document.getElementById('mapEditorModal');
-                if (mapEditorModal) mapEditorModal.style.display = 'none';
-            });
-        }
-    }, 100);
+document.addEventListener('DOMContentLoaded', () => {
+    _initMobileCloseButtons();
+    _updateMapEditorMobileCloseBtn();
+    document.getElementById('meCloseBtnMobile')?.addEventListener('click', () => {
+        const mapEditorModal = document.getElementById('mapEditorModal');
+        if (mapEditorModal) mapEditorModal.style.display = 'none';
+    });
 });
 
 // Update on mobile mode toggle

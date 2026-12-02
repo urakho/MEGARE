@@ -3,7 +3,7 @@
     'use strict';
 
     const TYPE_LIST = ['forest', 'snow', 'desert', 'swamp', 'night', 'rain', 'lava', 'coast', 'steppe', 'tundra', 'mushroom', 'canyon', 'wasteland'];
-    const RANDOM_TYPES = TYPE_LIST.filter(type => type !== 'night' && type !== 'lava');
+    const RANDOM_TYPES = Object.freeze(TYPE_LIST.filter(type => type !== 'night' && type !== 'lava'));
     const TYPES = new Set(TYPE_LIST);
     const BLOCKERS = new Set(['wall', 'woodenWall', 'box', 'barrel']);
     const NIGHT_VISION_RADIUS = 400;
@@ -3838,7 +3838,7 @@
         ctx.restore();
     }
 
-    window.GameTerrain = { normalize, current, randomType, label, isFlooded, inAcid, corrodeInAcid, setBiomeSpawns, stepCanyonRockfall, speedFactor, reloadFactor, movementSpeed, canSee, tundraChill, NIGHT_VISION_RADIUS,
+    window.GameTerrain = { normalize, current, randomType, randomBiomes: RANDOM_TYPES, label, isFlooded, inAcid, corrodeInAcid, setBiomeSpawns, stepCanyonRockfall, speedFactor, reloadFactor, movementSpeed, canSee, tundraChill, NIGHT_VISION_RADIUS,
         groundColor, drawGround, addOilToWater, drawWall, drawWallCover, drawWoodenWall, drawWoodenWallBurn, drawWoodenWallRot, drawBox, drawBarrel, visibilityPolygon, drawAtmosphere, drawBiomeImmersion,
         resetBattle, updateMovement, hitMushrooms, vehicleVisibility, truffleBoost, drawMovement, movementStats, getMotion, forEachIlluminatMark, activateIlluminatSuper,
         isIlluminatSuperActive, illuminatSuperStrength };
