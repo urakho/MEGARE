@@ -9482,7 +9482,9 @@ function renderGameFrame() {
             ctx.restore();
         }
         const _aBurovoyDrill = getBurovoyDrillRenderState(a);
-        drawTankOn(ctx, 0, 0, a.w, a.h, a.color || '#888', a.turretAngle || 0, 1, a.tankType || 'normal', { heat: a.heat, overheated: a.overheated, spartanRage: a.hp < (a.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(a), burovoyDrillAnim: _aBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _aBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _aBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _aBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _aBurovoyDrill.burovoyDrillHit, isMyasnoyBody: !!(a.isMyasnoyBody) }, GameTerrain.getMotion(a));
+        drawTankOn(ctx, 0, 0, a.w, a.h, a.color || '#888', a.turretAngle || 0, 1, a.tankType || 'normal', { heat: a.heat, overheated: a.overheated, spartanRage: a.hp < (a.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(a), burovoyDrillAnim: _aBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _aBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _aBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _aBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _aBurovoyDrill.burovoyDrillHit, isMyasnoyBody: !!a.isMyasnoyBody,
+            myasnoyEyeForm: !!a.myasnoyUltActive, myasnoyAttackTimer: a.myasnoyAttackTimer,
+            myasnoyAttackAngle: a.myasnoyAttackAngle, myasnoyHypnoBeamTimer: a.myasnoyHypnoBeamTimer }, GameTerrain.getMotion(a));
         drawTundraSnow(ctx, a, a.tankType);
         drawTankDamage(ctx, a);
         drawEmbeddedProjectiles(ctx, a);
@@ -9826,7 +9828,10 @@ function renderGameFrame() {
             const _moveAnim = GameTerrain.getMotion(enemy);
             const _eTankType = enemy.tankType || 'normal';
             _enemyBurovoyDrill = getBurovoyDrillRenderState(enemy);
-            drawTankOn(ctx, 0, 0, enemy.w, enemy.h, _drawColor, enemy.turretAngle || 0, 1, _eTankType, { heat: enemy.heat, overheated: enemy.overheated, spartanRage: enemy.hp < (enemy.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(enemy), burovoyDrillAnim: _enemyBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _enemyBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _enemyBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _enemyBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _enemyBurovoyDrill.burovoyDrillHit }, _moveAnim);
+            drawTankOn(ctx, 0, 0, enemy.w, enemy.h, _drawColor, enemy.turretAngle || 0, 1, _eTankType, { heat: enemy.heat, overheated: enemy.overheated, spartanRage: enemy.hp < (enemy.maxHp || tankMaxHpByType.spartan) * 0.5, illuminatUltStrength: GameTerrain.illuminatSuperStrength(enemy), burovoyDrillAnim: _enemyBurovoyDrill.burovoyDrillAnim, burovoyBurrowActive: _enemyBurovoyDrill.burovoyBurrowActive, burovoyBurrowPhase: _enemyBurovoyDrill.burovoyBurrowPhase, burovoyDrillActive: _enemyBurovoyDrill.burovoyDrillActive, burovoyDrillHit: _enemyBurovoyDrill.burovoyDrillHit,
+                isMyasnoyBody: !!enemy.isMyasnoyBody, myasnoyEyeForm: !!enemy.myasnoyUltActive,
+                myasnoyAttackTimer: enemy.myasnoyAttackTimer, myasnoyAttackAngle: enemy.myasnoyAttackAngle,
+                myasnoyHypnoBeamTimer: enemy.myasnoyHypnoBeamTimer }, _moveAnim);
             drawTundraSnow(ctx, enemy, _eTankType);
             drawSandCurseOverlay(ctx, Math.max(enemy.w, enemy.h) * 0.85, enemy.sandCurseTimer || 0);
         }

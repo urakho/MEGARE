@@ -100,7 +100,6 @@ let globalPathBudget = 0;
 let allyPathReserve = 0;
 const MAX_PATH_BUDGET = 2; // max A* searches per frame
 const MAX_PATH_BUDGET_ONEVSALL = 1; // reduced for one vs all mode
-const MAX_STEPS_FALLBACK = 16; // increased from 8 — more angle coverage for wall avoidance
 // Показать отладочные линии AI (true — показать отладочные трассы)
 const SHOW_AI_DEBUG = false;
 
@@ -1052,8 +1051,10 @@ function sanitizeSpawnEntity(entity, maxRadius = 0, step = 16) {
 function sanitizeBattleSpawns() {
     const radius = Math.max(worldWidth, worldHeight);
     sanitizeSpawnEntity(tank, radius, 16);
-    for (const ally of allies) sanitizeSpawnEntity(ally, radius, 16);
-    for (const enemy of enemies) sanitizeSpawnEntity(enemy, radius, 16);
+    for (const unit of [...allies, ...enemies]) {
+        unit.maxHp ??= unit.hp;
+        sanitizeSpawnEntity(unit, radius, 16);
+    }
 }
 
 let tank = {
@@ -1158,7 +1159,6 @@ function updateMyasnoyEyeAttackSweep(unit) {
     const progress = Math.min(1, (MYASNOY_EYE_ATTACK_DURATION + 1 - timer) / MYASNOY_EYE_ATTACK_DURATION);
     const sweptAngle = -MYASNOY_EYE_ATTACK_HALF_ARC + progress * MYASNOY_EYE_ATTACK_HALF_ARC * 2;
     const hitTargets = unit.myasnoyAttackHitTargets || (unit.myasnoyAttackHitTargets = new Set());
-    const damage = Math.round(100 * getPlayerDmgMult());
     const withinSweep = (target) => {
         const dx = target.x + (target.w || 0) / 2 - centerX;
         const dy = target.y + (target.h || 0) / 2 - centerY;
@@ -1168,6 +1168,18 @@ function updateMyasnoyEyeAttackSweep(unit) {
         return angle >= -MYASNOY_EYE_ATTACK_HALF_ARC && angle <= sweptAngle;
     };
 
+    if (unit._botEyeForm) {
+        const targets = filterTargetsByVision(unit, [tank, ...allies, ...enemies, ...playerDrones, ...enemyDrones]);
+        for (const target of targets) {
+            if (target.romanSummon === 'banner' || hitTargets.has(target) || !withinSweep(target)) continue;
+            hitTargets.add(target);
+            const point = botCenter(target);
+            applyDamage(point.x, point.y, 1, 100, unit.team, unit);
+        }
+        return;
+    }
+
+    const damage = Math.round(100 * getPlayerDmgMult());
     for (let index = enemies.length - 1; index >= 0; index--) {
         const enemy = enemies[index];
         if (!enemy || !enemy.alive || hitTargets.has(enemy) || !withinSweep(enemy)) continue;
@@ -1273,6 +1285,8 @@ function resetTankMatchUltState(unit) {
     unit.myasnoyAttackAngle = 0;
     unit.myasnoyAttackHitTargets = null;
     unit.myasnoyHypnoBeamTimer = 0;
+    unit.myasnoyHypnoTimer = 0;
+    unit.myasnoyHypnoSource = null;
     unit.myasnoySeparationAnim = 0;
     unit.myasnoySeparationAnimMax = 0;
     unit.myasnoySeparationStartX = 0;
@@ -4640,6 +4654,12 @@ function update() {
             }
         }
         // handle paralyze state for player tank
+        const hypnosis = tank.myasnoyHypnoTimer > 0 && tank.myasnoyHypnoSource?.alive !== false && tank.myasnoyHypnoSource?.hp > 0;
+        if (hypnosis) {
+            tank.myasnoyHypnoTimer--;
+            tank.paralyzed = true;
+            tank.paralyzedTime = Math.max(tank.paralyzedTime || 0, 2);
+        }
         const frozenByIce = tank.paralyzed && (tank.frozenEffect || 0) > 0;
         if (tank.paralyzed) {
             tank.paralyzedTime = (tank.paralyzedTime || 0) - 1;
@@ -4712,6 +4732,18 @@ function update() {
         if (isS) { dy += tank.speed; tank.baseAngle = Math.PI/2; }
         if (isA) { dx -= tank.speed; tank.baseAngle = Math.PI; }
         if (isD) { dx += tank.speed; tank.baseAngle = 0; }
+        if (hypnosis) {
+            dx = dy = 0;
+            const source = tank.myasnoyHypnoSource;
+            if (!frozenByIce && !tank.mechPowerStunTime && !tank.kamikazeUltActive && filterTargetsByVision(tank, [source]).length) {
+                const point = botCenter(tank), target = botCenter(source);
+                tank.baseAngle = botAngle(point, target);
+                if (botDistance(point, target) > tank.w) {
+                    dx = Math.cos(tank.baseAngle) * tank.speed / 1.5;
+                    dy = Math.sin(tank.baseAngle) * tank.speed / 1.5;
+                }
+            }
+        }
         const terrainSpeedFactor = GameTerrain.speedFactor(undefined, tank);
         dx *= terrainSpeedFactor; dy *= terrainSpeedFactor;
         if (tankType === 'kamikaze' && (tank.kamikazeRecoveryTimer || 0) > 0) { dx *= 0.65; dy *= 0.65; }
@@ -5947,31 +5979,7 @@ function update() {
         }
         // mechRocket ultimate (E): 4 rockets in 4 directions, 80 energy, 10s cooldown, unlimited uses
         if (tankType === 'mechRocket' && keys['KeyE']) {
-            if ((tank.mechEnergy || 0) >= 80 && (!tank.mechRocketUltCooldown || tank.mechRocketUltCooldown <= 0)) {
-                tank.mechEnergy -= 80;
-                tank.mechRocketUltCooldown = 600; // 10 seconds
-                const _dMult = getPlayerDmgMult();
-                const cx = tank.x + tank.w/2;
-                const cy = tank.y + tank.h/2;
-                for (let k = 0; k < 4; k++) {
-                    const ang = tank.turretAngle + k * (Math.PI / 2);
-                    bullets.push({
-                        x: cx + Math.cos(ang) * 26,
-                        y: cy + Math.sin(ang) * 26,
-                        w: 14, h: 14,
-                        vx: Math.cos(ang) * 5,
-                        vy: Math.sin(ang) * 5,
-                        life: 130,
-                        owner: 'player', team: 0,
-                        type: 'mechRocketBullet',
-                        damage: Math.round(220 * _dMult),
-                        explodeRadius: 55,
-                        isUlt: true
-                    });
-                }
-                // visual smoke burst
-                for (let k = 0; k < 16; k++) spawnParticle(cx, cy, '#888888', 12);
-            }
+            launchMechRocketUltimate(tank, 'player');
             keys['KeyE'] = false;
         }
         // mechDiy: activate burst on Space press (costs 20 energy, queues 3 shots)

@@ -108,18 +108,363 @@ test('allied groups damage other groups while every group stays friendly to the 
 
 test('ally target selection includes rival ally groups and excludes friends', () => {
     const battle = makeBattle();
-    const ally = { team: -1, alive: true }, friend = { team: -1, alive: true }, rival = { team: -2, alive: true };
-    const enemy = { team: 1, alive: true };
-    battle.allies = [ally, friend, rival]; battle.enemies = [enemy]; battle.ally = ally;
-    battle.GameTerrain = { canSee: () => true };
-    vm.runInContext(bot.slice(0, bot.indexOf('function pathClearFor(')), battle);
-    const start = bot.indexOf('        const targets = filterTargetsByVision(ally,', bot.indexOf('function updateAllyAI()'));
-    const end = bot.indexOf('        if (targets.length === 0)', start);
-    vm.runInContext(`{ ${bot.slice(start, end)} selectedTargets = targets; }`, battle);
-    assert.equal(battle.selectedTargets.includes(rival), true);
-    assert.equal(battle.selectedTargets.includes(enemy), true);
-    assert.equal(battle.selectedTargets.includes(friend), false);
+    const ally = { x: 100, y: 100, team: -1, alive: true };
+    const friend = { ...ally }, rival = { ...ally, x: 150, team: -2 };
+    const enemy = { ...ally, x: 200, team: 1 };
+    battle.allies = [ally, friend, rival]; battle.enemies = [enemy];
+    battle.GameTerrain.canSee = () => true;
+    vm.runInContext(bot, battle);
+    const selectedTargets = battle.filterTargetsByVision(ally, [...battle.allies, ...battle.enemies]);
+    assert.equal(selectedTargets.includes(rival), true);
+    assert.equal(selectedTargets.includes(enemy), true);
+    assert.equal(selectedTargets.includes(friend), false);
     assert.equal(battle.isCombatTargetHostile(ally, battle.tank), false);
+});
+
+test('bots require line of sight, a clear shot, and a turret aligned within weapon range', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    const unit = { x: 100, y: 100, w: 38, h: 38, turretAngle: 0, tankType: 'normal', team: 1 };
+    const target = { ...unit, x: 270, team: 0 };
+    const wall = { x: 200, y: 70, w: 25, h: 100, type: 'wall' };
+    battle.objects.push(wall);
+    assert.equal(battle.filterTargetsByVision(unit, [target]).length, 0);
+    assert.equal(battle.botCanAttack(unit, target), false);
+    battle.objects.pop();
+    assert.equal(battle.botCanAttack(unit, target), true);
+    unit.turretAngle = 0.4;
+    assert.equal(battle.botCanAttack(unit, target), false);
+    unit.turretAngle = 0;
+    unit.tankType = 'buckshot';
+    assert.equal(battle.botCanAttack(unit, target), false);
+    unit.tankType = 'normal';
+    battle.enemies.push({ ...unit, x: 185, alive: true });
+    assert.equal(battle.botCanAttack(unit, target), false);
+    target.x = 900;
+    assert.equal(battle.filterTargetsByVision(unit, [target]).length, 0);
+});
+
+test('a bot completes the sidestep after its hull clears the projectile line', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    const unit = { x: 350, y: 280, w: 38, h: 38, turretAngle: 0, team: 1, speed: 3, dodgeAccuracy: 1 };
+    const shot = { x: 203, y: 299, w: 8, h: 8, vx: 7, vy: 0, life: 70, team: 0 };
+    battle.bullets.push(shot);
+    battle.window.frameCount = 1;
+    assert.equal(battle.tryDodgeIncoming(unit), true);
+    const side = Math.sign(unit.y - 280);
+    battle.bullets.length = 0;
+    for (let tick = 2; tick < 9; tick++) {
+        battle.window.frameCount = tick;
+        assert.equal(battle.tryDodgeIncoming(unit), true);
+    }
+    assert.equal(Math.sign(unit.y - 280), side);
+    assert.ok(Math.abs(unit.y - 280) > 27);
+});
+
+test('under fire a bot prefers a reachable sidestep behind a wall', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    const unit = { x: 350, y: 280, w: 38, h: 38, turretAngle: 0, team: 1, speed: 3, dodgeAccuracy: 1, fireCooldown: 30 };
+    const shot = { x: 203, y: 299, w: 8, h: 8, vx: 7, vy: 0, life: 70, team: 0 };
+    battle.objects.push({ x: 311, y: 210, w: 18, h: 80, type: 'wall' });
+    battle.bullets.push(shot);
+    for (let tick = 1; tick < 24; tick++) {
+        battle.window.frameCount = tick;
+        battle.tryDodgeIncoming(unit);
+        shot.x += shot.vx;
+    }
+    assert.ok(unit.y < 280);
+    assert.equal(battle.botBehindCover(unit, battle.botCenter(unit), { x: 203, y: 299 }, battle.objects), true);
+    assert.equal(battle.holdBotCover(unit), true);
+    unit.fireCooldown = 0;
+    assert.equal(battle.holdBotCover(unit), false);
+});
+
+test('a standard bot keeps moving within its firing range', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    const unit = { x: 250, y: 500, w: 38, h: 38, turretAngle: 0, team: 1, speed: 3, tankType: 'normal' };
+    battle.navCell = 25;
+    for (let tick = 1; tick < 20; tick++) {
+        battle.window.frameCount = tick;
+        battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+    }
+    assert.ok(Math.abs(unit.y - 500) > 25);
+    const range = battle.botDistance(battle.botCenter(unit), battle.botCenter(battle.tank));
+    assert.ok(range >= 175 && range <= 340);
+});
+
+test('a short-range bot closes the gap while a long-range bot backs away', () => {
+    for (const type of ['buckshot', 'plasma']) {
+        const battle = makeBattle();
+        vm.runInContext(bot, battle);
+        battle.GameTerrain.movementSpeed = speed => speed;
+        const unit = { x: 335, y: 500, w: 38, h: 38, turretAngle: 0, team: 1, speed: 3, tankType: type };
+        battle.navCell = 25;
+        for (let tick = 1; tick <= 20; tick++) {
+            battle.window.frameCount = tick;
+            battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+        }
+        if (type === 'buckshot') assert.ok(unit.x > 375);
+        else assert.ok(unit.x < 295);
+    }
+});
+
+test('a squad follows changes to the live player position and assigns different approach angles', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    battle.currentMode = 'onevsall';
+    const member = (x, y) => ({ x, y, w: 38, h: 38, team: 1, alive: true, speed: 3 });
+    battle.enemies = [member(250, 500), member(225, 350), member(225, 650)];
+    const [lead, left, right] = battle.enemies;
+    assert.equal(battle.botSquad(lead, false).contact, undefined);
+    battle.window.frameCount = 12;
+    const squad = battle.botSquad(lead, true);
+    assert.equal(squad.lead, lead);
+    assert.equal(battle.botRoleAngle(lead, squad), null);
+    assert.notEqual(battle.botRoleAngle(left, squad), battle.botRoleAngle(right, squad));
+    const rememberedX = squad.contact.point.x;
+    battle.tank.x += 200;
+    battle.window.frameCount++;
+    assert.equal(battle.botSquad(left, true).contact.point.x, rememberedX + 200);
+    battle.enemies.splice(0, 1);
+    assert.ok(battle.enemies.includes(battle.botSquad(left, false).lead));
+    battle.enemies = [member(250, 500)];
+    assert.equal(battle.botSquad(battle.enemies[0], false).contact, undefined);
+});
+
+test('enemy AI follows the live player around a wall before seeing or shooting them', () => {
+    for (const mode of ['custom', 'onevsall']) {
+        const battle = makeBattle();
+        vm.runInContext(bot, battle);
+        vm.runInContext('Math.random = () => 0', battle);
+        battle.console = { error: (_message, error) => { throw error; } };
+        battle.currentMode = mode;
+        battle.GameTerrain.canSee = () => true;
+        battle.GameTerrain.movementSpeed = speed => speed;
+        Object.assign(battle, { navCell: 25, navAgentW: 38, navAgentH: 38, navGrid: null, allyPathReserve: 0 });
+        const unit = { x: 100, y: 500, w: 38, h: 38, team: 1, hp: 300, maxHp: 300,
+            tankType: 'normal', turretAngle: 0, speed: 3, dodgeAccuracy: 0, alive: true, fireCooldown: 0 };
+        const wall = { x: 230, y: 0, w: 45, h: 645, type: 'wall' };
+        battle.enemies.push(unit);
+        battle.objects.push(wall);
+        let fired = false;
+        for (let tick = 1; tick <= 240; tick++) {
+            battle.window.frameCount = tick;
+            battle.globalPathBudget = 1;
+            if (tick === 12) battle.tank.x += 110;
+            const alreadyFired = battle.bullets.length;
+            battle.updateEnemyAI();
+            if (tick === 12 && mode === 'onevsall') assert.equal(battle.botSquad(unit, false).contact.point.x, 629);
+            if (tick === 15) assert.equal(battle.getBotAI(unit).target, null);
+            assert.ok(!battle.checkRectCollision(unit, wall), mode);
+            if (battle.bullets.length > alreadyFired) {
+                assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 1, mode);
+                fired = true;
+                break;
+            }
+        }
+        assert.ok(unit.y > 610, mode);
+        assert.equal(fired, true, mode);
+    }
+});
+
+test('a flanker continues its maneuver across brief visibility changes and a new sighting', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.currentMode = 'onevsall';
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.navCell = 25;
+    battle.globalPathBudget = 1;
+    const member = (x, y) => ({ x, y, w: 38, h: 38, tankType: 'normal', team: 1, speed: 3, alive: true });
+    const lead = member(340, 500), flank = member(180, 320), opposite = member(170, 685);
+    battle.enemies.push(lead, flank, opposite);
+    battle.window.frameCount = 1;
+    const squad = battle.botSquad(lead, true);
+    const brain = battle.getBotAI(flank);
+    battle.moveBotInCombat(flank, battle.tank, squad, 0, false);
+    const order = brain.squadOrder;
+    const destination = order.point;
+    const before = battle.botDistance(battle.botCenter(flank), destination);
+    for (let tick = 2; tick <= 18; tick++) {
+        battle.window.frameCount = tick;
+        if (tick === 8) {
+            battle.tank.y += 170;
+            battle.botSquad(lead, true);
+        }
+        if (tick % 2) battle.moveBotInCombat(flank, battle.tank, squad, 0, false);
+        else battle.updateBotSearch(flank, brain, squad, 0, false);
+        assert.equal(brain.squadOrder, order);
+        assert.equal(order.point, destination);
+    }
+    assert.ok(battle.botDistance(battle.botCenter(flank), destination) < before - 25);
+    assert.equal(squad.lead, lead);
+    assert.ok(Math.sign(squad.flankSlots.get(flank)) !== Math.sign(squad.flankSlots.get(opposite)));
+});
+
+test('a bot leads a moving target with projectile speed and falls back when the forecast enters a wall', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    const unit = { x: 280, y: 500, w: 38, h: 38, team: 1, tankType: 'normal', turretAngle: 0 };
+    battle.window.frameCount = 1;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    battle.window.frameCount++;
+    battle.tank.y += 2;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    const normalAim = battle.botAimHitbox(unit, battle.tank);
+    assert.ok(normalAim.y > battle.tank.y + 55);
+    unit.tankType = 'plasma';
+    assert.ok(battle.botAimHitbox(unit, battle.tank).y < normalAim.y);
+    unit.tankType = 'normal';
+    unit.turretAngle = battle.botAngle(battle.botCenter(unit), battle.botCenter(normalAim));
+    assert.equal(battle.botCanAttack(unit, battle.tank), true);
+    battle.objects.push({ x: 480, y: 555, w: 100, h: 20, type: 'wall' });
+    assert.equal(battle.botAimHitbox(unit, battle.tank), battle.tank);
+    battle.objects.length = 0;
+    battle.window.frameCount++;
+    battle.tank.y -= 2;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    assert.ok(battle.botAimHitbox(unit, battle.tank).y < battle.tank.y);
+});
+
+test('a short-range bot presses only after seeing a shot and lets the inferred reload expire', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.navCell = 25;
+    const unit = { x: 400, y: 500, w: 38, h: 38, team: 1, tankType: 'fire', speed: 3, turretAngle: 0 };
+    battle.tankType = 'plasma';
+    const brain = battle.getBotAI(unit);
+    battle.window.frameCount = 1;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+    assert.equal(brain.intent, 'strafe');
+    battle.bullets.push({ x: 483, y: 519, vx: -8, vy: 0, life: 200, owner: 'player', team: 0 });
+    battle.window.frameCount++;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+    assert.equal(brain.intent, 'press');
+    const expiry = brain.enemyReload.until;
+    battle.window.frameCount = expiry + 1;
+    battle.rememberBotTarget(unit, [battle.tank], null);
+    battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+    assert.equal(brain.enemyReload.until, expiry);
+    assert.notEqual(brain.intent, 'press');
+});
+
+test('a wounded lead hands off to a healthy teammate while the other flank holds its assignment', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.currentMode = 'onevsall';
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.navCell = 25;
+    const member = (x, y) => ({ x, y, w: 38, h: 38, team: 1, hp: 300, maxHp: 300, alive: true, speed: 3 });
+    const lead = member(370, 500), next = member(310, 430), flank = member(240, 620);
+    battle.enemies.push(lead, next, flank);
+    const squad = battle.botSquad(lead, true);
+    assert.equal(squad.lead, lead);
+    const angle = battle.botRoleAngle(flank, squad);
+    lead.hp = 100;
+    battle.botSquad(next, false);
+    assert.equal(squad.lead, next);
+    assert.equal(battle.botRoleAngle(flank, squad), angle);
+    assert.equal(battle.botSupport(lead, battle.getBotAI(lead), squad, 0, [], false), true);
+    assert.ok(lead.x < 370);
+    lead.hp = 200;
+    battle.botSquad(lead, false);
+    assert.equal(squad.relieved.has(lead), false);
+    assert.equal(squad.lead, next);
+});
+
+test('a ranged bot takes a reachable wall position while reloading and releases it when ready', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.navCell = 25;
+    const unit = { x: 350, y: 280, w: 38, h: 38, team: 1, tankType: 'plasma', fireCooldown: 100, speed: 3 };
+    Object.assign(battle.tank, { x: 150, y: 280 });
+    const wall = { x: 310, y: 150, w: 18, h: 140, type: 'wall' };
+    battle.objects.push(wall);
+    const brain = battle.getBotAI(unit);
+    assert.equal(battle.botReloadCover(unit, brain, battle.tank, 0, [wall], null), true);
+    assert.ok(unit.x > 350 && unit.y < 280);
+    assert.ok(battle.botBehindCover(unit, brain.reloadCover.point, battle.botCenter(battle.tank), [wall]));
+    unit.fireCooldown = 0;
+    assert.equal(battle.botReloadCover(unit, brain, null, 0, [wall], null), false);
+    assert.equal(brain.reloadCover, null);
+});
+
+test('search follows the last sighting and expires even if the live target moves', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    battle.GameTerrain.movementSpeed = speed => speed;
+    const unit = { x: 290, y: 500, w: 38, h: 38, team: 1, alive: true, speed: 3, turretAngle: 0 };
+    battle.enemies.push(unit);
+    battle.navCell = 25;
+    battle.window.frameCount = 20;
+    const visible = battle.filterTargetsByVision(unit, [battle.tank]);
+    battle.rememberBotTarget(unit, visible, null);
+    const brain = battle.getBotAI(unit);
+    const savedPoint = brain.contact.point;
+    battle.tank.x = 1040;
+    const hidden = battle.filterTargetsByVision(unit, [battle.tank]);
+    assert.equal(hidden.length, 0);
+    battle.rememberBotTarget(unit, hidden, null);
+    battle.updateBotSearch(unit, brain, null, 0, false);
+    assert.equal(brain.goal, savedPoint);
+    assert.equal(brain.goal.x, 519);
+    assert.ok(unit.x > 290);
+
+    battle.window.frameCount = 261;
+    battle.updateBotSearch(unit, brain, null, 0, false);
+    assert.equal(brain.contact.point, savedPoint);
+    battle.window.frameCount = 741;
+    battle.updateBotSearch(unit, brain, null, 0, false);
+    assert.equal(brain.contact, null);
+    assert.notEqual(brain.goal, savedPoint);
+    unit.team = -2;
+    assert.equal(battle.getBotAI(unit).contact, undefined);
+});
+
+test('Mirror waits for an unblocked incoming hit and Ice accounts for windup', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.canSee = () => true;
+    const unit = { x: 300, y: 300, w: 38, h: 38, turretAngle: 0, tankType: 'mirror', team: 1 };
+    const shot = { x: 220, y: 319, vx: 6, vy: 0, life: 50, team: 0 };
+    battle.bullets.push(shot);
+    battle.objects.push({ x: 260, y: 300, w: 15, h: 80, type: 'wall' });
+    battle.tickBotAbility(unit);
+    assert.equal(!!unit.mirrorShieldActive, false);
+    battle.objects.pop();
+    shot.y = 255;
+    battle.tickBotAbility(unit);
+    assert.equal(!!unit.mirrorShieldActive, false);
+    shot.y = 319;
+    battle.tickBotAbility(unit);
+    assert.equal(unit.mirrorShieldActive, true);
+
+    unit.tankType = 'ice';
+    const target = { ...unit, x: 450, team: 0 };
+    battle.window.frameCount = 1;
+    battle.rememberBotTarget(unit, [target], null);
+    battle.window.frameCount++;
+    target.x += 4;
+    battle.rememberBotTarget(unit, [target], null);
+    assert.equal(battle.tryBotAbility(unit, [target], 'enemy'), false);
+    battle.window.frameCount++;
+    battle.rememberBotTarget(unit, [target], null);
+    assert.equal(battle.tryBotAbility(unit, [target], 'enemy'), true);
+    assert.equal(unit.ultimateTimer, 30);
 });
 
 test('flamethrower hits mark presentation heat only after unblocked damage', () => {
@@ -300,33 +645,37 @@ test('waterjet cue follows damage contact and respects shields', () => {
 });
 
 test('Illuminat immersion cue is recorded only when its ultimate reaches the player', () => {
-    const bot = fs.readFileSync(path.join(__dirname, '..', 'src', 'bot.js'), 'utf8');
-    const start = bot.indexOf('            // Illuminat: inversion of controls');
-    const end = bot.indexOf('            // electric: charge ultimate', start);
-    assert.ok(start >= 0 && end > start);
     for (const team of [0, 1]) for (const inRange of [false, true]) {
         const battle = makeBattle();
         battle.window.frameCount = 240;
-        battle.Math = Object.assign(Object.create(Math), { random: () => 0 });
+        battle.GameTerrain.canSee = () => true;
         battle.GameTerrain.activateIlluminatSuper = () => {};
-        battle.enemy = { x: inRange ? 400 : 0, y: 500, w: 38, h: 38, tankType: 'illuminat', team };
-        battle.distToNearest = 100;
-        vm.runInContext(bot.slice(start, end), battle);
+        const unit = { x: inRange ? 400 : 0, y: 500, w: 38, h: 38, tankType: 'illuminat', team, turretAngle: 0 };
+        const rival = { ...unit, x: unit.x + 50, team: 2, alive: true };
+        battle.enemies.push(rival);
+        vm.runInContext(bot, battle);
+        const seen = battle.filterTargetsByVision(unit, [battle.tank, rival]);
+        battle.rememberBotTarget(unit, seen, null);
+        battle.tryBotAbility(unit, seen, 'enemy');
         assert.equal(battle.tank._immersionIlluminatFrame, inRange && team === 1 ? 240 : undefined);
         assert.equal(battle.tank.invertedControls, inRange && team === 1 ? 120 : undefined);
+        assert.equal(rival.invertedControls, 120);
     }
 });
 
 test('Kvant overload does not affect a player on the same team', () => {
-    const start = bot.indexOf('            if (enemy.kvantUltCooldown === undefined)'), end = bot.indexOf('            // Roman reinforcements', start);
-    assert.ok(start >= 0 && end > start);
     for (const team of [0, 1]) {
         const battle = makeBattle();
-        battle.Math = Object.assign(Object.create(Math), { random: () => 0 });
-        battle.enemy = { x: 400, y: 500, w: 38, h: 38, tankType: 'kvant', team, kvantUltCooldown: 0 };
-        battle.distToNearest = 100;
-        vm.runInContext(bot.slice(start, end), battle);
+        battle.GameTerrain.canSee = () => true;
+        const unit = { x: 400, y: 500, w: 38, h: 38, tankType: 'kvant', team, turretAngle: 0 };
+        const rival = { ...unit, x: 440, team: 2, alive: true };
+        battle.enemies.push(rival);
+        vm.runInContext(bot, battle);
+        const seen = battle.filterTargetsByVision(unit, [battle.tank, rival]);
+        battle.rememberBotTarget(unit, seen, null);
+        battle.tryBotAbility(unit, seen, 'enemy');
         assert.equal(battle.tank._kvantOverload, team === 1 ? true : undefined);
+        assert.equal(rival._kvantOverload, true);
     }
 });
 
@@ -459,9 +808,7 @@ test('Kamikaze dash ends at the map edge, times out and is interrupted by paraly
 test('allied and hostile Kamikaze bots use the shared weapon, dash and recovery', () => {
     for (const owner of ['ally', 'enemy']) {
         const battle = makeBattle();
-        const start = bot.indexOf('function tickBotKamikaze(');
-        const end = bot.indexOf('function updateEnemyAI()', start);
-        vm.runInContext(bot.slice(start, end), battle);
+        vm.runInContext(bot, battle);
         battle.Math = Object.assign(Object.create(Math), { random: () => 0 });
         battle.filterTargetsByVision = (_unit, targets) => targets;
         let retreatSpeed = 0;
@@ -919,30 +1266,25 @@ test('mirror bots copy an Egyptian arrow with the right texture and damage', () 
 });
 
 test('allied DIY mech fires its three-shot burst and miner plants a mine', () => {
-    const start = bot.indexOf("            const tt = ally.tankType || 'normal';");
-    const end = bot.indexOf("            if (tt === 'machinegun') {", start);
-    assert.ok(start >= 0 && end > start);
-    const random = Object.create(Math);
-    random.random = () => 0;
-    const context = vm.createContext({
-        ally: { x: 0, y: 0, w: 38, h: 38, team: 0, tankType: 'mechDiy',
-            turretAngle: 0, fireCooldown: 0, mechEnergy: 110, mechBurstCooldown: 0 },
-        nd: 100, bullets: [], mines: [], Math: random,
-        canPlaceMineAt: () => true, getTankShotCooldown: () => 90
-    });
-    vm.runInContext(`function tickAllyShot() { ${bot.slice(start, end)} }`, context);
-    context.tickAllyShot();
-    assert.equal(context.bullets.length, 1);
-    assert.equal(context.ally.mechEnergy, 90);
-    for (let tick = 0; tick < 52; tick++) context.tickAllyShot();
-    assert.equal(context.bullets.length, 3);
-    assert.ok(context.bullets.every(shot => shot.type === 'mechDiy' && shot.damage === 40));
+    const battle = makeBattle();
+    battle.GameTerrain.canSee = () => true;
+    battle.mines = [];
+    vm.runInContext(bot, battle);
+    const unit = { x: 100, y: 100, w: 38, h: 38, team: 0, tankType: 'mechDiy',
+        turretAngle: 0, fireCooldown: 0, mechEnergy: 110, mechBurstCooldown: 0 };
+    const target = { ...unit, x: 240, team: 1 };
+    battle.updateBotMechBurst(unit, target, 'ally', false);
+    assert.equal(battle.bullets.length, 1);
+    assert.equal(unit.mechEnergy, 90);
+    for (let tick = 0; tick < 52; tick++) battle.updateBotMechBurst(unit, target, 'ally', false);
+    assert.equal(battle.bullets.length, 3);
+    assert.ok(battle.bullets.every(shot => shot.type === 'mechDiy' && shot.damage === 40));
 
-    Object.assign(context.ally, { tankType: 'mine', fireCooldown: 0 });
-    context.tickAllyShot();
-    assert.equal(context.mines.length, 1);
-    assert.equal(context.mines[0].team, 0);
-    assert.equal(context.ally.fireCooldown, 90);
+    Object.assign(unit, { tankType: 'mine', fireCooldown: 0 });
+    battle.placeBotMine(unit);
+    assert.equal(battle.mines.length, 1);
+    assert.equal(battle.mines[0].team, 0);
+    assert.equal(unit.fireCooldown, battle.getTankShotCooldown('mine'));
 });
 
 test('shots from all three sides destroy boxes and damage wooden walls', () => {
@@ -1314,20 +1656,15 @@ test('enemy and allied toxic AI trigger the shared wave with the correct team', 
         const battle = makeBattle();
         battle.Math = Object.assign(Object.create(Math), { random: () => 0 });
         const unit = { x: 100, y: 100, w: 38, h: 38, hp: 300, alive: true, tankType: 'toxic', team: owner === 'enemy' ? 1 : 0, turretAngle: 0 };
-        let start, end;
-        if (owner === 'enemy') {
-            battle.enemy = unit; battle.distToNearest = 220;
-            start = bot.indexOf('            // Toxic uses the same wave');
-            end = bot.indexOf('            // Plasma: fire', start);
-        } else {
-            battle.ally = unit; battle.nd = 220;
-            start = bot.indexOf("        if (ally.tankType === 'toxic' && !ally.megaGasUsed");
-            end = bot.indexOf("        if (ally.tankType === 'buratino'", start);
-        }
-        vm.runInContext(bot.slice(start, end), battle);
+        const target = { ...unit, x: 320, team: 1 - unit.team };
+        battle.GameTerrain.canSee = () => true;
+        vm.runInContext(bot, battle);
+        const seen = battle.filterTargetsByVision(unit, [target]);
+        battle.rememberBotTarget(unit, seen, null);
+        battle.tryBotAbility(unit, seen, owner);
         assert.equal(battle.bullets.length, 5);
         assert.ok(battle.bullets.every(shot => shot.owner === owner && shot.team === unit.team));
-        vm.runInContext(bot.slice(start, end), battle);
+        battle.tryBotAbility(unit, seen, owner);
         assert.equal(battle.bullets.length, 5);
     }
 });

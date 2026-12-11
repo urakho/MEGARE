@@ -17,7 +17,8 @@ function smoothTurretRotation(entity, targetAngle, rotateSpeed = 0.12) {
 }
 
 const SANDSTORM_BLIND_VISION_RANGE = 90;
-const SANDSTORM_LAST_SEEN_TICKS = 150;
+const BOT_SIGHT_RANGE = 650;
+const BOT_SEARCH_TICKS = 720;
 
 function isBurovoyHiddenFromAI(target) {
     if (!target || target.isLastSeenPlayer) return false;
@@ -26,15 +27,90 @@ function isBurovoyHiddenFromAI(target) {
 }
 
 function filterTargetsByVision(unit, targets) {
-    const visibleTargets = targets.filter(target => isCombatTargetHostile(unit, target) && !isBurovoyHiddenFromAI(target) && GameTerrain.canSee(unit, target, objects));
-    if (!unit || (unit.sandBlindTimer || 0) <= 0) return visibleTargets;
-    const ux = unit.x + (unit.w || 0) / 2;
-    const uy = unit.y + (unit.h || 0) / 2;
-    return visibleTargets.filter(target => {
-        const tx = target.x + ((target.w || 0) / 2);
-        const ty = target.y + ((target.h || 0) / 2);
-        return Math.hypot(tx - ux, ty - uy) <= SANDSTORM_BLIND_VISION_RANGE;
+    const origin = botCenter(unit);
+    const range = (unit.sandBlindTimer || 0) > 0 ? SANDSTORM_BLIND_VISION_RANGE : BOT_SIGHT_RANGE;
+    const cover = objects.filter(isBotCover);
+    return targets.filter(target => {
+        if (!isCombatTargetHostile(unit, target) || target.hp <= 0 || isBurovoyHiddenFromAI(target)) return false;
+        const point = botCenter(target);
+        return Math.hypot(point.x - origin.x, point.y - origin.y) <= range &&
+            GameTerrain.canSee(unit, target, objects) && botLineClear(origin, point, cover);
     });
+}
+
+function botCenter(unit) {
+    return { x: unit.x + (unit.w || 0) / 2, y: unit.y + (unit.h || 0) / 2 };
+}
+
+function isBotCover(object) {
+    return object.type === 'wall' || object.type === 'woodenWall' || object.type === 'box' || object.type === 'barrel';
+}
+
+// Entry fraction of a segment into an optionally expanded rectangle.
+function botSegmentHit(from, to, rect, padX = 0, padY = padX) {
+    let near = 0;
+    let far = 1;
+    for (const [start, delta, min, max] of [
+        [from.x, to.x - from.x, rect.x - padX, rect.x + rect.w + padX],
+        [from.y, to.y - from.y, rect.y - padY, rect.y + rect.h + padY]
+    ]) {
+        if (Math.abs(delta) < 1e-9) {
+            if (start < min || start > max) return Infinity;
+            continue;
+        }
+        const first = (min - start) / delta;
+        const last = (max - start) / delta;
+        near = Math.max(near, Math.min(first, last));
+        far = Math.min(far, Math.max(first, last));
+        if (near > far) return Infinity;
+    }
+    return near;
+}
+
+function botLineClear(from, to, cover, padX = 0, padY = padX) {
+    const left = Math.min(from.x, to.x) - padX, right = Math.max(from.x, to.x) + padX;
+    const top = Math.min(from.y, to.y) - padY, bottom = Math.max(from.y, to.y) + padY;
+    return !cover.some(object => object.x <= right && object.x + object.w >= left &&
+        object.y <= bottom && object.y + object.h >= top && botSegmentHit(from, to, object, padX, padY) < Infinity);
+}
+
+function botRouteClear(unit, from, to, cover) {
+    const halfW = unit.w / 2;
+    const halfH = unit.h / 2;
+    return to.x >= halfW && to.y >= halfH && to.x <= worldWidth - halfW && to.y <= worldHeight - halfH &&
+        botLineClear(from, to, cover, halfW - 0.001, halfH - 0.001);
+}
+
+function botGapRoute(unit, start, goal, cover) {
+    const left = Math.min(start.x, goal.x) - unit.w / 2, right = Math.max(start.x, goal.x) + unit.w / 2;
+    const top = Math.min(start.y, goal.y) - unit.h / 2, bottom = Math.max(start.y, goal.y) + unit.h / 2;
+    const between = cover.filter(wall => wall.x <= right && wall.x + wall.w >= left && wall.y <= bottom &&
+        wall.y + wall.h >= top && botSegmentHit(start, goal, wall, unit.w / 2, unit.h / 2) < Infinity);
+    for (const axis of ['x', 'y']) {
+        const cross = axis === 'x' ? 'y' : 'x';
+        const depth = axis === 'x' ? 'w' : 'h';
+        const span = axis === 'x' ? 'h' : 'w';
+        for (const wall of between) {
+            for (const other of cover) {
+                if (other === wall || wall[axis] >= other[axis] + other[depth] || other[axis] >= wall[axis] + wall[depth]) continue;
+                const first = wall[cross] < other[cross] ? wall : other;
+                const second = first === wall ? other : wall;
+                const gap = second[cross] - first[cross] - first[span];
+                if (gap < unit[span] || gap >= unit[span] + navCell) continue;
+                const half = unit[depth] / 2;
+                const left = Math.min(wall[axis], other[axis]) - half - 1;
+                const right = Math.max(wall[axis] + wall[depth], other[axis] + other[depth]) + half + 1;
+                const forward = start[axis] < goal[axis];
+                if (Math.min(start[axis], goal[axis]) >= left || Math.max(start[axis], goal[axis]) <= right) continue;
+                const center = second[cross] - gap / 2;
+                const entry = { [axis]: forward ? left : right, [cross]: center };
+                const exit = { [axis]: forward ? right : left, [cross]: center };
+                if (botRouteClear(unit, start, entry, cover) && botRouteClear(unit, entry, exit, cover) &&
+                    botRouteClear(unit, exit, goal, cover)) return [entry, exit];
+            }
+        }
+    }
+    return null;
 }
 
 function pathClearFor(entity, angle, dist, samples = 4) {
@@ -134,79 +210,119 @@ function steerAroundObstacles(entity, desiredAngle, dist) {
     return { angle: bestAng, dist: trimmedDist };
 }
 
-// Проверяем, летят ли по сущности снаряды; если да — попробуем уклониться
-function tryDodgeIncoming(entity) {
-    const ex = entity.x + (entity.w||0)/2; const ey = entity.y + (entity.h||0)/2;
-    const dangerLookahead = 45;
-    const accuracy = (entity.dodgeAccuracy !== undefined) ? entity.dodgeAccuracy : DODGE_BASE_ACCURACY;
-    let mostUrgent = null;
-    let urgentT = Infinity;
-    // Find the most urgent (closest in time) incoming bullet
-    for (const b of bullets) {
-        if (!b || b.team === undefined) continue;
-        if (combatTeamsMatch(b.team, entity.team)) continue;
-        if (Math.random() > accuracy) continue;
-        const bvx = b.vx, bvy = b.vy;
-        const rx = ex - b.x, ry = ey - b.y;
-        const vv = bvx*bvx + bvy*bvy;
-        if (vv === 0) continue;
-        const t = (rx*bvx + ry*bvy) / vv;
-        // Explosive projectiles are dangerous over a wider area and need earlier reaction
-        const isExplosive = (b.type === 'mechRocketBullet' || b.type === 'rocket' || b.type === 'pyroBullet');
-        const lookT = isExplosive ? dangerLookahead * 1.6 : dangerLookahead;
-        if (t < 0 || t > lookT) continue;
-        const cx = b.x + bvx * t, cy = b.y + bvy * t;
-        const dist = Math.hypot(cx - ex, cy - ey);
-        const baseSafe = Math.max((entity.w||20), (entity.h||20)) * 1.2;
-        const safeDist = isExplosive ? baseSafe + 80 : baseSafe;
-        if (dist < safeDist && t < urgentT) {
-            urgentT = t;
-            mostUrgent = b;
-        }
+function botIncomingShots(unit, cover, ticks) {
+    const threats = [];
+    const center = botCenter(unit);
+    for (const shot of bullets) {
+        if (!shot || shot.team === undefined || combatTeamsMatch(shot.team, unit.team) || (!shot.vx && !shot.vy)) continue;
+        const lifetime = Math.min(ticks, shot.life ?? ticks);
+        if (lifetime <= 0) continue;
+        const end = { x: shot.x + shot.vx * lifetime, y: shot.y + shot.vy * lifetime };
+        const splash = shot.explodeRadius || (shot.type === 'kamikazeBullet' ? 55 : 0);
+        const padX = Math.max((shot.w || 0) / 2, splash);
+        const padY = Math.max((shot.h || 0) / 2, splash);
+        if (center.x < Math.min(shot.x, end.x) - unit.w / 2 - padX ||
+            center.x > Math.max(shot.x, end.x) + unit.w / 2 + padX ||
+            center.y < Math.min(shot.y, end.y) - unit.h / 2 - padY ||
+            center.y > Math.max(shot.y, end.y) + unit.h / 2 + padY) continue;
+        const hit = botSegmentHit(shot, end, unit, padX, padY) * lifetime;
+        if (hit === Infinity) continue;
+        const impact = { x: shot.x + shot.vx * hit, y: shot.y + shot.vy * hit };
+        if (botLineClear(shot, impact, cover)) threats.push({ shot, lifetime, padX, padY, hit });
     }
-    if (!mostUrgent) return false;
-
-    const b = mostUrgent;
-    const bulletAng = Math.atan2(b.vy, b.vx);
-    const perpA = bulletAng + Math.PI/2;
-    const perpB = bulletAng - Math.PI/2;
-    const backAng = Math.atan2(ey - b.y, ex - b.x);
-    const dodgeSpeed = GameTerrain.movementSpeed(entity.speed || 2.5, entity) * 1.15; // smooth but fast dodge
-
-    // If already committed to a dodge direction recently, keep it (avoid jitter)
-    if (entity._dodgeDir !== undefined && (entity._dodgeDirTimer || 0) > 0) {
-        if (moveSmallSteps(entity, entity._dodgeDir, dodgeSpeed)) {
-            entity.baseAngle = entity._dodgeDir;
-            entity._dodgeDirTimer--;
-            return true;
-        }
-        delete entity._dodgeDir;
-        entity._dodgeDirTimer = 0;
-    }
-
-    // Pick perpendicular with most free space (smooth, predictable dodge)
-    const checkDist = (entity.w || 20) * 2.2;
-    const freeA = clearanceAhead(entity, perpA, checkDist);
-    const freeB = clearanceAhead(entity, perpB, checkDist);
-    const [bestPerp, altPerp] = (freeA >= freeB) ? [perpA, perpB] : [perpB, perpA];
-    const cand = [bestPerp, altPerp, bulletAng + Math.PI*0.4, bulletAng - Math.PI*0.4, backAng];
-
-    for (const ang of cand) {
-        if (moveSmallSteps(entity, ang, dodgeSpeed)) {
-            entity.baseAngle = ang;
-            entity._dodgeDir = ang;
-            entity._dodgeDirTimer = 6; // commit for ~6 frames
-            return true;
-        }
-    }
-    if (moveSmallSteps(entity, backAng, dodgeSpeed * 0.7)) {
-        entity.baseAngle = backAng;
-        return true;
-    }
-    return false;
+    return threats.sort((first, second) => first.hit - second.hit).slice(0, 4);
 }
 
-// Взрыв бочки: эффекты и урон всем танкам в радиусе
+function botDodgeRisk(unit, start, goal, speed, threats) {
+    const distance = botDistance(start, goal);
+    let risk = 0;
+    for (const { shot, lifetime, padX, padY } of threats) {
+        const travel = Math.min(distance / speed, lifetime);
+        const ratio = distance ? travel * speed / distance : 0;
+        const dx = (goal.x - start.x) * ratio;
+        const dy = (goal.y - start.y) * ratio;
+        const relative = { x: shot.x + shot.vx * travel - dx, y: shot.y + shot.vy * travel - dy };
+        const hitWhileMoving = botSegmentHit(shot, relative, unit, padX, padY);
+        if (hitWhileMoving < Infinity) {
+            risk += 1 / (2 + hitWhileMoving * travel);
+        } else if (travel < lifetime) {
+            const end = { x: shot.x + shot.vx * lifetime - dx, y: shot.y + shot.vy * lifetime - dy };
+            const hitWhileStopped = botSegmentHit(relative, end, unit, padX, padY);
+            if (hitWhileStopped < Infinity) risk += 1 / (2 + travel + hitWhileStopped * (lifetime - travel));
+        }
+    }
+    return risk;
+}
+
+function botBehindCover(unit, point, from, cover) {
+    if (botLineClear(from, point, cover)) return false;
+    const angle = botAngle(from, point) + Math.PI / 2;
+    const side = Math.min(unit.w, unit.h) * 0.4;
+    return !botLineClear(from, botOffset(point, angle, side), cover) &&
+        !botLineClear(from, botOffset(point, angle, -side), cover);
+}
+
+function tryDodgeIncoming(unit) {
+    const accuracy = unit.dodgeAccuracy ?? DODGE_BASE_ACCURACY;
+    if (accuracy <= 0) return false;
+    const start = botCenter(unit);
+    const speed = GameTerrain.movementSpeed(unit.speed ?? 2.5, unit) * 1.33;
+    if (speed <= 0) return false;
+    const tick = botTick();
+    const brain = getBotAI(unit);
+    if (!bullets.length && !brain.dodge) return false;
+    const cover = objects.filter(isBotCover);
+    const threats = botIncomingShots(unit, cover, 24 + Math.round(accuracy * 12));
+    if (threats.length && brain.target && botWeapon(unit)[1] <= 205 && filterTargetsByVision(unit, [brain.target]).length) {
+        observeBotTargetShot(unit, brain, brain.target, botCenter(brain.target), tick);
+    }
+    let dodge = brain.dodge;
+    if (dodge && (tick > dodge.until || botDistance(start, dodge.point) < 2 || !botRouteClear(unit, start, dodge.point, cover))) {
+        if (dodge.from && botBehindCover(unit, start, dodge.from, cover)) brain.coverWait = { from: dodge.from, until: tick + 20 };
+        brain.dodge = dodge = null;
+    }
+    const currentRisk = dodge ? botDodgeRisk(unit, start, dodge.point, speed, threats) :
+        threats.reduce((sum, threat) => sum + 1 / (2 + threat.hit), 0);
+    if (currentRisk > 0) {
+        const shot = threats[0].shot;
+        const angle = Math.atan2(shot.vy, shot.vx);
+        const from = { x: shot.x, y: shot.y };
+        let best = Infinity;
+        let choice = null;
+        for (const turn of [0.5, -0.5, 0.32, -0.32, 0.67, -0.67, 0, 1]) {
+            for (const distance of [48, 72, 30]) {
+                const point = botOffset(start, angle + turn * Math.PI, distance);
+                if (!botRouteClear(unit, start, point, cover)) continue;
+                const x = point.x - unit.w / 2, y = point.y - unit.h / 2;
+                if (typeof isEntityPlacementFree === 'function' && !isEntityPlacementFree(unit, x, y)) continue;
+                const risk = botDodgeRisk(unit, start, point, speed, threats);
+                if (risk >= currentRisk) continue;
+                const sheltered = botBehindCover(unit, point, from, cover);
+                const score = risk * 10 + distance / 400 - (sheltered ? 0.55 : 0);
+                if (score >= best) continue;
+                best = score;
+                choice = { point, from: sheltered ? from : null, until: tick + Math.ceil(distance / speed) + 2 };
+            }
+        }
+        if (choice) brain.dodge = dodge = choice;
+    }
+    if (!dodge) return false;
+    const angle = botAngle(start, dodge.point);
+    const distance = Math.min(speed, botDistance(start, dodge.point));
+    if (!moveSmallSteps(unit, angle, distance)) {
+        brain.dodge = null;
+        return false;
+    }
+    unit.baseAngle = angle;
+    return true;
+}
+
+function holdBotCover(unit) {
+    const wait = unit._botAI?.coverWait;
+    if (!wait || botTick() >= wait.until) return false;
+    if (unit.fireCooldown <= 0) return false;
+    return botBehindCover(unit, botCenter(unit), wait.from, objects.filter(isBotCover));
+}
 
 function buildNavGrid(cellSize = navCell) {
     navCell = cellSize;
@@ -224,7 +340,7 @@ function buildNavGrid(cellSize = navCell) {
     }
     // Visit only cells close enough to overlap each solid obstacle.
     for (const obj of objects) {
-        if (obj.type !== 'wall' && obj.type !== 'woodenWall' && obj.type !== 'box') continue;
+        if (!isBotCover(obj)) continue;
         const firstCol = Math.max(0, Math.floor((obj.x - navAgentW / 2) / navCell) - 1);
         const lastCol = Math.min(navCols - 1, Math.ceil((obj.x + obj.w + navAgentW / 2) / navCell));
         const firstRow = Math.max(0, Math.floor((obj.y - navAgentH / 2) / navCell) - 1);
@@ -247,51 +363,84 @@ function worldToCell(x, y) {
     const rj = Math.max(0, Math.min(navRows - 1, Math.floor(y / navCell)));
     return { ci, rj };
 }
-function cellCenter(i, j) { return { x: (i + 0.5) * navCell, y: (j + 0.5) * navCell }; }
 
-// Найти путь от мировых координат start->goal, вернуть массив контрольных точек (центры ячеек)
-function findPath(sx, sy, gx, gy) {
+function findPath(sx, sy, gx, gy, width = navAgentW, height = navAgentH, cover = objects.filter(isBotCover), fine = false, brain = null) {
     if (!navGrid) {
         buildNavGrid();
         navNeedsRebuild = false;
     }
-    const start = worldToCell(sx, sy);
-    const goal = worldToCell(gx, gy);
-    if (navGrid[start.rj * navCols + start.ci]) {
-        // try to find nearby free start
-        let found = false;
-        for (let r = 1; r < 4 && !found; r++) {
-            for (let dj = -r; dj <= r && !found; dj++) {
-                for (let di = -r; di <= r && !found; di++) {
-                    const ni = start.ci + di, nj = start.rj + dj;
-                    if (ni < 0 || nj < 0 || ni >= navCols || nj >= navRows) continue;
-                    if (!navGrid[nj * navCols + ni]) { start.ci = ni; start.rj = nj; found = true; }
-                }
-            }
-        }
-        if (!found) return null;
+    if (!brain) {
+        const search = searchBotPath(sx, sy, gx, gy, width, height, cover, fine);
+        let result = search.next();
+        while (!result.done) result = search.next();
+        return result.value;
     }
-    if (navGrid[goal.rj * navCols + goal.ci]) {
-        let found = false;
-        for (let r = 1; r < 6 && !found; r++) {
-            for (let dj = -r; dj <= r && !found; dj++) {
-                for (let di = -r; di <= r && !found; di++) {
-                    const ni = goal.ci + di, nj = goal.rj + dj;
-                    if (ni < 0 || nj < 0 || ni >= navCols || nj >= navRows) continue;
-                    if (!navGrid[nj * navCols + ni]) { goal.ci = ni; goal.rj = nj; found = true; }
-                }
-            }
+    if (!brain.pathSearch) {
+        brain.pathSearch = {
+            iterator: searchBotPath(sx, sy, gx, gy, width, height, cover, fine),
+            start: { x: sx, y: sy }
+        };
+    }
+    const result = brain.pathSearch.iterator.next();
+    if (!result.done) return undefined;
+    brain.pathSearch = null;
+    return result.value;
+}
+
+function* searchBotPath(sx, sy, gx, gy, width, height, cover, fine) {
+    const grid = navGrid;
+    const step = fine ? navCell / 2 : navCell;
+    const cols = fine ? Math.floor(worldWidth / step) + 1 : navCols;
+    const rows = fine ? Math.floor(worldHeight / step) + 1 : navRows;
+    const offset = fine ? 0 : 0.5;
+    const centerAt = (i, j) => ({ x: (i + offset) * step, y: (j + offset) * step });
+    const gridCell = fine ? (x, y) => ({ ci: Math.round(x / step), rj: Math.round(y / step) }) : worldToCell;
+    const start = gridCell(sx, sy);
+    const goal = gridCell(gx, gy);
+    const unit = { w: width, h: height };
+    const standardSize = !fine && width === navAgentW && height === navAgentH;
+    const checked = new Map();
+    function cellFree(i, j) {
+        if (i < 0 || j < 0 || i >= cols || j >= rows) return false;
+        const index = j * cols + i;
+        if (standardSize) return !grid[index];
+        if (!checked.has(index)) {
+            const center = centerAt(i, j);
+            checked.set(index, botRouteClear(unit, center, center, cover));
         }
-        if (!found) return null;
+        return checked.get(index);
     }
 
-    const startIndex = start.rj * navCols + start.ci;
-    const goalIndex = goal.rj * navCols + goal.ci;
+    function connectToGrid(cell, point) {
+        const center = centerAt(cell.ci, cell.rj);
+        if (cellFree(cell.ci, cell.rj) && botRouteClear(unit, point, center, cover)) return true;
+        let distance = Infinity;
+        let nearest = null;
+        for (let j = Math.max(0, cell.rj - 4); j <= Math.min(rows - 1, cell.rj + 4); j++) {
+            for (let i = Math.max(0, cell.ci - 4); i <= Math.min(cols - 1, cell.ci + 4); i++) {
+                const candidate = centerAt(i, j);
+                const d = Math.hypot(candidate.x - point.x, candidate.y - point.y);
+                if (d >= distance || !cellFree(i, j) || !botRouteClear(unit, point, candidate, cover)) continue;
+                distance = d;
+                nearest = { ci: i, rj: j };
+            }
+        }
+        if (!nearest) return false;
+        Object.assign(cell, nearest);
+        return true;
+    }
+    if (!connectToGrid(start, { x: sx, y: sy }) || !connectToGrid(goal, { x: gx, y: gy })) return null;
+
+    const startIndex = start.rj * cols + start.ci;
+    const goalIndex = goal.rj * cols + goal.ci;
     const gScore = new Map();
     const cameFrom = new Map();
     const closed = new Set();
     const open = [];
-    const heuristic = (i, j) => Math.hypot(i - goal.ci, j - goal.rj);
+    const heuristic = (i, j) => {
+        const dx = Math.abs(i - goal.ci), dy = Math.abs(j - goal.rj);
+        return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+    };
     const pushOpen = node => {
         let pos = open.length;
         open.push(node);
@@ -323,26 +472,24 @@ function findPath(sx, sy, gx, gy) {
     pushOpen({ index: startIndex, i: start.ci, j: start.rj, g: 0, f: heuristic(start.ci, start.rj) });
 
     const neigh = [ [1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1] ];
-    // Optimization: Limit max A* iterations to prevent long freezes on large maps
-    // Was navCols * navRows * 4 (dangerous!). Cap at 1000 steps.
-    const maxIter = 1000; 
-    let iter = 0;
-    const startTime = Date.now();
-    
-    while (open.length && iter < maxIter) {
-        // Safety Break: Don't spend more than 3ms on a single pathfinding call
-        if (iter > 0 && iter % 50 === 0 && (Date.now() - startTime > 3)) return null;
+    let work = 0;
+    let started = Date.now();
+    while (open.length) {
+        if (work >= 700 || (work > 0 && work % 32 === 0 && Date.now() - started >= 3)) {
+            yield;
+            work = 0;
+            started = Date.now();
+        }
+        work++;
 
         const curNode = popOpen();
         const curIndex = curNode.index;
         if (closed.has(curIndex) || curNode.g !== gScore.get(curIndex)) continue;
-        iter++;
         if (curIndex === goalIndex) {
-            // reconstruct path
             const path = [];
             let index = curIndex;
             while (index !== undefined) {
-                path.push(cellCenter(index % navCols, Math.floor(index / navCols)));
+                path.push(centerAt(index % cols, Math.floor(index / cols)));
                 index = cameFrom.get(index);
             }
             path.reverse();
@@ -352,9 +499,12 @@ function findPath(sx, sy, gx, gy) {
 
         for (const d of neigh) {
             const ni = curNode.i + d[0], nj = curNode.j + d[1];
-            if (ni < 0 || nj < 0 || ni >= navCols || nj >= navRows) continue;
-            const nextIndex = nj * navCols + ni;
-            if (closed.has(nextIndex) || navGrid[nextIndex]) continue;
+            if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+            const nextIndex = nj * cols + ni;
+            if (closed.has(nextIndex) || !cellFree(ni, nj)) continue;
+            const nearCorner = d[0] && d[1] && (!cellFree(ni, curNode.j) || !cellFree(curNode.i, nj));
+            if ((nearCorner || width < step || height < step) &&
+                !botRouteClear(unit, centerAt(curNode.i, curNode.j), centerAt(ni, nj), cover)) continue;
             const tentativeG = curNode.g + ((d[0] && d[1]) ? Math.SQRT2 : 1);
             if (tentativeG >= (gScore.get(nextIndex) ?? Infinity)) continue;
             cameFrom.set(nextIndex, curIndex);
@@ -418,12 +568,7 @@ function moveSmallSteps(entity, angle, dist) {
 
         // Проверяем, не пересекается ли с ящиком — тогда попробуем его сдвинуть
         if (collider) {
-            if (!pushObstacleChain(entity, dxStep, dyStep, true)) {
-                // Cannot push box — mark it so AI can shoot to break it
-                entity._blockingBox = collider;
-                entity._blockingBoxTimer = 30;
-                return false;
-            }
+            if (!pushObstacleChain(entity, dxStep, dyStep, true)) return false;
             continue;
         }
 
@@ -523,7 +668,9 @@ function tryBotKamikazeDash(unit, target) {
     const dy = target.y + target.h / 2 - unit.y - unit.h / 2;
     const distance = Math.hypot(dx, dy);
     const difference = Math.atan2(Math.sin(Math.atan2(dy, dx) - unit.turretAngle), Math.cos(Math.atan2(dy, dx) - unit.turretAngle));
-    return distance > 65 && distance < 400 && Math.abs(difference) < 0.35 && Math.random() < 0.025 && startKamikazeDash(unit);
+    return distance > 70 && distance < 340 && Math.abs(difference) < 0.18 &&
+        !unit.sandNoShootTimer && botRouteClear(unit, botCenter(unit), botCenter(target), objects.filter(isBotCover)) &&
+        startKamikazeDash(unit);
 }
 
 function createBotBasicProjectile(unit, owner) {
@@ -586,6 +733,1171 @@ function createBotMirrorProjectile(unit, owner) {
     return projectile;
 }
 
+// Preferred minimum, preferred maximum, attack reach from hull center, muzzle offset, projectile clearance.
+const BOT_WEAPONS = {
+    normal: [175, 340, 525, 25, 4.5], ai: [175, 340, 525, 25, 4.5], ice: [125, 250, 525, 25, 4],
+    fire: [65, 110, 198, 18, 4], buckshot: [48, 77, 98, 20, 3], burovoy: [0, 45, 92, 0, 0],
+    myasnoy: [75, 140, 240, 18, 2.5], waterjet: [100, 205, 282, 22, 4], mine: [38, 64, 75, 0, 0],
+    buratino: [185, 250, 320, 0, 0], illuminat: [155, 245, 300, 0, 0], toxic: [160, 270, 375, 25, 3],
+    plasma: [260, 460, 1777, 25, 5], musical: [200, 385, 1027, 25, 6], mirror: [165, 300, 520, 25, 5],
+    egyptian: [230, 405, 816, 24, 5], machinegun: [140, 290, 595, 35, 3.5], electric: [120, 250, 745, 25, 5],
+    robot: [270, 485, 1285, 25, 3], medical: [210, 350, 625, 25, 5], roman: [145, 295, 870, 25, 5],
+    kvant: [190, 340, 560, 26, 6], pyro: [165, 310, 517, 22, 4.5], air: [215, 385, 772, 22, 5],
+    time: [180, 325, 525, 25, 7], spartan: [115, 250, 1066, 26, 2.5], imitator: [180, 325, 525, 25, 4.5],
+    kamikaze: [105, 205, 415, 25, 5], mechDiy: [190, 380, 822, 22, 5],
+    mechShield: [150, 295, 631, 26, 7], mechRocket: [225, 400, 631, 26, 6]
+};
+
+const BOT_SHOT_SPEED = {
+    normal: 5, ai: 5, ice: 5, fire: 4.1, buckshot: 6, myasnoy: 5.25, toxic: 7,
+    plasma: 8, musical: 6, egyptian: 7.2, machinegun: 7, electric: 4, robot: 18,
+    medical: 5, roman: 6.5, kvant: 5.5, pyro: 5.5, air: 6, time: 5, spartan: 8,
+    imitator: 5, kamikaze: 6, mechDiy: 10, mechShield: 5.5, mechRocket: 5.5
+};
+
+const botSquads = new WeakMap();
+
+function getBotAI(unit) {
+    if (!unit._botAI || unit._botAI.team !== unit.team) unit._botAI = { team: unit.team };
+    return unit._botAI;
+}
+
+function botTick() {
+    return typeof window === 'undefined' ? 0 : window.frameCount || 0;
+}
+
+function botDistance(point, other) {
+    return Math.hypot(point.x - other.x, point.y - other.y);
+}
+
+function botAngle(point, other) {
+    return Math.atan2(other.y - point.y, other.x - point.x);
+}
+
+function botOffset(point, angle, distance) {
+    return { x: point.x + Math.cos(angle) * distance, y: point.y + Math.sin(angle) * distance };
+}
+
+function botWeapon(unit) {
+    if (unit.tankType === 'myasnoy' && unit.myasnoyUltActive) return [42, 70, unit.w * 2.2, 0, 0];
+    return BOT_WEAPONS[unit.tankType] || BOT_WEAPONS.normal;
+}
+
+function botHasShot(unit, target, angle = unit.turretAngle, origin = botCenter(unit), cover = objects.filter(isBotCover), hitbox = target) {
+    let [, , reach, muzzle, padding] = botWeapon(unit);
+    const type = unit.tankType;
+    if (type === 'mirror') {
+        const shot = createBotMirrorProjectile(unit, 'enemy');
+        const lifetime = shot.type === 'toxic' ? shot.explodeTimer : shot.life;
+        reach = muzzle + Math.hypot(shot.vx, shot.vy) * lifetime;
+        padding = Math.max(shot.w, shot.h) / 2;
+    }
+    const start = botOffset(origin, angle, muzzle);
+    const end = botOffset(origin, angle, reach);
+    const targetPoint = botCenter(target);
+    if (type === 'buratino') {
+        return botDistance(botOffset(origin, angle, 220), targetPoint) <= 100 && botLineClear(origin, targetPoint, cover);
+    }
+    if (type === 'mine') return botDistance(origin, targetPoint) <= reach && botLineClear(origin, targetPoint, cover);
+    if (type === 'burovoy') {
+        const shape = getBurovoyDrillHitShape({ x: origin.x - unit.w / 2, y: origin.y - unit.h / 2, w: unit.w, h: unit.h }, { angle });
+        return !unit.burovoyBurrowActive && botLineClear(origin, targetPoint, cover) &&
+            (drillIntersectsRect(shape.startX, shape.startY, shape.endX, shape.endY, shape.drillWidth, target) ||
+                circleIntersectsRect(shape.endX, shape.endY, shape.tipRadius, target));
+    }
+    if (type === 'mechDiy') {
+        const lateral = (unit.mechBurstCannon || 0) % 2 === 0 ? 5 : -5;
+        const offset = botOffset({ x: 0, y: 0 }, angle + Math.PI / 2, lateral);
+        start.x += offset.x; start.y += offset.y;
+        end.x += offset.x; end.y += offset.y;
+    }
+    const hit = botSegmentHit(start, end, hitbox, padding);
+    if (hit === Infinity) return false;
+    const impact = { x: start.x + (end.x - start.x) * hit, y: start.y + (end.y - start.y) * hit };
+    if (!botLineClear(origin, impact, cover, padding)) return false;
+    return [tank, ...allies, ...enemies, ...playerDrones, ...enemyDrones].every(other =>
+        !other || other === unit || other === target || other.alive === false || isBurovoyHiddenFromAI(other) ||
+        !combatTeamsMatch(unit.team, other.team) || botSegmentHit(origin, impact, other, padding) === Infinity);
+}
+
+function botAimHitbox(unit, target, origin = botCenter(unit)) {
+    const brain = unit._botAI;
+    const velocity = brain?.targetVelocity;
+    if (brain?.target !== target || !velocity || (!velocity.x && !velocity.y) || botTick() - (brain.contact?.tick ?? -Infinity) > 2 ||
+        (unit.tankType === 'myasnoy' && unit.myasnoyUltActive)) return target;
+    const mirrorShot = unit.tankType === 'mirror' ? createBotMirrorProjectile(unit, 'enemy') : null;
+    const speed = mirrorShot ? Math.hypot(mirrorShot.vx, mirrorShot.vy) : BOT_SHOT_SPEED[unit.tankType || 'normal'];
+    if (!speed) return target;
+    const [, , reach, muzzle] = botWeapon(unit);
+    const point = botCenter(target);
+    // Estimate the intercept time from the muzzle and the target's last observed motion.
+    const start = botOffset(origin, botAngle(origin, point), muzzle);
+    const dx = point.x - start.x, dy = point.y - start.y;
+    const a = speed ** 2 - velocity.x ** 2 - velocity.y ** 2;
+    const b = dx * velocity.x + dy * velocity.y;
+    const c = dx * dx + dy * dy;
+    const discriminant = b * b + a * c;
+    if (discriminant < 0) return target;
+    const denominator = Math.sqrt(discriminant) - b;
+    if (denominator <= 0) return target;
+    const time = c / denominator;
+    const lifetime = mirrorShot ? (mirrorShot.explodeTimer || mirrorShot.life) : (reach - muzzle) / speed;
+    if (time > Math.min(lifetime, 65) || time < 1) return target;
+    const future = { x: target.x + velocity.x * time, y: target.y + velocity.y * time, w: target.w, h: target.h };
+    const forecast = botCenter(future);
+    const cover = objects.filter(isBotCover);
+    if (!botRouteClear(target, point, forecast, cover) || !botHasShot(unit, target, botAngle(origin, forecast), origin, cover, future)) return target;
+    return future;
+}
+
+function botCanAttack(unit, target) {
+    return !!target && !target.kamikazeInvincible && !unit.paralyzed && !unit.sandNoShootTimer && !unit.confused && !unit.disoriented && !unit.invertedControls &&
+        filterTargetsByVision(unit, [target]).length > 0 &&
+        botHasShot(unit, target, unit.turretAngle, undefined, undefined, botAimHitbox(unit, target));
+}
+
+function botMoveTo(unit, goal, reserve, cover, inverted = false, squad = null) {
+    const brain = getBotAI(unit);
+    const tick = botTick();
+    const start = botCenter(unit);
+    const speed = GameTerrain.movementSpeed(unit.speed || 0, unit);
+    const distance = botDistance(start, goal);
+    if (distance < 5) return 'arrived';
+    const direct = botRouteClear(unit, start, goal, cover);
+    if (!brain.routeGoal || (!brain.crossingGap && botDistance(brain.routeGoal, goal) > navCell) || direct) {
+        brain.routeGoal = goal;
+        brain.route = null;
+        brain.pathSearch = null;
+        brain.routeIndex = 0;
+        brain.finePath = false;
+        brain.crossingGap = false;
+    }
+    if (!direct && !brain.route && tick >= (brain.retryPathAt || 0)) {
+        if (globalPathBudget <= reserve) return 'moving';
+        globalPathBudget--;
+        brain.retryPathAt = tick + 10;
+        if (brain.pathSearch && botDistance(start, brain.pathSearch.start) > navCell) brain.pathSearch = null;
+        const passage = brain.pathSearch ? null : botGapRoute(unit, start, goal, cover);
+        brain.crossingGap = !!passage;
+        brain.routeGoal = goal;
+        const path = passage || findPath(start.x, start.y, goal.x, goal.y, unit.w, unit.h, cover, brain.finePath, brain);
+        if (path === undefined) {
+            brain.retryPathAt = tick + (squad ? 7 : 3);
+            return 'moving';
+        }
+        brain.route = path;
+        brain.routeIndex = 0;
+        if (!brain.route) {
+            if (brain.finePath) {
+                brain.routeGoal = null;
+                return 'blocked';
+            }
+            brain.finePath = true;
+            return 'moving';
+        }
+    }
+    if (!direct && !brain.route) return 'moving';
+
+    let waypoint = goal;
+    if (!direct) {
+        const path = brain.route;
+        // Skip a waypoint only when the whole hull can reach the following point from here.
+        const next = path[brain.routeIndex + 1];
+        if (next && botDistance(start, path[brain.routeIndex]) < navCell && botRouteClear(unit, start, next, cover)) brain.routeIndex++;
+        waypoint = path[brain.routeIndex];
+        if (!next && botDistance(start, waypoint) < 0.05) {
+            if (!brain.crossingGap) return 'blocked';
+            brain.crossingGap = false;
+            brain.route = null;
+            return 'moving';
+        }
+        if (!botRouteClear(unit, start, waypoint, cover)) {
+            brain.route = null;
+            brain.crossingGap = false;
+            return 'moving';
+        }
+    }
+    const angle = botAngle(start, waypoint);
+    unit.baseAngle = angle;
+    if (squad?.contact && !inverted && unit !== squad.lead) {
+        const width = Math.max(unit.w, unit.h);
+        const sameLane = enemies.some(other => {
+            if (!other?.alive || other === unit || !combatTeamsMatch(unit.team, other.team)) return false;
+            const distance = botDistance(start, botCenter(other));
+            return distance < width * 2.25 && botAngleError(angle, botAngle(start, botCenter(other))) < 0.42;
+        });
+        if (sameLane && !botRouteClear(unit, start, botOffset(start, angle + Math.PI / 2, width), cover) &&
+            !botRouteClear(unit, start, botOffset(start, angle - Math.PI / 2, width), cover)) {
+            brain.yieldUntil ??= tick + 30;
+            return tick < brain.yieldUntil ? 'moving' : 'blocked';
+        }
+    }
+    brain.yieldUntil = null;
+    moveSmallSteps(unit, angle + (inverted ? Math.PI : 0), Math.min(speed, botDistance(start, waypoint)));
+    if (inverted) return 'moving';
+    const progress = botDistance(start, waypoint) - botDistance(botCenter(unit), waypoint);
+    brain.stalled = progress > 0.12 ? 0 : (brain.stalled || 0) + 1;
+    if (brain.stalled < 10) return 'moving';
+    brain.stalled = 0;
+    brain.route = null;
+    brain.crossingGap = false;
+    return 'blocked';
+}
+
+function botSquad(unit, tracksPlayer) {
+    if (typeof currentMode === 'undefined' || currentMode !== 'onevsall' || !enemies.includes(unit)) return null;
+    let squad = botSquads.get(enemies);
+    if (!squad || squad.team !== unit.team) {
+        squad = { team: unit.team, flankSlots: new Map(), relieved: new Set() };
+        botSquads.set(enemies, squad);
+    }
+    if (tracksPlayer) squad.contact = { target: tank, point: botCenter(tank), tick: botTick() };
+    if (squad.contact && botTick() - squad.contact.tick >= BOT_SEARCH_TICKS) {
+        squad.contact = squad.lead = squad.anchor = null;
+        squad.relieved.clear();
+        squad.flankSlots.clear();
+    }
+    if (squad.contact) {
+        const point = squad.contact.point;
+        const members = enemies.filter(bot => bot?.alive && (bot.hp ?? 1) > 0 && !bot.isMyasnoyBody && combatTeamsMatch(bot.team, unit.team));
+        const lead = squad.lead;
+        for (const bot of squad.relieved) {
+            if (!members.includes(bot) || bot.hp >= bot.maxHp * 0.55) squad.relieved.delete(bot);
+        }
+        const wounded = members.includes(lead) && lead.hp <= lead.maxHp * 0.35;
+        const fresh = members.filter(bot => !squad.relieved.has(bot) && !(bot.hp <= bot.maxHp * 0.35));
+        if (wounded && fresh.length) squad.relieved.add(lead);
+        if (!members.includes(lead) || (wounded && fresh.length)) {
+            const candidates = fresh.length ? fresh : members;
+            squad.lead = candidates.reduce((best, bot) => !best || botDistance(botCenter(bot), point) < botDistance(botCenter(best), point) ? bot : best, null);
+            if (squad.lead) squad.relieved.delete(squad.lead);
+        }
+        const moved = squad.anchor ? botDistance(squad.anchor, point) : Infinity;
+        if (squad.lead && (moved > 350 || (moved > 155 && botTick() - squad.plannedAt >= 120))) {
+            squad.direction = botAngle(point, botCenter(squad.lead));
+            squad.anchor = point;
+            squad.plannedAt = botTick();
+        }
+        for (const bot of squad.flankSlots.keys()) {
+            if (!members.includes(bot) || bot === squad.lead || squad.relieved.has(bot)) squad.flankSlots.delete(bot);
+        }
+        for (const flank of [1.25, -1.25]) {
+            if ([...squad.flankSlots.values()].includes(flank)) continue;
+            const entrance = botOffset(squad.anchor, squad.direction + flank * 0.65, 380);
+            let nearest = null;
+            let bestDistance = Infinity;
+            for (const bot of members) {
+                if (bot === squad.lead || squad.relieved.has(bot) || Math.abs(squad.flankSlots.get(bot)) === 1.25) continue;
+                const distance = botDistance(botCenter(bot), entrance);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    nearest = bot;
+                }
+            }
+            if (nearest) squad.flankSlots.set(nearest, flank);
+        }
+        for (const bot of members) {
+            if (bot === squad.lead || squad.relieved.has(bot) || squad.flankSlots.has(bot)) continue;
+            const used = [...squad.flankSlots.values()];
+            const angles = [0.65, -0.65, 1.9, -1.9].filter(angle => !used.includes(angle));
+            const heading = botAngle(squad.anchor, botCenter(bot));
+            angles.sort((a, b) => botAngleError(squad.direction + a, heading) - botAngleError(squad.direction + b, heading));
+            squad.flankSlots.set(bot, angles[0] ?? 0.65);
+        }
+    }
+    return squad;
+}
+
+function botRoleAngle(unit, squad) {
+    if (!squad?.lead?.alive || unit === squad.lead) return null;
+    const offset = squad.flankSlots.get(unit);
+    return offset === undefined ? null : squad.direction + offset;
+}
+
+function botSupport(unit, brain, squad, reserve, cover, inverted) {
+    if (!squad?.relieved.has(unit) || !squad.contact || inverted) {
+        brain.support = null;
+        return false;
+    }
+    const origin = botCenter(unit), threat = squad.contact.point;
+    if (!brain.support || botDistance(brain.support.threat, threat) > 100) {
+        const rear = botAngle(threat, origin);
+        let fallback;
+        let shelter;
+        for (const distance of [145, 75]) {
+            for (const offset of [0.5, -0.5, 0, 0.85, -0.85]) {
+                const point = botOffset(origin, rear + offset, distance);
+                if (!botPositionFree(unit, point, cover, squad) || !botRouteClear(unit, origin, point, cover)) continue;
+                fallback ??= point;
+                if (botBehindCover(unit, point, threat, cover)) { shelter = point; break; }
+            }
+            if (shelter) break;
+        }
+        if (!shelter && !fallback) return false;
+        brain.support = { threat, point: shelter || fallback };
+    }
+    brain.position = brain.support.point;
+    if (botMoveTo(unit, brain.support.point, reserve, cover) === 'blocked') brain.support = null;
+    return true;
+}
+
+function chooseSquadPoint(unit, squad, order, cover) {
+    const anchor = squad.anchor;
+    const start = botCenter(unit);
+    const [min, max] = botWeapon(unit);
+    const angle = squad.direction + order.offset;
+    const preferred = order.offset === 0 ? min + (max - min) * 0.45 : min + (max - min) * 0.7;
+    const radius = Math.max(unit.w + 16, preferred);
+    if (order.approach) {
+        const entrance = botOffset(anchor, squad.direction + order.offset * 0.65, radius + 150);
+        if (botPositionFree(unit, entrance, cover, squad) && botDistance(start, entrance) > 32) return entrance;
+        order.approach = false;
+    }
+    const side = Math.sign(order.offset) || order.side;
+    const offsets = [0, 0.3, -0.3, 0.58, -0.58, 0.85];
+    let bestPoint = null;
+    let bestScore = Infinity;
+    for (const distance of [radius, radius + 55, radius * 0.75]) {
+        for (const turn of offsets) {
+            const point = botOffset(anchor, angle + turn * side, distance);
+            if (botDistance(start, point) < 22 || !botPositionFree(unit, point, cover, squad) ||
+                order.blocked.some(blocked => botDistance(blocked, point) < 38)) continue;
+            const hasLane = botLineClear(point, anchor, cover, 3);
+            const canDriveThere = botRouteClear(unit, start, point, cover);
+            const score = botDistance(start, point) * 0.24 + Math.abs(turn) * 65 + Math.abs(distance - radius) * 0.65 +
+                (hasLane ? 0 : 88) + (canDriveThere ? 0 : 65);
+            if (score < bestScore) {
+                bestPoint = point;
+                bestScore = score;
+            }
+        }
+    }
+    return bestPoint;
+}
+
+function moveBotWithSquad(unit, brain, squad, visible, reserve, cover, inverted) {
+    if (!squad?.contact || !squad.anchor || inverted) {
+        brain.squadOrder = null;
+        return false;
+    }
+    const offset = squad.flankSlots.get(unit) ?? 0;
+    const start = botCenter(unit);
+    const tick = botTick();
+    let order = brain.squadOrder;
+    if (!order || order.anchor !== squad.anchor || order.offset !== offset || order.weapon !== unit.tankType) {
+        const approach = Math.abs(offset) === 1.25 && botDistance(start, squad.anchor) > 250 &&
+            botAngleError(botAngle(squad.anchor, start), squad.direction + offset) > 0.6;
+        brain.squadOrder = order = { anchor: squad.anchor, offset, weapon: unit.tankType, approach,
+            side: enemies.indexOf(unit) % 2 ? -1 : 1, point: null, holdUntil: 0, blocked: [] };
+    }
+    const [min, max] = botWeapon(unit);
+    const range = visible ? botDistance(start, botCenter(visible)) : Infinity;
+    if (unit === squad.lead && visible && max <= 205 && range > min + 25 &&
+        brain.enemyReload?.target === visible && brain.enemyReload.until > tick) return false;
+    const viableShot = visible && range >= min - 15 && range <= max + 20 &&
+        botHasShot(unit, visible, botAngle(start, botCenter(visible)), start, cover);
+    const canHoldShot = viableShot && (order.settled || unit === squad.lead);
+    if (!order.point && !order.approach && (tick < order.holdUntil || canHoldShot)) {
+        brain.position = start;
+        return true;
+    }
+    order.point ||= chooseSquadPoint(unit, squad, order, cover);
+    if (!order.point) {
+        order.holdUntil = tick + 18;
+        order.blocked.length = 0;
+        if (!order.approach && botDistance(start, squad.anchor) > 110) {
+            const alternate = botOffset(start, botAngle(start, squad.anchor) + order.side * 0.65, 100);
+            if (botPositionFree(unit, alternate, cover, squad)) order.point = alternate;
+        }
+        if (!order.point) {
+            brain.position = start;
+            return !!visible;
+        }
+    }
+    brain.position = order.point;
+    if (!order.departed && botDistance(start, order.point) > 720) {
+        order.departed = true;
+        const departure = chooseSquadTravelLeg(unit, order.point, order.side, cover, squad, false);
+        if (departure && botDistance(start, order.point) - botDistance(departure, order.point) > 40 &&
+            botRouteClear(unit, start, departure, cover)) order.departure = departure;
+    }
+    if (order.departure) {
+        if (botMoveTo(unit, order.departure, reserve, cover, false, squad) === 'moving') return true;
+        order.departure = null;
+    }
+    const result = botPositionFree(unit, order.point, cover, squad) ? botMoveTo(unit, order.point, reserve, cover, false, squad) : 'blocked';
+    if (result !== 'moving') {
+        if (result === 'blocked') {
+            order.blocked.push(order.point);
+            if (order.blocked.length > 3) order.blocked.shift();
+        }
+        if (!order.approach) {
+            order.settled = result === 'arrived';
+            order.holdUntil = tick + (order.settled ? 42 : 14);
+        }
+        order.approach = false;
+        order.point = null;
+        brain.position = start;
+    }
+    return true;
+}
+
+function botPositionFree(unit, point, cover, squad) {
+    const zone = typeof duelState !== 'undefined' && typeof currentMode !== 'undefined' && currentMode === 'duel' && duelState;
+    if (zone && (point.x < zone.minX || point.y < zone.minY || point.x > zone.maxX || point.y > zone.maxY)) return false;
+    return botRouteClear(unit, point, point, cover) && (!squad || enemies.every(other =>
+        other === unit || !other?.alive || !other._botAI?.position || botDistance(other._botAI.position, point) >= Math.max(55, unit.w)));
+}
+
+function botPatrolPoint(unit, brain, squad) {
+    const index = brain.patrolIndex = (brain.patrolIndex || 0) + 1;
+    brain.patrolSeed ??= squad ? Math.max(0, enemies.indexOf(unit)) : Math.floor(unit.x / 50) + Math.floor(unit.y / 50);
+    const slot = brain.patrolSeed + index - 1;
+    const zone = typeof duelState !== 'undefined' && typeof currentMode !== 'undefined' && currentMode === 'duel' && duelState;
+    const left = zone ? zone.minX : 0, top = zone ? zone.minY : 0;
+    const right = zone ? zone.maxX : worldWidth, bottom = zone ? zone.maxY : worldHeight;
+    const x = left + ((slot * 5) % 9 + 0.5) * (right - left) / 9;
+    const y = top + ((slot * 3 + Math.floor(slot / 9)) % 7 + 0.5) * (bottom - top) / 7;
+    return { x: Math.max(unit.w / 2, Math.min(worldWidth - unit.w / 2, x)), y: Math.max(unit.h / 2, Math.min(worldHeight - unit.h / 2, y)) };
+}
+
+function botSquadPatrolLeg(unit, brain, squad, cover) {
+    const start = botCenter(unit);
+    if (!brain.patrolDestination || botDistance(start, brain.patrolDestination) < 28 || brain.patrolFailures >= 3) {
+        brain.patrolDestination = botPatrolPoint(unit, brain, squad);
+        brain.patrolFailures = 0;
+    }
+    if (brain.patrolFailures === 2 && botPositionFree(unit, brain.patrolDestination, cover, squad)) return brain.patrolDestination;
+    const side = (brain.patrolSeed % 2 === 0 ? 1 : -1) * (brain.patrolFailures % 2 === 0 ? 1 : -1);
+    return chooseSquadTravelLeg(unit, brain.patrolDestination, side, cover, squad, !brain.patrolFailures);
+}
+
+function chooseSquadTravelLeg(unit, destination, side, cover, squad, preferRoute) {
+    const start = botCenter(unit);
+    const remaining = botDistance(start, destination);
+    const heading = botAngle(start, destination);
+    const distance = Math.min(240, remaining);
+    let openPoint, routedPoint;
+    let openProgress = -Infinity, routedProgress = 0;
+    for (const scale of [1, 0.58, 0.28]) {
+        for (const turn of [0, 0.42, -0.42, 0.84, -0.84, 1.4, -1.4, 1.7, -1.7, Math.PI]) {
+            const point = botOffset(start, heading + turn * side, distance * scale);
+            if (!botPositionFree(unit, point, cover, squad)) continue;
+            const progress = remaining - botDistance(point, destination);
+            if (botRouteClear(unit, start, point, cover)) {
+                if (turn === 0 && scale === 1) return point;
+                if (progress > openProgress) {
+                    openProgress = progress;
+                    openPoint = point;
+                }
+            } else if (progress > routedProgress) {
+                routedProgress = progress;
+                routedPoint = point;
+            }
+        }
+    }
+    if (preferRoute && routedProgress > Math.max(openProgress + 45, 55)) return routedPoint;
+    return openPoint || routedPoint || null;
+}
+
+function pursueBotPlayer(unit, brain, squad, reserve, inverted) {
+    const cover = objects.filter(isBotCover);
+    const start = botCenter(unit);
+    const point = botCenter(tank);
+    const distance = botDistance(start, point);
+    if (unit.tankType === 'burovoy' && unit.burovoyBurrowActive) {
+        const angle = botAngle(start, point);
+        unit.baseAngle = angle;
+        if (distance > 28) moveSmallSteps(unit, angle, Math.min(distance, GameTerrain.movementSpeed(unit.speed, unit)));
+        return;
+    }
+    if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
+    if (botSupport(unit, brain, squad, reserve, cover, inverted) || (!inverted && botReloadCover(unit, brain, null, reserve, cover, squad))) return;
+    if (moveBotWithSquad(unit, brain, squad, null, reserve, cover, inverted)) return;
+
+    const spacing = Math.hypot(unit.w + tank.w, unit.h + tank.h) / 2 + 4;
+    if (distance <= spacing && botRouteClear(unit, start, point, cover)) {
+        brain.position = start;
+        return;
+    }
+    const anchorChanged = !brain.pursuitAnchor || botDistance(brain.pursuitAnchor, point) > 90;
+    if (anchorChanged) {
+        brain.pursuitAnchor = point;
+        brain.pursuitAttempt = 0;
+        // Let a pending search finish if the player only shifts within the same area.
+        if (!brain.pathSearch || !brain.pursuitGoal || botDistance(brain.pursuitGoal, point) > 200) brain.pursuitGoal = null;
+    }
+    if (!brain.pursuitGoal) {
+        const angle = botAngle(point, start);
+        const offsets = [0, 0.75, -0.75, 1.5, -1.5, Math.PI];
+        for (let i = 0; i < offsets.length; i++) {
+            const offset = offsets[(brain.pursuitAttempt + i) % offsets.length];
+            const candidate = offset === 0 && botPositionFree(unit, point, cover, squad) ? point : botOffset(point, angle + offset, spacing);
+            if (botPositionFree(unit, candidate, cover, squad)) {
+                brain.pursuitGoal = candidate;
+                break;
+            }
+        }
+    }
+    if (!brain.pursuitGoal) return;
+    brain.position = brain.pursuitGoal;
+    if (botMoveTo(unit, brain.pursuitGoal, reserve, cover, inverted, squad) !== 'moving') {
+        brain.pursuitAttempt++;
+        brain.pursuitGoal = null;
+        brain.position = null;
+    }
+    aimBotAtTarget(unit, null, inverted);
+}
+
+function updateBotSearch(unit, brain, squad, reserve, inverted) {
+    const tick = botTick();
+    const shared = squad?.contact;
+    if (shared && shared.tick > (brain.contact?.tick ?? brain.searchedAt ?? -1)) brain.contact = shared;
+    let contact = brain.contact;
+    if (contact && (tick - contact.tick >= BOT_SEARCH_TICKS || contact.target.hp <= 0 || !isCombatTargetHostile(unit, contact.target))) {
+        brain.searchedAt = contact.tick;
+        brain.contact = contact = null;
+    }
+    const cover = objects.filter(isBotCover);
+    if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
+    if (botSupport(unit, brain, squad, reserve, cover, inverted) || (!inverted && botReloadCover(unit, brain, null, reserve, cover, squad))) return;
+    if (moveBotWithSquad(unit, brain, squad, null, reserve, cover, inverted)) return;
+    if (brain.searchContact?.target !== contact?.target ||
+        (contact && botDistance(brain.searchContact.point, contact.point) > 65)) {
+        brain.searchContact = contact;
+        brain.searchStep = 0;
+        brain.goal = null;
+    }
+    if (contact && unit.tankType === 'burovoy' && unit.burovoyBurrowActive) {
+        const start = botCenter(unit);
+        const angle = botAngle(start, contact.point);
+        unit.baseAngle = unit.turretAngle = angle;
+        const distance = Math.min(botDistance(start, contact.point), GameTerrain.movementSpeed(unit.speed, unit));
+        if (distance > 3) moveSmallSteps(unit, angle, distance);
+        return;
+    }
+    if (brain.goalKind === 'combat') {
+        brain.goal = null;
+        brain.searchStep = 0;
+    }
+    brain.goalKind = 'search';
+    if (!brain.goal) {
+        if (contact) {
+            const role = botRoleAngle(unit, squad);
+            const step = brain.searchStep++;
+            if (step >= 4) {
+                brain.searchedAt = contact.tick;
+                brain.contact = null;
+                return;
+            }
+            const heading = contact.heading ?? botAngle(botCenter(unit), contact.point);
+            const angle = role ?? heading;
+            const offsets = role === null ? [0, 0, 0.85, -0.85] : [0, 0.65, -0.65, 1.2];
+            brain.goal = step === 0 && role === null ? contact.point :
+                botOffset(contact.point, angle + offsets[step], role === null ? 100 : 145);
+        } else {
+            brain.goal = squad ? botSquadPatrolLeg(unit, brain, squad, cover) : botPatrolPoint(unit, brain, squad);
+            if (squad) brain.patrolLegStart = botCenter(unit);
+        }
+    }
+    brain.position = brain.goal;
+    const movement = brain.goal && botPositionFree(unit, brain.goal, cover, squad) ?
+        botMoveTo(unit, brain.goal, reserve, cover, inverted, squad) : 'blocked';
+    if (movement !== 'moving') {
+        if (squad && !contact && brain.patrolDestination && brain.patrolLegStart) {
+            const progress = botDistance(brain.patrolLegStart, brain.patrolDestination) - botDistance(botCenter(unit), brain.patrolDestination);
+            brain.patrolFailures = movement === 'arrived' && progress > 18 ? 0 : (brain.patrolFailures || 0) + 1;
+        }
+        brain.position = brain.goal = null;
+    }
+    aimBotAtTarget(unit, null, inverted);
+}
+
+function chooseBotFiringPoint(unit, target, role, squad, cover, attempt, intent) {
+    const start = botCenter(unit), point = botCenter(target);
+    const [min, max] = botWeapon(unit);
+    const angle = role ?? botAngle(point, start);
+    const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6, Math.PI];
+    const distance = Math.max(intent === 'press' ? min + 8 : (min + max) / 2, unit.w / 2 + target.w / 2 + 3);
+    const options = [];
+    for (const offset of offsets) {
+        if (intent === 'strafe' && role !== null && Math.abs(offset) > 0.56) continue;
+        const position = botOffset(point, angle + offset, distance);
+        if (botDistance(start, position) > 12 && botPositionFree(unit, position, cover, squad) &&
+            botHasShot(unit, target, botAngle(position, point), position, cover)) options.push(position);
+    }
+    if (options.length) return options[attempt % options.length];
+    if (intent === 'strafe') return null;
+    const heading = intent === 'retreat' ? botAngle(point, start) : botAngle(start, point);
+    for (const offset of offsets) {
+        if (Math.abs(offset) > 1.6 && intent !== 'flank') continue;
+        const shortStep = botOffset(start, heading + offset, 62);
+        if (botPositionFree(unit, shortStep, cover, squad) && botRouteClear(unit, start, shortStep, cover)) return shortStep;
+    }
+    return null;
+}
+
+function chooseBotStrafePoint(unit, target, squad, cover, side, role) {
+    const start = botCenter(unit), center = botCenter(target);
+    const [min, max] = botWeapon(unit);
+    const distance = Math.max(min + 3, Math.min(botDistance(start, center), max - 2));
+    const angle = botAngle(center, start);
+    for (const offset of [0.35 * side, 0.25 * side, -0.35 * side, -0.25 * side]) {
+        if (role !== null && botAngleError(angle + offset, role) > 0.56) continue;
+        const point = botOffset(center, angle + offset, distance);
+        if (botPositionFree(unit, point, cover, squad) && botRouteClear(unit, start, point, cover) &&
+            botHasShot(unit, target, botAngle(point, center), point, cover)) return point;
+    }
+    return null;
+}
+
+function moveBotInCombat(unit, target, squad, reserve, inverted) {
+    const brain = getBotAI(unit);
+    const cover = objects.filter(isBotCover);
+    const start = botCenter(unit), point = botCenter(target);
+    const distance = botDistance(start, point);
+    const [min, max] = botWeapon(unit);
+    if (unit.tankType === 'mine' && brain.mineRetreatUntil > botTick()) {
+        if (botMoveTo(unit, brain.mineRetreatPoint, reserve, cover, inverted, squad) !== 'blocked') return;
+        brain.mineRetreatUntil = 0;
+    }
+    if (unit.tankType === 'burovoy' && unit.burovoyBurrowActive) {
+        const angle = botAngle(start, point);
+        if (distance > 25) moveSmallSteps(unit, angle, GameTerrain.movementSpeed(unit.speed, unit));
+        unit.baseAngle = unit.turretAngle = angle;
+        return;
+    }
+    if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
+    if (botSupport(unit, brain, squad, reserve, cover, inverted)) return;
+    if (!inverted && botReloadCover(unit, brain, target, reserve, cover, squad)) return;
+    if (moveBotWithSquad(unit, brain, squad, target, reserve, cover, inverted)) return;
+    const role = botRoleAngle(unit, squad);
+    const onSide = role === null || Math.cos(botAngle(point, start) - role) > 0.84;
+    const canStrafe = !inverted && onSide && botPositionFree(unit, start, cover, squad) &&
+        botHasShot(unit, target, botAngle(start, point), start, cover);
+    const press = !inverted && onSide && max <= 205 && distance > min + 25 &&
+        brain.enemyReload?.target === target && brain.enemyReload.until > botTick();
+    let intent = distance < min - 2 ? 'retreat' : distance > max + 2 ? 'approach' : canStrafe ? 'strafe' : 'flank';
+    if (press) intent = 'press';
+    const previous = brain.goalKind === 'combat' && brain.combatTarget === target && brain.weaponType === unit.tankType && brain.role === role;
+    if (!previous || brain.intent !== intent || !brain.goalAnchor || botDistance(brain.goalAnchor, point) > 75) {
+        brain.goal = null;
+        brain.positionAttempt = 0;
+    }
+    brain.goalKind = 'combat';
+    brain.combatTarget = target;
+    brain.weaponType = unit.tankType;
+    brain.role = role;
+    brain.intent = intent;
+    if (!brain.goal) {
+        brain.strafeSide ??= unit.x < target.x ? 1 : -1;
+        brain.goal = intent === 'strafe' ? chooseBotStrafePoint(unit, target, squad, cover, brain.strafeSide, role) :
+            chooseBotFiringPoint(unit, target, role, squad, cover, brain.positionAttempt || 0, intent);
+        if (!brain.goal && intent === 'strafe' && max > 110) {
+            brain.goal = chooseBotFiringPoint(unit, target, role, squad, cover, brain.positionAttempt || 0, intent);
+        }
+        brain.goalAnchor = point;
+    }
+    brain.position = brain.goal || (canStrafe ? start : null);
+    if (!brain.goal) return;
+    const movement = botPositionFree(unit, brain.goal, cover, squad) ? botMoveTo(unit, brain.goal, reserve, cover, inverted, squad) : 'blocked';
+    if (movement !== 'moving') {
+        if (intent === 'strafe' && movement === 'blocked') brain.strafeSide *= -1;
+        brain.position = brain.goal = null;
+        brain.positionAttempt = (brain.positionAttempt || 0) + 1;
+    }
+}
+
+function observeBotTargetShot(unit, brain, target, point, tick) {
+    const type = getEntityTankType(target);
+    if (['fire', 'myasnoy', 'mechDiy', 'machinegun', 'waterjet', 'illuminat', 'burovoy', 'mine'].includes(type)) return;
+    const reload = getTankShotCooldown(type);
+    if (reload < 30) return;
+    brain.observedShots ??= new WeakSet();
+    const cover = objects.filter(isBotCover);
+    const origin = botCenter(unit);
+    for (const shot of bullets) {
+        const shooter = shot.sourceUnit || (shot.owner === 'player' ? tank : null);
+        if (shooter !== target || brain.observedShots.has(shot) || (shot.life ?? 1) <= 0 ||
+            (shot.x - point.x) * shot.vx + (shot.y - point.y) * shot.vy <= 0 ||
+            botDistance(point, shot) > 38 + Math.hypot(shot.vx, shot.vy) * 2 || !botLineClear(origin, shot, cover)) continue;
+        brain.observedShots.add(shot);
+        brain.enemyReload = { target, until: tick + Math.min(48, Math.floor(reload / 2)) };
+    }
+}
+
+function botReloadCover(unit, brain, target, reserve, cover, squad) {
+    if (!(unit.fireCooldown > 0)) {
+        brain.reloadCover = null;
+        brain.coverTried = false;
+        return false;
+    }
+    if (!brain.reloadCover && !brain.coverTried && target && unit.fireCooldown >= 23 && botWeapon(unit)[0] >= 140 && cover.length) {
+        brain.coverTried = true;
+        const start = botCenter(unit), threat = botCenter(target);
+        const rear = botAngle(threat, start);
+        for (const turn of [0.7, -0.7, 1.2, -1.2, 0]) {
+            const distance = Math.min(100, GameTerrain.movementSpeed(unit.speed, unit) * unit.fireCooldown * 0.65);
+            const point = botOffset(start, rear + turn, distance);
+            if (distance < 24 || !botPositionFree(unit, point, cover, squad) || !botRouteClear(unit, start, point, cover) ||
+                !botBehindCover(unit, point, threat, cover)) continue;
+            brain.reloadCover = { point, threat };
+            break;
+        }
+    }
+    const safe = brain.reloadCover;
+    if (!safe) return false;
+    const threat = target ? botCenter(target) : safe.threat;
+    if (!botBehindCover(unit, safe.point, threat, cover) ||
+        botMoveTo(unit, safe.point, reserve, cover, false, squad) === 'blocked') {
+        brain.reloadCover = null;
+        return false;
+    }
+    brain.position = safe.point;
+    return true;
+}
+
+function rememberBotTarget(unit, targets) {
+    const brain = getBotAI(unit);
+    const start = botCenter(unit);
+    let chosen = null;
+    let best = Infinity;
+    for (const target of targets) {
+        const score = botDistance(start, botCenter(target)) - (brain.contact?.target === target ? 30 : 0);
+        if (score < best) {
+            best = score;
+            chosen = target;
+        }
+    }
+    brain.target = chosen;
+    if (chosen) {
+        const point = botCenter(chosen);
+        const tick = botTick();
+        const previous = brain.contact;
+        const elapsed = tick - (previous?.tick ?? tick);
+        if (previous?.target === chosen && elapsed > 0 && elapsed < 10 && botDistance(point, previous.point) <= elapsed * 12) {
+            brain.targetVelocity = { x: (point.x - previous.point.x) / elapsed, y: (point.y - previous.point.y) / elapsed };
+        } else {
+            brain.targetVelocity = { x: 0, y: 0 };
+        }
+        const velocity = brain.targetVelocity;
+        const heading = Math.hypot(velocity.x, velocity.y) > 0.4 ? Math.atan2(velocity.y, velocity.x) :
+            (previous?.target === chosen ? previous.heading : undefined);
+        brain.contact = { target: chosen, point, tick, heading };
+        if (botWeapon(unit)[1] <= 205 && bullets.length) observeBotTargetShot(unit, brain, chosen, point, tick);
+    }
+}
+
+function aimBotAtTarget(unit, target, inverted) {
+    if (unit.confused > 0) {
+        unit.confused--;
+        unit.turretAngle += (Math.random() - 0.5) * 1.2;
+    } else {
+        const aim = target && !inverted ? botAimHitbox(unit, target) : target;
+        const angle = aim ? botAngle(botCenter(unit), botCenter(aim)) : (unit.baseAngle || 0);
+        smoothTurretRotation(unit, angle + (inverted ? Math.PI : 0), 0.12);
+    }
+    if (unit.disoriented > 0) unit.disoriented--;
+}
+
+function botProjectileThreat(unit, ticks) {
+    const cover = objects.filter(isBotCover);
+    return bullets.some(bullet => {
+        if (!bullet || !bullet.life || combatTeamsMatch(bullet.team, unit.team)) return false;
+        const end = { x: bullet.x + bullet.vx * Math.min(ticks, bullet.life), y: bullet.y + bullet.vy * Math.min(ticks, bullet.life) };
+        const hit = botSegmentHit(bullet, end, unit, (bullet.w || 0) / 2, (bullet.h || 0) / 2);
+        if (hit === Infinity) return false;
+        const impact = { x: bullet.x + (end.x - bullet.x) * hit, y: bullet.y + (end.y - bullet.y) * hit };
+        return botLineClear(bullet, impact, cover);
+    });
+}
+
+const BOT_ABILITY_COOLDOWNS = {
+    mirror: 'mirrorShieldCooldown', egyptian: 'egyptianSwarmCooldown', burovoy: 'burovoyUltCooldown',
+    kvant: 'kvantUltCooldown', medical: 'medicalZoneCooldown', buratino: 'barrageCooldown',
+    musical: 'soundRicochetCooldown', robot: 'robotDroneCooldown', time: 'teleportCooldown',
+    imitator: 'imitatorCooldown', mechRocket: 'mechRocketUltCooldown',
+    electric: 'ultimateCooldown', ice: 'ultimateCooldown', myasnoy: 'myasnoyUltCooldown'
+};
+
+function tickBotAbility(unit) {
+    const type = unit.tankType;
+    const cooldown = BOT_ABILITY_COOLDOWNS[type];
+    if (type === 'kvant' && unit.kvantUltCooldown === undefined) unit.kvantUltCooldown = 240;
+    if (unit[cooldown] > 0) unit[cooldown]--;
+    if (type === 'mirror') {
+        if (unit.mirrorShieldActive && --unit.mirrorShieldTimer <= 0) unit.mirrorShieldActive = false;
+        if (!unit.mirrorShieldActive && !unit.mirrorShieldCooldown && !unit.sandNoShootTimer && botProjectileThreat(unit, 18)) {
+            unit.mirrorShieldActive = true;
+            unit.mirrorShieldTimer = 120;
+            unit.mirrorShieldCooldown = 840;
+        }
+    }
+    if (type === 'egyptian' && unit.egyptianSwarmActive && --unit.egyptianSwarmTimer <= 0) unit.egyptianSwarmActive = false;
+    if (unit.imitatorActive && --unit.imitatorTimer <= 0) {
+        if (unit._botEyeForm) finishBotMyasnoyEye(unit);
+        unit.imitatorActive = false;
+        unit.tankType = 'imitator';
+        unit.speed = unit._botImitatorSpeed;
+        unit.imitatorCooldown = 900;
+        unit.mechBurstShots = 0;
+        unit.beamActive = unit.waterjetActive = unit.mirrorShieldActive = false;
+    }
+    if (type === 'time') {
+        const brain = getBotAI(unit);
+        if (!brain.history) brain.history = [];
+        if (botTick() % 30 === 0) {
+            brain.history.push({ x: unit.x, y: unit.y, turretAngle: unit.turretAngle, baseAngle: unit.baseAngle });
+            if (brain.history.length > 11) brain.history.shift();
+        }
+    }
+    if (type === 'myasnoy' && unit.myasnoyUltActive) tickBotMyasnoyEye(unit);
+}
+
+function tickBotNova(unit) {
+    if (!unit.isUltimateActive) return false;
+    unit.ultimateTimer--;
+    if (unit.ultimateTimer <= 0) {
+        const point = botCenter(unit);
+        if (unit.iceUltimate) createIceNova(point.x, point.y, 220, unit.team);
+        else createElectricNova(point.x, point.y, 200, 200, unit.team, unit);
+        for (let i = 0; i < 40; i++) spawnParticle(point.x + (Math.random() - 0.5) * 240,
+            point.y + (Math.random() - 0.5) * 240, unit.iceUltimate ? '#d6f4ff' : '#00f2ff', 0.9);
+        unit.isUltimateActive = unit.iceUltimate = false;
+    }
+    return true;
+}
+
+function tryBotRewind(unit) {
+    if (unit.tankType !== 'time' || unit.teleportCooldown > 0 || unit.sandNoShootTimer || unit.confused) return false;
+    const brain = getBotAI(unit);
+    if (!(brain.history?.length >= 6) || !botProjectileThreat(unit, 12)) return false;
+    const old = brain.history[0];
+    if (Math.hypot(old.x - unit.x, old.y - unit.y) <= 90 || !isEntityPlacementFree(unit, old.x, old.y)) return false;
+    botAreaEffect(unit, 'implosion', 45, '#00ffff');
+    Object.assign(unit, old);
+    botAreaEffect(unit, 'explosion', 60, '#ff00ff');
+    brain.history = [];
+    brain.route = null;
+    unit.teleportCooldown = 600;
+    return true;
+}
+
+function botAreaEffect(unit, type, radius, color) {
+    const point = botCenter(unit);
+    objects.push({ ...point, type, radius, life: 18, maxLife: 18, speed: 12, color });
+    for (let i = 0; i < 16; i++) spawnParticle(point.x + (Math.random() - 0.5) * radius, point.y + (Math.random() - 0.5) * radius, color, 0.8);
+}
+
+function botAngleError(angle, desired) {
+    return Math.abs(Math.atan2(Math.sin(angle - desired), Math.cos(angle - desired)));
+}
+
+function separateBotMyasnoy(unit, owner) {
+    const angle = unit.turretAngle + Math.PI;
+    const spot = findFreeSpot(unit.x + Math.cos(angle) * unit.w * 1.4, unit.y + Math.sin(angle) * unit.h * 1.4,
+        unit.w, unit.h, 85, 8, null, 0);
+    if (!spot) return false;
+    const maxHp = roundMyasnoyFormHp(unit.maxHp * (300 / 320), 10);
+    const body = { ...spot, w: unit.w, h: unit.h, speed: 3.2, turretAngle: unit.turretAngle, baseAngle: unit.baseAngle,
+        tankType: 'myasnoy', color: unit.color, alive: true, team: unit.team, maxHp,
+        hp: Math.min(maxHp, roundMyasnoyFormHp(unit.hp * (300 / 320), 1)), isMyasnoyBody: true, fireCooldown: 0 };
+    unit._botEyeForm = { maxHp: unit.maxHp, speed: unit.speed };
+    unit.myasnoyBodyBot = body;
+    unit.myasnoyUltActive = true;
+    unit.myasnoyEyeUltCooldown = 0;
+    unit.myasnoyBurstFrames = 0;
+    unit.myasnoyReloading = false;
+    unit.maxHp = unit.hp = roundMyasnoyFormHp(unit.maxHp * (180 / 320), 10);
+    unit.speed = 3.6;
+    (owner === 'enemy' ? enemies : allies).push(body);
+    botAreaEffect(unit, 'shockwave', 8, '#8a0000');
+    return true;
+}
+
+function finishBotMyasnoyEye(unit) {
+    unit.hp = Math.max(1, Math.round(unit._botEyeForm.maxHp * unit.hp / unit.maxHp));
+    unit.maxHp = unit._botEyeForm.maxHp;
+    unit.speed = unit._botEyeForm.speed;
+    unit._botEyeForm = null;
+    unit.myasnoyUltActive = false;
+    unit.myasnoyBodyBot = null;
+    unit.myasnoyAttackTimer = unit.myasnoyHypnoBeamTimer = 0;
+    unit.myasnoyUltCooldown = 720;
+}
+
+function tickBotMyasnoyEye(unit) {
+    const body = unit.myasnoyBodyBot;
+    if (!body || body.alive === false || body.hp <= 0 || (!allies.includes(body) && !enemies.includes(body))) {
+        finishBotMyasnoyEye(unit);
+        return;
+    }
+    if (unit.myasnoyEyeUltCooldown > 0) unit.myasnoyEyeUltCooldown--;
+    if (unit.myasnoyHypnoBeamTimer > 0) unit.myasnoyHypnoBeamTimer--;
+    if (unit.myasnoyAttackTimer > 0) {
+        if (!unit.paralyzed) updateMyasnoyEyeAttackSweep(unit);
+        unit.myasnoyAttackTimer--;
+    }
+}
+
+function tryBotEyeHypnosis(unit, visible) {
+    if (unit.myasnoyEyeUltCooldown > 0) return false;
+    const point = botCenter(unit);
+    const caught = visible.filter(target => (target === tank || allies.includes(target) || enemies.includes(target)) &&
+        botDistance(point, botCenter(target)) <= unit.w * 1.65 &&
+        botAngleError(unit.turretAngle, botAngle(point, botCenter(target))) < Math.PI * 0.48);
+    if (!caught.length) return false;
+    for (const target of caught) {
+        target.myasnoyHypnoTimer = 300;
+        target.myasnoyHypnoSource = unit;
+        if (target._botAI) target._botAI.route = null;
+    }
+    unit.myasnoyEyeUltCooldown = 480;
+    unit.myasnoyHypnoBeamTimer = 24;
+    botAreaEffect(unit, 'shockwave', 6, '#b86cff');
+    return true;
+}
+
+function moveHypnotizedBot(unit) {
+    if (!(unit.myasnoyHypnoTimer > 0)) return false;
+    unit.myasnoyHypnoTimer--;
+    const source = unit.myasnoyHypnoSource || tank;
+    if (filterTargetsByVision(unit, [source]).length) {
+        const start = botCenter(unit), point = botCenter(source);
+        const angle = botAngle(start, point);
+        unit.baseAngle = angle;
+        smoothTurretRotation(unit, angle, 0.08);
+        if (botDistance(start, point) > unit.w) moveSmallSteps(unit, angle, GameTerrain.movementSpeed(unit.speed / 1.5, unit));
+    }
+    return true;
+}
+
+function startBotEyeAttack(unit, canAttack) {
+    if (!canAttack || unit.fireCooldown > 0 || unit.myasnoyAttackTimer > 0) return;
+    unit.fireCooldown = 30;
+    unit.myasnoyAttackTimer = MYASNOY_EYE_ATTACK_DURATION;
+    unit.myasnoyAttackAngle = unit.turretAngle;
+    unit.myasnoyAttackHitTargets = new Set();
+}
+
+function updateBotMechBurst(unit, target, owner, inverted) {
+    if (inverted || !botCanAttack(unit, target)) {
+        unit.mechBurstShots = 0;
+        return;
+    }
+    if (!unit.mechBurstShots && !unit.mechBurstCooldown && unit.mechEnergy >= 20) {
+        unit.mechEnergy -= 20;
+        unit.mechBurstShots = 3;
+        unit.mechBurstDelay = 0;
+        unit.mechBurstCannon = 0;
+        unit.mechBurstCooldown = 60;
+    }
+    if (!unit.mechBurstShots) return;
+    if (unit.mechBurstDelay > 0) {
+        unit.mechBurstDelay--;
+        return;
+    }
+    const angle = unit.turretAngle;
+    const muzzle = botOffset(botCenter(unit), angle, 22);
+    const point = botOffset(muzzle, angle + Math.PI / 2, unit.mechBurstCannon === 0 ? 5 : -5);
+    bullets.push({ ...point, w: 10, h: 10, vx: Math.cos(angle) * 10, vy: Math.sin(angle) * 10,
+        life: 80, owner, team: unit.team, sourceUnit: unit, type: 'mechDiy', damage: 40 });
+    unit.mechBurstShots--;
+    unit.mechBurstCannon = 1 - unit.mechBurstCannon;
+    unit.mechBurstDelay = 25;
+}
+
+function placeBotMine(unit, target) {
+    const point = botCenter(unit);
+    const brain = getBotAI(unit);
+    if (target) {
+        const from = botCenter(target), velocity = brain.targetVelocity;
+        const speedSquared = velocity.x ** 2 + velocity.y ** 2;
+        if (speedSquared < 0.09) return;
+        const arrival = ((point.x - from.x) * velocity.x + (point.y - from.y) * velocity.y) / speedSquared;
+        if (arrival < 0 || arrival > 28 || Math.hypot(point.x - from.x - velocity.x * arrival,
+            point.y - from.y - velocity.y * arrival) >= 18 + target.w / 2) return;
+    }
+    if (!canPlaceMineAt(point.x, point.y, 18)) return;
+    mines.push({ ...point, radius: 18, team: unit.team, sourceUnit: unit, damage: 150 });
+    unit.fireCooldown = getTankShotCooldown('mine');
+    if (target) {
+        brain.mineRetreatPoint = botOffset(point, botAngle(botCenter(target), point), 85);
+        brain.mineRetreatUntil = botTick() + 42;
+    }
+}
+
+function tryBotAbility(unit, visible, owner) {
+    const type = unit.tankType;
+    if (unit.sandNoShootTimer || unit.paralyzed || unit.confused || unit.disoriented || unit.invertedControls ||
+        (unit[BOT_ABILITY_COOLDOWNS[type]] || 0) > 0) return false;
+    const brain = getBotAI(unit);
+    const target = brain.target;
+    const point = botCenter(unit);
+    const group = [tank, ...allies, ...enemies];
+    if (type === 'medical') {
+        const wounded = group.some(other => other?.alive && combatTeamsMatch(unit.team, other.team) &&
+            other.maxHp - other.hp >= 65 && botDistance(point, botCenter(other)) < 135);
+        if (wounded) {
+            medicalZones.push({ ...point, radius: 150, life: 300, maxLife: 300, healRate: 1.5, team: unit.team, sourceUnit: unit });
+            unit.medicalZoneCooldown = 720;
+            unit.fireCooldown = Math.max(60, unit.fireCooldown || 0);
+        }
+        return false;
+    }
+    if (!target) {
+        if (type === 'burovoy' && !unit.burovoyBurrowActive && brain.contact &&
+            botTick() - brain.contact.tick < 90 && botDistance(point, brain.contact.point) < 175 &&
+            !botRouteClear(unit, point, brain.contact.point, objects.filter(isBotCover))) {
+            castBurovoyUltimate(unit);
+            unit.burovoyUltCooldown = 720;
+        }
+        return false;
+    }
+    const targetPoint = botCenter(target);
+    const distance = botDistance(point, targetPoint);
+    const angle = unit.turretAngle;
+    const aimError = botAngleError(angle, botAngle(point, targetPoint));
+    const velocity = brain.targetVelocity;
+    const predicted = ticks => ({ x: targetPoint.x + velocity.x * ticks, y: targetPoint.y + velocity.y * ticks });
+    switch (type) {
+        case 'kamikaze': return tryBotKamikazeDash(unit, target);
+        case 'toxic':
+            if (!unit.megaGasUsed && distance < 310 && aimError < 0.22 && botHasShot(unit, target)) activateToxicWave(unit, owner);
+            break;
+        case 'plasma':
+            if ((unit.plasmaBlastUsed || 0) < 2 && distance < 450 && unit.fireCooldown <= 0 && botHasShot(unit, target)) {
+                const x = point.x + Math.cos(angle) * 25, y = point.y + Math.sin(angle) * 25;
+                bullets.push({ x, y, w: 10, h: 10, vx: Math.cos(angle) * 10, vy: Math.sin(angle) * 10, life: 300,
+                    owner, team: unit.team, sourceUnit: unit, type: 'plasmaBlast', damage: 600, piercing: true, destroysWalls: true });
+                unit.plasmaBlastUsed = (unit.plasmaBlastUsed || 0) + 1;
+                unit.fireCooldown = 60;
+            }
+            break;
+        case 'illuminat':
+        case 'kvant': {
+            const illuminat = type === 'illuminat';
+            const radius = illuminat ? 350 : 250;
+            if (illuminat && ((unit.inversionUsed || 0) >= 2 || unit.fireCooldown > 0)) break;
+            if (!visible.some(other => group.includes(other) && botDistance(point, botCenter(other)) <= radius &&
+                (illuminat ? !other.invertedControls : !other._kvantOverload))) break;
+            for (const other of group) {
+                if (!isCombatTargetHostile(unit, other) || botDistance(point, botCenter(other)) > radius) continue;
+                if (illuminat) {
+                    other.invertedControls = other.confused = 120;
+                    if (other === tank) other._immersionIlluminatFrame = botTick();
+                } else {
+                    other._kvantOverload = true;
+                    other._kvantOverloadTimer = 300;
+                    other._kvantBaseSpeed ||= other.speed;
+                }
+            }
+            if (illuminat) {
+                unit.inversionUsed = (unit.inversionUsed || 0) + 1;
+                GameTerrain.activateIlluminatSuper(unit);
+            } else unit.kvantUltCooldown = 480;
+            botAreaEffect(unit, illuminat ? 'explosion' : 'shockwave', illuminat ? radius : 12, illuminat ? '#8e44ad' : '#00e5ff');
+            unit.fireCooldown = Math.max(unit.fireCooldown || 0, illuminat ? 60 : 30);
+            break;
+        }
+        case 'electric':
+        case 'ice': {
+            const ice = type === 'ice';
+            const charge = ice ? 30 : 60;
+            const radius = ice ? 220 : 200;
+            if (distance > radius - 20 || botDistance(point, predicted(charge)) > radius - 12 || target.frozenEffect > charge) break;
+            unit.isUltimateActive = true;
+            unit.ultimateTimer = charge;
+            unit.ultimateCooldown = ice ? 600 : 480;
+            unit.iceUltimate = ice;
+            unit.fireCooldown = Math.max(unit.fireCooldown || 0, ice ? 45 : 60);
+            for (let i = 0; i < 24; i++) spawnParticle(point.x + (Math.random() - 0.5) * unit.w, point.y + (Math.random() - 0.5) * unit.h, ice ? '#a8e6ff' : '#00d4ff', 1);
+            return true;
+        }
+        case 'egyptian':
+            if (!unit.egyptianSwarmActive && distance < 365) {
+                unit.egyptianSwarmActive = true;
+                unit.egyptianSwarmTimer = 300;
+                unit.egyptianSwarmCooldown = 900;
+                createPharaohSwarm(unit, 300);
+                unit.fireCooldown = Math.max(unit.fireCooldown || 0, 60);
+            }
+            break;
+        case 'burovoy':
+            if (!unit.burovoyBurrowActive && distance > 90 && distance < 180 &&
+                !botRouteClear(unit, point, targetPoint, objects.filter(isBotCover))) {
+                castBurovoyUltimate(unit);
+                unit.burovoyUltCooldown = 720;
+            }
+            break;
+        case 'roman':
+            if (distance < 350) castRomanBanner(unit, owner);
+            break;
+        case 'buratino':
+            if (distance > 150 && distance < 420 &&
+                botDistance(botOffset(point, angle, 300), predicted(70)) < 125) {
+                createBuratinoBarrage(unit, true);
+                unit.barrageCooldown = 900;
+                unit.fireCooldown = Math.max(unit.fireCooldown || 0, getTankShotCooldown('buratino'));
+            }
+            break;
+        case 'musical':
+            if (distance < 130 || visible.filter(other => botDistance(point, botCenter(other)) < 220).length >= 2) {
+                for (let i = 0; i < 8; i++) {
+                    const waveAngle = i * Math.PI / 4;
+                    musicalSoundWaves.push({ ...point, vx: Math.cos(waveAngle) * 5, vy: Math.sin(waveAngle) * 5,
+                        radius: 6, life: 300, maxLife: 300, team: unit.team, sourceUnit: unit, damage: 75, bounces: 0, maxBounces: 8 });
+                }
+                unit.soundRicochetCooldown = 1200;
+                unit.fireCooldown = Math.max(unit.fireCooldown || 0, 60);
+            }
+            break;
+        case 'robot':
+            if (distance < 350) {
+                const drones = owner === 'enemy' ? enemyDrones : playerDrones;
+                const previousCount = drones.length;
+                for (let i = 0; i < 3; i++) {
+                    const spot = botOffset(point, angle + i * Math.PI * 2 / 3, 52);
+                    const drone = { x: spot.x - 12, y: spot.y - 12, w: 24, h: 24, speed: 2.5, hp: 150, maxHp: 150,
+                        life: 600, maxLife: 600, fireCooldown: 0, turretAngle: angle, alive: true,
+                        team: unit.team, sourceUnit: unit, owner: unit, commander: unit, isEnemyDrone: owner === 'enemy' };
+                    if (isEntityPlacementFree(drone, drone.x, drone.y)) drones.push(drone);
+                }
+                if (drones.length > previousCount) {
+                    unit.robotDroneCooldown = 600;
+                    unit.fireCooldown = Math.max(unit.fireCooldown || 0, 60);
+                }
+            }
+            break;
+        case 'imitator': {
+            const copiedType = getEntityTankType(target);
+            if (copiedType === 'imitator' || !BOT_WEAPONS[copiedType] || !group.includes(target)) break;
+            unit._botImitatorSpeed = unit.speed;
+            unit.speed = tankMaxSpeedByType[copiedType] || window.mechMaxSpeedByType?.[copiedType] || unit.speed;
+            unit.imitatorActive = true;
+            unit.imitatorTimer = 360;
+            unit.tankType = copiedType;
+            if (copiedType === 'mechDiy' || copiedType === 'mechShield' || copiedType === 'mechRocket') {
+                unit.mechEnergy = unit.mechMaxEnergy = copiedType === 'mechDiy' ? 110 : copiedType === 'mechShield' ? 130 : 150;
+                if (copiedType === 'mechShield') unit.mechShieldHP = unit.mechShieldMaxHP = 300;
+            }
+            botAreaEffect(unit, 'explosion', 45, '#a981ff');
+            break;
+        }
+        case 'mechRocket':
+            if (unit.mechEnergy >= 80 && (distance < 200 || visible.length >= 2) && botHasShot(unit, target)) {
+                launchMechRocketUltimate(unit, owner);
+                unit.fireCooldown = Math.max(unit.fireCooldown || 0, 30);
+            }
+            break;
+        case 'myasnoy':
+            if (unit.myasnoyUltActive) return tryBotEyeHypnosis(unit, visible);
+            if (!unit.isMyasnoyBody && distance < 185 && unit.hp <= unit.maxHp * 0.72) return separateBotMyasnoy(unit, owner);
+            break;
+    }
+    return false;
+}
+
 function updateEnemyAI() {
     
     // AI для врагов: выбирать ближайшую цель (игрок или другой враг) и действовать
@@ -593,7 +1905,6 @@ function updateEnemyAI() {
       let machinegunHeatUpdated = false;
       try {
         if (!enemy || !enemy.alive) continue;
-        if (enemy.tankType === 'buratino' && enemy.barrageCooldown > 0) enemy.barrageCooldown--;
         // Training dummies: skip all AI, just stand still
         if (enemy.isDummy) continue;
         updateMechPower(enemy);
@@ -647,7 +1958,10 @@ function updateEnemyAI() {
             }
         }
         
-        if (tryDodgeIncoming(enemy)) continue;
+        tickBotAbility(enemy);
+        if (tickBotNova(enemy)) continue;
+        if (moveHypnotizedBot(enemy) || tryBotRewind(enemy)) continue;
+        if ((!enemy.mirrorShieldActive && tryDodgeIncoming(enemy)) || holdBotCover(enemy)) continue;
 
         // Handle Inverted Controls (AI) and disorientation affecting movement
         let invertAI = false;
@@ -668,28 +1982,6 @@ function updateEnemyAI() {
             continue;
         }
 
-        // electric enemy ultimate handling: charge, then release nova (stationary while charging)
-        if (enemy.isUltimateActive) {
-            enemy.ultimateTimer = (enemy.ultimateTimer || 0) - 1;
-            if (enemy.ultimateTimer <= 0) {
-                enemy.isUltimateActive = false;
-                const cx = enemy.x + enemy.w/2;
-                const cy = enemy.y + enemy.h/2;
-                if (enemy.iceUltimate && typeof createIceNova === 'function') {
-                    createIceNova(cx, cy, 220, enemy.team);
-                    for (let p = 0; p < 40; p++) spawnParticle(cx + (Math.random()-0.5)*120, cy + (Math.random()-0.5)*120, '#d6f4ff', 0.9);
-                } else if (typeof createElectricNova === 'function') {
-                    createElectricNova(cx, cy, 200, 200, enemy.team, enemy);
-                    for (let p = 0; p < 40; p++) spawnParticle(cx + (Math.random()-0.5)*120, cy + (Math.random()-0.5)*120, '#00f2ff', 0.9);
-                }
-                enemy.iceUltimate = false;
-            }
-            if (enemy.ultimateCooldown > 0) enemy.ultimateCooldown--;
-            // remain stationary and skip other actions while charging
-            continue;
-        }
-        if (enemy.ultimateCooldown > 0) enemy.ultimateCooldown--;
-        
         // Check if enemy is in poison gas and escape if it's enemy poison
         let inEnemyPoison = false;
         let poisonGasPos = null;
@@ -733,451 +2025,24 @@ function updateEnemyAI() {
             continue;
         }
         
-        // Выбор цели: ближайшая цель среди всех танков, исключая тех, кто в той же команде
-        const otherEnemies = enemies.filter(e => e !== enemy && e.alive);
-        const potentialTargets = [tank, ...allies, ...otherEnemies, ...illusions.filter(i => i.life > 0), ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner')];
-        if ((enemy.lastSeenPlayerTimer || 0) > 0) enemy.lastSeenPlayerTimer--;
-        const visibleTargets = filterTargetsByVision(enemy, potentialTargets.filter(t => t && (t.team === undefined || !combatTeamsMatch(t.team, enemy.team))));
-        const playerVisibleToEnemy = visibleTargets.includes(tank);
-        if (playerVisibleToEnemy && tank && tank.alive !== false) {
-            enemy.lastSeenPlayerX = tank.x + tank.w / 2;
-            enemy.lastSeenPlayerY = tank.y + tank.h / 2;
-            enemy.lastSeenPlayerTimer = SANDSTORM_LAST_SEEN_TICKS;
-        }
-        let targets = visibleTargets;
-        if (GameTerrain.current() !== 'night' && (enemy.sandBlindTimer || 0) > 0 && !playerVisibleToEnemy && (enemy.lastSeenPlayerTimer || 0) > 0) {
-            targets = [{
-                x: enemy.lastSeenPlayerX,
-                y: enemy.lastSeenPlayerY,
-                w: 0,
-                h: 0,
-                team: -999,
-                isLastSeenPlayer: true
-            }];
-        }
-        if ((enemy.myasnoyHypnoTimer || 0) > 0) {
-            enemy.myasnoyHypnoTimer--;
-            enemy.fireCooldown = Math.max(enemy.fireCooldown || 0, 12);
-            enemy.path = [];
-            enemy.pathIndex = 0;
-            enemy.pathRecalc = 0;
-            if (typeof tank !== 'undefined' && tank && tank.alive !== false && GameTerrain.canSee(enemy, tank, objects)) {
-                const _hypDx = (tank.x + tank.w / 2) - (enemy.x + enemy.w / 2);
-                const _hypDy = (tank.y + tank.h / 2) - (enemy.y + enemy.h / 2);
-                const _hypAng = Math.atan2(_hypDy, _hypDx);
-                const _hypDist = Math.hypot(_hypDx, _hypDy);
-                const _hypMoveDist = GameTerrain.movementSpeed(Math.max(0.6, (enemy.speed || 0) / 1.5), enemy);
-                smoothTurretRotation(enemy, _hypAng, 0.08);
-                enemy.baseAngle = _hypAng;
-                if (_hypDist > Math.max(enemy.w || 38, enemy.h || 38) * 1.05) {
-                    if (!moveSmallSteps(enemy, _hypAng, Math.min(_hypMoveDist, _hypDist))) {
-                        const _hypSideAngles = [_hypAng + Math.PI/6, _hypAng - Math.PI/6, _hypAng + Math.PI/3, _hypAng - Math.PI/3];
-                        for (const _altAng of _hypSideAngles) {
-                            if (moveSmallSteps(enemy, _altAng, _hypMoveDist * 0.9)) {
-                                enemy.baseAngle = _altAng;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            continue;
-        }
+        const potentialTargets = [tank, ...allies, ...enemies, ...illusions.filter(i => i.life > 0),
+            ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'),
+            ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner')];
+        const targets = filterTargetsByVision(enemy, potentialTargets);
+        const brain = getBotAI(enemy);
+        const tracksPlayer = gameState === 'playing' && isCombatTargetHostile(enemy, tank) && tank.hp > 0;
+        const squad = botSquad(enemy, tracksPlayer);
+        rememberBotTarget(enemy, targets);
         if (targets.length === 0) {
-            if (enemy.tankType === 'burovoy' && typeof updateBurovoyDrillAttack === 'function') {
-                updateBurovoyDrillAttack(enemy, false, { damagePerSecond: 40 });
-            }
-            enemy.searchAngle = enemy.searchAngle || enemy.baseAngle || Math.random() * Math.PI * 2;
-            enemy.searchTurnTimer = (enemy.searchTurnTimer || 0) - 1;
-            if (enemy.searchTurnTimer <= 0) {
-                enemy.searchTurnTimer = 35 + Math.floor(Math.random() * 40);
-                enemy.searchAngle += (Math.random() - 0.5) * (Math.PI * 0.9);
-            }
-            moveSmallSteps(enemy, enemy.searchAngle, GameTerrain.movementSpeed(Math.max(0.8, (enemy.speed || 0) * 0.6), enemy));
-            enemy.baseAngle = enemy.searchAngle;
-            enemy.turretAngle += (Math.random() - 0.5) * 0.08;
-            if ((enemy.sandBlindTimer || 0) > 0) {
-                enemy.turretAngle += (Math.random() - 0.5) * 0.16;
-                enemy.fireCooldown = Math.max(enemy.fireCooldown || 0, 10);
-            }
+            if (enemy.tankType === 'burovoy') updateBurovoyDrillAttack(enemy, false, { damagePerSecond: 40 });
+            if (!invertAI && tryBotAbility(enemy, targets, 'enemy')) continue;
+            if (tracksPlayer) pursueBotPlayer(enemy, brain, squad, allyPathReserve, invertAI);
+            else updateBotSearch(enemy, brain, squad, allyPathReserve, invertAI);
             continue;
         }
-        
-        let nearest;
-        {
-            // Find nearest target
-            nearest = targets[0];
-            let nd = Math.hypot((nearest.x + (nearest.w||0)/2) - (enemy.x + enemy.w/2), (nearest.y + (nearest.h||0)/2) - (enemy.y + enemy.h/2));
-            for (const t of targets) {
-                const d = Math.hypot((t.x + (t.w||0)/2) - (enemy.x + enemy.w/2), (t.y + (t.h||0)/2) - (enemy.y + enemy.h/2));
-                if (d < nd) { nearest = t; nd = d; }
-            }
-        }
-
-        // Башня смотрит на ближайшую цель
-        if (enemy.confused > 0) {
-            enemy.turretAngle += (Math.random() - 0.5) * 1.2;
-            enemy.confused--;
-        } else if (enemy.disoriented > 0 || (enemy.invertedControls && enemy.invertedControls > 0)) {
-            smoothTurretRotation(enemy, Math.atan2(enemy.y - nearest.y, enemy.x - nearest.x), 0.15); // shoot backwards
-            if (enemy.disoriented > 0) enemy.disoriented--;
-            if (enemy.invertedControls && enemy.invertedControls > 0) enemy.invertedControls--;
-        } else {
-            smoothTurretRotation(enemy, Math.atan2(nearest.y - enemy.y, nearest.x - enemy.x), 0.12);
-        }
-        // If a box is blocking the path, override turret to break it
-        if (enemy._blockingBox && enemy._blockingBoxTimer > 0) {
-            const bb = enemy._blockingBox;
-            if (objects.indexOf(bb) !== -1) {
-                const bcx = bb.x + bb.w/2, bcy = bb.y + bb.h/2;
-                smoothTurretRotation(enemy, Math.atan2(bcy - (enemy.y + enemy.h/2), bcx - (enemy.x + enemy.w/2)), 0.25);
-                enemy._blockingBoxTimer--;
-            } else {
-                delete enemy._blockingBox;
-                enemy._blockingBoxTimer = 0;
-            }
-        }
-        if (tryBotKamikazeDash(enemy, nearest)) continue;
-        // Mirror shield — tick and cooldown always run (outside try/catch)
-        if (enemy.mirrorShieldActive === undefined) enemy.mirrorShieldActive = false;
-        if (enemy.mirrorShieldTimer === undefined) enemy.mirrorShieldTimer = 0;
-        if (enemy.mirrorShieldCooldown === undefined) enemy.mirrorShieldCooldown = 0;
-        if (enemy.mirrorShieldActive) {
-            enemy.mirrorShieldTimer--;
-            if (enemy.mirrorShieldTimer <= 0) enemy.mirrorShieldActive = false;
-        }
-        if (enemy.mirrorShieldCooldown > 0) enemy.mirrorShieldCooldown--;
-
-        // Enemy ability usage heuristics (skip abilities in onevsall for perf)
-        if (currentMode !== 'onevsall') {
-        try {
-            const distToNearest = Math.hypot((nearest.x + (nearest.w||0)/2) - (enemy.x + enemy.w/2), (nearest.y + (nearest.h||0)/2) - (enemy.y + enemy.h/2));
-
-            // Toxic uses the same wave as the player, once per battle.
-            if (enemy.tankType === 'toxic' && !enemy.megaGasUsed && distToNearest < 330 && Math.random() < 0.03) {
-                activateToxicWave(enemy, 'enemy');
-            }
-
-            // Plasma: fire powerful plasma blast (limited uses)
-            if (enemy.tankType === 'plasma' && ((enemy.plasmaBlastUsed || 0) < 2) && distToNearest < 450 && Math.random() < 0.04) {
-                const ang = enemy.turretAngle;
-                const sx = enemy.x + enemy.w/2 + Math.cos(ang) * 25;
-                const sy = enemy.y + enemy.h/2 + Math.sin(ang) * 25;
-                bullets.push({ x: sx, y: sy, w: 10, h: 10, vx: Math.cos(ang) * 10, vy: Math.sin(ang) * 10, life: 300, owner: 'enemy', team: enemy.team, sourceUnit: enemy, type: 'plasmaBlast', damage: 600, piercing: true, destroysWalls: true });
-                enemy.plasmaBlastUsed = (enemy.plasmaBlastUsed || 0) + 1;
-                enemy.fireCooldown = 60;
-            }
-
-            // Illuminat: inversion of controls affecting player/allies
-            if (enemy.tankType === 'illuminat' && ((enemy.inversionUsed || 0) < 2) && distToNearest < 380 && Math.random() < 0.03) {
-                const range = 350;
-                const cx = enemy.x + enemy.w/2;
-                const cy = enemy.y + enemy.h/2;
-                objects.push({ type: 'explosion', x: cx, y: cy, radius: range, life: 45, maxLife: 45, color: 'rgba(155, 89, 182, 0.2)' });
-                for (let k = 0; k < 20; k++) { const a = Math.random() * Math.PI * 2; const r = range * Math.sqrt(Math.random()); spawnParticle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, '#8e44ad'); }
-                // Affect player and allies
-                const targetsToInvert = [tank, ...allies];
-                for (const t of targetsToInvert) {
-                    if (!t || combatTeamsMatch(t.team, enemy.team)) continue;
-                    const ex = t.x + (t.w||0)/2, ey = t.y + (t.h||0)/2;
-                    if (Math.hypot(ex - cx, ey - cy) <= range) {
-                        t.invertedControls = 120;
-                        t.confused = 120;
-                        if (t === tank) t._immersionIlluminatFrame = window.frameCount || 0;
-                    }
-                }
-                enemy.inversionUsed = (enemy.inversionUsed || 0) + 1;
-                GameTerrain.activateIlluminatSuper(enemy);
-                enemy.fireCooldown = 60;
-            }
-
-            // electric: charge ultimate when close to targets
-            if (enemy.tankType === 'electric' && (!enemy.isUltimateActive) && (!enemy.ultimateCooldown || enemy.ultimateCooldown <= 0) && distToNearest < 280 && Math.random() < 0.035) {
-                enemy.isUltimateActive = true;
-                enemy.ultimateTimer = 60; // 1 second charge
-                enemy.ultimateCooldown = 480; // 8s cooldown
-                // Visual charge particles
-                for (let k = 0; k < 30; k++) spawnParticle(enemy.x + enemy.w/2 + (Math.random()-0.5)*enemy.w*1.2, enemy.y + enemy.h/2 + (Math.random()-0.5)*enemy.h*1.2, '#00d4ff', 1);
-                enemy.fireCooldown = 60;
-            }
-
-            if (enemy.tankType === 'ice' && (!enemy.isUltimateActive) && (!enemy.ultimateCooldown || enemy.ultimateCooldown <= 0) && distToNearest < 220 && Math.random() < 0.03) {
-                enemy.isUltimateActive = true;
-                enemy.ultimateTimer = 30;
-                enemy.ultimateCooldown = 600;
-                enemy.iceUltimate = true;
-                for (let k = 0; k < 28; k++) spawnParticle(enemy.x + enemy.w/2 + (Math.random()-0.5)*enemy.w*1.1, enemy.y + enemy.h/2 + (Math.random()-0.5)*enemy.h*1.1, '#a8e6ff', 1);
-                enemy.fireCooldown = 45;
-            }
-
-            if (enemy.egyptianSwarmActive === undefined) enemy.egyptianSwarmActive = false;
-            if (enemy.egyptianSwarmTimer === undefined) enemy.egyptianSwarmTimer = 0;
-            if (enemy.egyptianSwarmCooldown === undefined) enemy.egyptianSwarmCooldown = 0;
-            if (enemy.egyptianSwarmActive) {
-                enemy.egyptianSwarmTimer--;
-                if (enemy.egyptianSwarmTimer <= 0) enemy.egyptianSwarmActive = false;
-            }
-            if (enemy.egyptianSwarmCooldown > 0) enemy.egyptianSwarmCooldown--;
-            if (enemy.tankType === 'egyptian' && !enemy.egyptianSwarmActive && enemy.egyptianSwarmCooldown <= 0 && distToNearest < 420 && Math.random() < 0.025) {
-                enemy.egyptianSwarmActive = true;
-                enemy.egyptianSwarmTimer = 300;
-                enemy.egyptianSwarmCooldown = 900;
-                if (typeof createPharaohSwarm === 'function') createPharaohSwarm(enemy, 300);
-                for (let k = 0; k < 18; k++) spawnParticle(enemy.x + enemy.w/2 + (Math.random()-0.5)*64, enemy.y + enemy.h/2 + (Math.random()-0.5)*64, '#111114', 0.75);
-                enemy.fireCooldown = 60;
-            }
-
-            if (enemy.burovoyUltCooldown === undefined) enemy.burovoyUltCooldown = 0;
-            if (enemy.burovoyUltCooldown > 0) enemy.burovoyUltCooldown--;
-            if (enemy.tankType === 'burovoy' && !enemy.burovoyBurrowActive && enemy.burovoyUltCooldown <= 0 && distToNearest < 180 && Math.random() < 0.02) {
-                if (typeof castBurovoyUltimate === 'function') castBurovoyUltimate(enemy);
-                enemy.burovoyUltCooldown = 720;
-                enemy.fireCooldown = Math.max(enemy.fireCooldown || 0, 45);
-            }
-
-            // Квант enemy ult: periodic overload wave — slows & damages player if nearby
-            if (enemy.kvantUltCooldown === undefined) enemy.kvantUltCooldown = 240;
-            if (enemy.kvantUltCooldown > 0) enemy.kvantUltCooldown--;
-            if (enemy.tankType === 'kvant' && enemy.kvantUltCooldown <= 0 && distToNearest < 300 && Math.random() < 0.02) {
-                const _kEx = enemy.x + enemy.w/2, _kEy = enemy.y + enemy.h/2;
-                objects.push({ type: 'shockwave', x: _kEx, y: _kEy, radius: 10, speed: 18, life: 14, maxLife: 14, color: '#00e5ff' });
-                if (typeof tank !== 'undefined' && tank.alive && !combatTeamsMatch(tank.team, enemy.team)) {
-                    const _kTx = tank.x + tank.w/2, _kTy = tank.y + tank.h/2;
-                    if (Math.hypot(_kTx - _kEx, _kTy - _kEy) <= 250) {
-                        tank._kvantOverload = true;
-                        tank._kvantOverloadTimer = 300;
-                        if (!tank._kvantBaseSpeed) tank._kvantBaseSpeed = tank.speed;
-                    }
-                }
-                for (let _kp = 0; _kp < 30; _kp++) {
-                    const _pa = Math.random() * Math.PI * 2, _pd = Math.random() * 130;
-                    if (typeof spawnParticle === 'function') spawnParticle(_kEx + Math.cos(_pa)*_pd, _kEy + Math.sin(_pa)*_pd, '#00e5ff', 0.8);
-                }
-                enemy.kvantUltCooldown = 480;
-                enemy.fireCooldown = Math.max(enemy.fireCooldown || 0, 30);
-            }
-
-            // Roman reinforcements use the same placement and cooldown as the player.
-            if (enemy.tankType === 'roman' && distToNearest < 380 && Math.random() < 0.025) {
-                castRomanBanner(enemy, 'enemy');
-            }
-
-            // Medical: spawn healing zones when nearby allies need healing
-            if (enemy.tankType === 'medical' && (!enemy.medicalZoneCooldown || enemy.medicalZoneCooldown <= 0) && distToNearest < 300 && Math.random() < 0.015) {
-                // Find damaged allies nearby
-                let hasHurtAlly = false;
-                for (let ai = 0; ai < allies.length; ai++) {
-                    const a = allies[ai];
-                    if (!a || !a.alive) continue;
-                    if (!combatTeamsMatch(a.team, enemy.team)) continue;
-                    const aDistance = Math.hypot((a.x + a.w/2) - (enemy.x + enemy.w/2), (a.y + a.h/2) - (enemy.y + enemy.h/2));
-                    if (aDistance < 250 && (a.hp || 300) < (a.maxHp || 300)) {
-                        hasHurtAlly = true;
-                        break;
-                    }
-                }
-                if (hasHurtAlly || Math.random() < 0.5) { // 50% chance to cast even without nearby hurt
-                    if (typeof medicalZones === 'undefined') medicalZones = [];
-                    medicalZones.push({
-                        x: enemy.x + enemy.w / 2,
-                        y: enemy.y + enemy.h / 2,
-                        radius: 150,
-                        life: 300,  // 5 seconds
-                        maxLife: 300,
-                        healRate: 1.5,
-                        team: enemy.team, sourceUnit: enemy
-                    });
-                    enemy.medicalZoneCooldown = 720; // 12 second cooldown
-                    enemy.fireCooldown = 60;
-                }
-            }
-
-            // Mine tank: periodically place a mine at current position while moving
-            if (enemy.tankType === 'mine') {
-                if (enemy.mineCooldown > 0) enemy.mineCooldown--;
-                if ((!enemy.mineCooldown || enemy.mineCooldown <= 0) && distToNearest < 400 && Math.random() < 0.025) {
-                    if (typeof mines === 'undefined') mines = [];
-                    const mineX = enemy.x + enemy.w / 2, mineY = enemy.y + enemy.h / 2;
-                    if (canPlaceMineAt(mineX, mineY, 18)) {
-                        mines.push({ x: mineX, y: mineY, radius: 18, team: enemy.team, sourceUnit: enemy, damage: 150 });
-                        enemy.mineCooldown = 120; // 2s cooldown between mines
-                        enemy.fireCooldown = 30;  // Brief pause before logic re-evaluates
-                    }
-                }
-            }
-
-            // Buratino fires the same three-wave ultimate as the player.
-            if (enemy.tankType === 'buratino' && (!enemy.barrageCooldown || enemy.barrageCooldown <= 0)
-                && distToNearest < 420 && Math.random() < 0.02) {
-                createBuratinoBarrage(enemy, true);
-                enemy.barrageCooldown = 900;
-                enemy.fireCooldown = Math.max(enemy.fireCooldown || 0, getTankShotCooldown('buratino'));
-            }
-
-            // Musical: sound ricochet when surrounded
-            if (enemy.tankType === 'musical') {
-                if (enemy.soundRicochetCooldown > 0) enemy.soundRicochetCooldown--;
-                if ((!enemy.soundRicochetCooldown || enemy.soundRicochetCooldown <= 0) && distToNearest < 350 && Math.random() < 0.015) {
-                    const tankCenterX = enemy.x + enemy.w / 2;
-                    const tankCenterY = enemy.y + enemy.h / 2;
-                    // 8 projectiles in all directions
-                    for (let i = 0; i < 8; i++) {
-                        const angle = (Math.PI * 2 / 8) * i;
-                        const speed = 5;
-                        if (typeof musicalSoundWaves === 'undefined') musicalSoundWaves = [];
-                        musicalSoundWaves.push({
-                            x: tankCenterX,
-                            y: tankCenterY,
-                            vx: Math.cos(angle) * speed,
-                            vy: Math.sin(angle) * speed,
-                            radius: 6,
-                            life: 300,
-                            maxLife: 300,
-                            team: enemy.team, sourceUnit: enemy,
-                            damage: 75,
-                            bounces: 0,
-                            maxBounces: 8
-                        });
-                    }
-                    enemy.soundRicochetCooldown = 1200;
-                    enemy.fireCooldown = 60;
-                }
-            }
-
-
-            // Robot: spawn combat drones when close to targets
-            if (enemy.tankType === 'robot' && (!enemy.robotDroneCooldown || enemy.robotDroneCooldown <= 0) && distToNearest < 350 && Math.random() < 0.03) {
-                // Spawn 3 drones in triangle formation around robot
-                const baseAngle = Math.random() * Math.PI * 2;
-                for (let d = 0; d < 3; d++) {
-                    const angle = baseAngle + (d * Math.PI * 2 / 3);
-                    const droneX = enemy.x + enemy.w/2 + Math.cos(angle) * 50;
-                    const droneY = enemy.y + enemy.h/2 + Math.sin(angle) * 50;
-                    if (typeof enemyDrones === 'undefined') enemyDrones = [];
-                    enemyDrones.push({
-                        x: droneX, y: droneY, w: 24, h: 24,
-                        speed: 2.5,
-                        hp: 150, maxHp: 150,
-                        life: 600, maxLife: 600,
-                        fireCooldown: 0, turretAngle: 0, wanderAngle: Math.random() * Math.PI * 2,
-                        alive: true,
-                        team: enemy.team, sourceUnit: enemy,
-                        owner: enemy, commander: enemy,
-                        isEnemyDrone: true
-                    });
-                }
-                enemy.robotDroneCooldown = 600; // 10 second cooldown
-                enemy.fireCooldown = 60;
-            }
-
-        } catch (errAbility) { /* ignore ability errors for AI */ }
-        }
-
-        // imitator bot: periodically transform into a random tank type for 6 seconds
-        if (enemy.originalTankType === 'imitator' || enemy.tankType === 'imitator') {
-            // Initialize imitator state flags if missing
-            if (enemy.imitatorActive === undefined) enemy.imitatorActive = false;
-            if (enemy.imitatorTimer === undefined) enemy.imitatorTimer = 0;
-            if (enemy.originalTankType === undefined) enemy.originalTankType = 'imitator';
-
-            if (!enemy.imitatorActive && Math.random() < 0.004) {
-                // Find nearest tank (player or other enemy) to copy its type
-                const ex = enemy.x + enemy.w / 2;
-                const ey = enemy.y + enemy.h / 2;
-                let nearestType = null;
-                let nearestDist = Infinity;
-                // Check player
-                if (tank && tank.alive !== false && GameTerrain.canSee(enemy, tank, objects)) {
-                    const d = Math.hypot((tank.x + tank.w/2) - ex, (tank.y + tank.h/2) - ey);
-                    if (d < nearestDist) { nearestDist = d; nearestType = tankType || 'normal'; }
-                }
-                // Check other enemies
-                for (const other of enemies) {
-                    if (other === enemy || !other || other.alive === false || !GameTerrain.canSee(enemy, other, objects)) continue;
-                    const d = Math.hypot((other.x + other.w/2) - ex, (other.y + other.h/2) - ey);
-                    if (d < nearestDist) { nearestDist = d; nearestType = other.tankType || 'normal'; }
-                }
-                // Don't copy imitator, dummy, or boss_dummy — but mirror is allowed
-                const validTypes = ['normal','ice','fire','buratino','toxic','plasma','musical','illuminat','mirror','egyptian','machinegun','waterjet','buckshot','electric','burovoy','robot','medical','mine','roman','pyro','time','spartan','air','kamikaze','mechDiy','mechShield','mechRocket'];
-                let copiedType = (nearestType && validTypes.includes(nearestType)) ? nearestType : 'normal';
-                enemy.originalTankType = 'imitator';
-                enemy.imitatorActive = true;
-                enemy.imitatorTimer = 360;
-                enemy.tankType = copiedType;
-                const newMaxHp = (typeof tankMaxHpByType !== 'undefined' && tankMaxHpByType[copiedType]) || window.mechMaxHpByType?.[copiedType] || 300;
-                enemy.hp = Math.min(enemy.hp, newMaxHp);
-                // Initialize mech energy when copying mechs
-                if (copiedType === 'mechDiy') {
-                    enemy.mechMaxEnergy = 110;
-                    enemy.mechEnergy = 110;
-                    enemy.mechBurstShots = 0;
-                    enemy.mechBurstDelay = 0;
-                    enemy.mechBurstCannon = 0;
-                } else if (copiedType === 'mechShield') {
-                    enemy.mechMaxEnergy = 130;
-                    enemy.mechEnergy = 130;
-                    enemy.mechShieldActive = true;
-                    enemy.mechShieldHP = 300;
-                    enemy.mechShieldMaxHP = 300;
-                    enemy.mechShieldDamagePercent = 0;
-                }
-            }
-            if (enemy.imitatorActive) {
-                enemy.imitatorTimer--;
-                if (enemy.imitatorTimer <= 0) {
-                    enemy.imitatorActive = false;
-                    enemy.tankType = 'imitator';
-                }
-            }
-        }
-
-        // mechDiy: per-frame burst processing; power updates before paralysis handling.
-        if (enemy.tankType === 'mechDiy') {
-            
-            // Mech burst attack AI (when paralysis not active)
-            if (!enemy.paralyzed) {
-                const mechDiyBurstMin = 20;
-                if ((enemy.mechBurstShots || 0) === 0 && (enemy.mechBurstCooldown || 0) <= 0 && (enemy.mechEnergy || 0) >= mechDiyBurstMin) {
-                    // Decide to fire burst
-                    if (Math.random() < 0.02) { // 2% chance per frame to initiate burst
-                        enemy.mechEnergy -= 20;
-                        enemy.mechBurstShots = 3;
-                        enemy.mechBurstDelay = 0;
-                        enemy.mechBurstCannon = 0;
-                        enemy.mechBurstCooldown = 60; // 1 second cooldown
-                    }
-                }
-            }
-            
-            // Decrease burst cooldown
-            if ((enemy.mechBurstCooldown || 0) > 0) {
-                enemy.mechBurstCooldown--;
-            }
-            
-            // Process queued burst shots
-            if ((enemy.mechBurstShots || 0) > 0) {
-                if ((enemy.mechBurstDelay || 0) <= 0) {
-                    const _bc = (enemy.mechBurstCannon || 0) % 2;
-                    const _pX = Math.cos(enemy.turretAngle + Math.PI / 2);
-                    const _pY = Math.sin(enemy.turretAngle + Math.PI / 2);
-                    const _off = (_bc === 0 ? 1 : -1) * 5;
-                    bullets.push({
-                        x: enemy.x + enemy.w/2 + Math.cos(enemy.turretAngle) * 22 + _pX * _off,
-                        y: enemy.y + enemy.h/2 + Math.sin(enemy.turretAngle) * 22 + _pY * _off,
-                        w: 10, h: 10,
-                        vx: Math.cos(enemy.turretAngle) * 10,
-                        vy: Math.sin(enemy.turretAngle) * 10,
-                        life: 80, owner: 'enemy', team: enemy.team, sourceUnit: enemy,
-                        type: 'mechDiy', damage: 40
-                    });
-                    enemy.mechBurstShots--;
-                    enemy.mechBurstCannon = (_bc + 1) % 2;
-                    enemy.mechBurstDelay = 25;
-                } else {
-                    enemy.mechBurstDelay--;
-                }
-            }
-        }
+        const nearest = brain.target;
+        aimBotAtTarget(enemy, nearest, invertAI);
+        if (!invertAI && tryBotAbility(enemy, targets, 'enemy')) continue;
 
         // mechShield: shield state tracking.
         if (enemy.tankType === 'mechShield') {
@@ -1199,244 +2064,18 @@ function updateEnemyAI() {
 
         }
 
-        // Mirror: proactive shield activation (outside try/catch so errors are visible)
-        if (enemy.tankType === 'mirror' && !enemy.mirrorShieldActive && enemy.mirrorShieldCooldown <= 0) {
-            const ex = enemy.x + enemy.w / 2;
-            const ey = enemy.y + enemy.h / 2;
-            for (const bb of bullets) {
-                if (combatTeamsMatch(bb.team, enemy.team)) continue;
-                const dist = Math.hypot(bb.x - ex, bb.y - ey);
-                if (dist < 400) {
-                    const dot = bb.vx * (ex - bb.x) + bb.vy * (ey - bb.y);
-                    if (dot > 0) {
-                        enemy.mirrorShieldActive = true;
-                        enemy.mirrorShieldTimer = 120;
-                        enemy.mirrorShieldCooldown = 60 * 14;
-                        break;
-                    }
-                }
-            }
+        moveBotInCombat(enemy, nearest, squad, allyPathReserve, invertAI);
+        if (enemy.tankType === 'mechDiy') {
+            if (enemy.mechBurstCooldown > 0) enemy.mechBurstCooldown--;
+            updateBotMechBurst(enemy, nearest, 'enemy', invertAI);
+        }
+        const canAttack = !invertAI && botCanAttack(enemy, nearest);
+        if (enemy.tankType === 'myasnoy' && enemy.myasnoyUltActive) {
+            startBotEyeAttack(enemy, canAttack);
+            continue;
         }
 
-        // Двигаться к цели с помощью навигационной сетки (A*). Если путь не найден — падаем обратно на прежнюю эвристику.
-        const mdx = (nearest.x + (nearest.w||0)/2) - (enemy.x + enemy.w/2);
-        const mdy = (nearest.y + (nearest.h||0)/2) - (enemy.y + enemy.h/2);
-        const mdist = Math.hypot(mdx, mdy);
-        if (mdist > 0) {
-            const targetCx = nearest.x + (nearest.w||0)/2;
-            const targetCy = nearest.y + (nearest.h||0)/2;
-            const tryDist = GameTerrain.movementSpeed(enemy.speed, enemy); // per-tick movement distance
-
-            // Burrowed burovoy phases through walls — skip A* and move in straight line
-            if (enemy.tankType === 'burovoy' && enemy.burovoyBurrowActive) {
-                const burrowAng = Math.atan2(mdy, mdx);
-                enemy.baseAngle = burrowAng;
-                enemy.turretAngle = burrowAng;
-                enemy.path = [];
-                enemy.x += Math.cos(burrowAng) * tryDist;
-                enemy.y += Math.sin(burrowAng) * tryDist;
-                // Keep within world bounds
-                enemy.x = Math.max(0, Math.min(worldWidth - enemy.w, enemy.x));
-                enemy.y = Math.max(0, Math.min(worldHeight - enemy.h, enemy.y));
-                continue;
-            }
-
-            // Построим/обновим путь при необходимости
-            if (!enemy.path || !enemy.path.length || (enemy.pathRecalc || 0) <= 0) {
-                // Throttle A* calls
-                if (globalPathBudget > allyPathReserve) {
-                    globalPathBudget--;
-                    const sx = enemy.x + enemy.w/2, sy = enemy.y + enemy.h/2;
-                    // Always track player's current position, no prediction
-                    let pathTargetX = targetCx, pathTargetY = targetCy;
-                    const newPath = findPath(sx, sy, pathTargetX, pathTargetY);
-                    if (newPath && newPath.length) {
-                        enemy.path = newPath;
-                        enemy.pathIndex = 0;
-                        // Elite AI recalculates path faster to keep up with player movement
-                        const recalcDelay = (currentMode === 'onevsall') ? 60 : 30;
-                        enemy.pathRecalc = recalcDelay + Math.floor(Math.random() * 6);
-                    } else {
-                        enemy.path = [];
-                        enemy.pathIndex = 0;
-                        enemy.pathRecalc = 15;
-                    }
-                } else {
-                    enemy.pathRecalc = 1 + Math.floor(Math.random() * 2);
-                }
-            } else {
-                enemy.pathRecalc--;
-            }
-
-            // Если есть путь — следуем по waypoints
-            // Dodge was already checked at the top of the loop
-            if (enemy.path && enemy.path.length) {
-                const wp = enemy.path[Math.min(enemy.pathIndex, enemy.path.length - 1)];
-                const cx = enemy.x + enemy.w/2, cy = enemy.y + enemy.h/2;
-                const toWpX = wp.x - cx, toWpY = wp.y - cy;
-                const distToWp = Math.hypot(toWpX, toWpY);
-                let ang = Math.atan2(toWpY, toWpX);
-                const originalAng = ang; // Store intended direction
-                if (invertAI) ang += Math.PI;
-
-                let moveDist = Math.min(tryDist, distToWp);
-                const steering = steerAroundObstacles(enemy, ang, moveDist);
-                ang = steering.angle;
-                moveDist = steering.dist;
-                // If direct path to waypoint is blocked, attempt local sidestep avoidance
-                if (!pathClearFor(enemy, ang, moveDist) && !invertAI) { // Don't block inversion escape if pathblocked (actually inversion just goes backwards so it might go into wall)
-                    const sideAngles = [
-                        ang + Math.PI/6, ang - Math.PI/6,
-                        ang + Math.PI/4, ang - Math.PI/4,
-                        ang + Math.PI/2, ang - Math.PI/2,
-                        ang + Math.PI*2/3, ang - Math.PI*2/3,
-                        ang + Math.PI*3/4, ang - Math.PI*3/4
-                    ];
-                    let avoided = false;
-                    for (const a of sideAngles) {
-                        if (moveSmallSteps(enemy, a, moveDist * 0.9)) { 
-                            enemy.baseAngle = invertAI ? a - Math.PI : a; 
-                            avoided = true; break; 
-                        }
-                    }
-                    if (avoided) continue;
-                    // unable to sidestep — force path recalculation next tick
-                    enemy.pathRecalc = 0;
-                }
-                let movedAlongPath = false;
-                // Попробуем основной шаг, затем уменьшенные фракции, чтобы пролезть в узких местах
-                const fracs = [1, 0.8, 0.5];
-                for (const f of fracs) {
-                    if (moveSmallSteps(enemy, ang, moveDist * f)) {
-                        movedAlongPath = true;
-                        // Use original intended angle for baseAngle so it looks like reverse driving
-                        enemy.baseAngle = invertAI ? ang - Math.PI : ang;
-                        enemy.stuckCount = 0;
-                        break;
-                    }
-                }
-                if (movedAlongPath) {
-                    if (distToWp < navCell * 0.6 || distToWp < moveDist * 1.2) {
-                         if (!invertAI) enemy.pathIndex++; // Only advance path if moving towards it
-                    }
-                } else {
-                    enemy.stuckCount = (enemy.stuckCount || 0) + 1;
-                    // если не можем двигаться к точке — форсируем пересчёт пути
-                    if (enemy.stuckCount > 2) enemy.pathRecalc = 0;
-                }
-            } else {
-                // fallback: старая эвристика (локальные сэмплы углов)
-                let faceAng = Math.atan2(mdy, mdx);
-                // initial guess for movement
-                let moveAng = faceAng + (invertAI ? Math.PI : 0);
-                enemy.baseAngle = faceAng; 
-
-                let desiredAng = moveAng;
-                let fallbackDist = tryDist;
-                const steer = steerAroundObstacles(enemy, desiredAng, fallbackDist);
-                desiredAng = steer.angle;
-                fallbackDist = steer.dist;
-                // Попытка сделать малые шаги в желаемом направлении
-                let moved = false;
-                if (moveSmallSteps(enemy, desiredAng, fallbackDist)) {
-                    moved = true;
-                    enemy.baseAngle = invertAI ? desiredAng - Math.PI : desiredAng; 
-                    enemy.stuckCount = 0;
-                } else {
-                    const MAX_STEPS = MAX_STEPS_FALLBACK;
-                    const ANG_STEP = (Math.PI * 2) / MAX_STEPS;
-                    for (let s = 1; s <= MAX_STEPS && !moved; s++) {
-                        const sign = (s % 2 === 0) ? 1 : -1;
-                        const mag = Math.ceil(s / 2);
-                        const ang = desiredAng + sign * mag * ANG_STEP;
-                        if (moveSmallSteps(enemy, ang, fallbackDist)) {
-                            moved = true; 
-                            enemy.baseAngle = invertAI ? ang - Math.PI : ang; 
-                            enemy.stuckCount = 0; 
-                            break;
-                        } else if (SHOW_AI_DEBUG) {
-                            const px1 = enemy.x + enemy.w/2; const py1 = enemy.y + enemy.h/2;
-                            const px2 = px1 + Math.cos(ang) * fallbackDist * 4;
-                            const py2 = py1 + Math.sin(ang) * fallbackDist * 4;
-                            debugLines.push({ x1: px1, y1: py1, x2: px2, y2: py2, color: 'orange', width: 1 });
-                        }
-                    }
-                }
-                if (!moved) {
-                    enemy.stuckCount = (enemy.stuckCount || 0) + 1;
-                    const sidesteps = [desiredAng + Math.PI/2, desiredAng - Math.PI/2, desiredAng + Math.PI*0.6, desiredAng - Math.PI*0.6];
-                    for (const ang of sidesteps) {
-                        if (moveSmallSteps(enemy, ang, tryDist)) { 
-                             moved = true; 
-                             enemy.baseAngle = invertAI ? ang - Math.PI : ang; // approximate facing
-                             enemy.stuckCount = 0; 
-                             break; 
-                        }
-                        else if (SHOW_AI_DEBUG) { const px1 = enemy.x + enemy.w/2; const py1 = enemy.y + enemy.h/2; const px2 = px1 + Math.cos(ang) * tryDist * 4; const py2 = py1 + Math.sin(ang) * tryDist * 4; debugLines.push({ x1: px1, y1: py1, x2: px2, y2: py2, color: 'aqua', width: 1 }); }
-                    }
-                    if (!moved && enemy.stuckCount > 4) {
-                        const newAng = desiredAng + Math.PI + (Math.random() - 0.5) * Math.PI/2;
-                        if (moveSmallSteps(enemy, newAng, tryDist * 1.2)) { 
-                             moved = true; 
-                             enemy.baseAngle = invertAI ? newAng - Math.PI : newAng;
-                             enemy.stuckCount = 0; 
-                        }
-                    }
-                    if (!moved) { 
-                        // desperation backup
-                        const retreatAng = enemy.baseAngle; 
-                        enemy.x -= Math.cos(retreatAng) * GameTerrain.movementSpeed(enemy.speed, enemy) * 0.25;
-                        enemy.y -= Math.sin(retreatAng) * GameTerrain.movementSpeed(enemy.speed, enemy) * 0.25;
-                    }
-                }
-            }
-        }
-
-        // (Толкание ящиков теперь обрабатывается внутри moveSmallSteps при необходимости)
-        // Prevent enemy bots overlapping: apply small separation from same-team enemies
-        (function applyEnemySeparation(enemy) {
-            const minCenterDist = Math.max(enemy.w || 38, enemy.h || 38) * 0.9;
-            let sepX = 0, sepY = 0, count = 0;
-            for (const other of enemies) {
-                if (other === enemy || !other || !other.alive) continue;
-                // Only separate from same-team enemies (adjust if you want cross-team separation)
-                if (!combatTeamsMatch(other.team, enemy.team)) continue;
-                const dx = enemy.x - other.x;
-                const dy = enemy.y - other.y;
-                const dist = Math.hypot(dx, dy);
-                const desired = ((enemy.w || 38) + (other.w || 38)) / 2 + 2;
-                if (dist === 0) {
-                    // exactly same position: random small nudge
-                    sepX += (Math.random() - 0.5) * 8;
-                    sepY += (Math.random() - 0.5) * 8;
-                    count++;
-                } else if (dist < desired) {
-                    const overlap = desired - dist;
-                    sepX += (dx / dist) * overlap;
-                    sepY += (dy / dist) * overlap;
-                    count++;
-                }
-            }
-            if (count > 0) {
-                sepX /= count; sepY /= count;
-                const pushFactor = 0.5; // fraction to apply per tick
-                const newX = enemy.x + sepX * pushFactor;
-                const newY = enemy.y + sepY * pushFactor;
-                // Verify we don't push into a wall/object — if safe, apply; otherwise try a safe small step
-                const rect = { x: newX, y: newY, w: enemy.w, h: enemy.h };
-                let collides = false;
-                for (const o of objects) { if (checkRectCollision(rect, o)) { collides = true; break; } }
-                if (!collides && newX >= 0 && newY >= 0 && newX + enemy.w <= worldWidth && newY + enemy.h <= worldHeight) {
-                    enemy.x = newX; enemy.y = newY;
-                } else {
-                    // fallback: try to step safely along separation angle
-                    const ang = Math.atan2(sepY, sepX);
-                    moveSmallSteps(enemy, ang, Math.max(4, Math.hypot(sepX, sepY) * 0.6));
-                }
-            }
-        })(enemy);
-
-        // Стрелять по ближайшей цели; если цель враждебна (другая команда), стрелять чаще
+        if (enemy.tankType === 'mine' && canAttack && enemy.fireCooldown <= 0) placeBotMine(enemy, nearest);
         const shootProb = (nearest.team !== undefined && !combatTeamsMatch(nearest.team, enemy.team)) ? 0.12 : 0.04;
         const enemyDisarmed = (enemy.sandNoShootTimer || 0) > 0;
         
@@ -1452,7 +2091,7 @@ function updateEnemyAI() {
                 enemy.heat = Math.max(0, enemy.heat - COOL_RATE);
                 if (enemy.heat <= 0) { enemy.heat = 0; enemy.overheated = false; }
                 if (Math.random() > 0.5) spawnParticle(enemy.x + enemy.w/2, enemy.y + enemy.h/2, '#555', 0.5);
-            } else if (enemyDisarmed) {
+            } else if (enemyDisarmed || !canAttack) {
                 enemy.heat = Math.max(0, enemy.heat - COOL_RATE);
             } else {
                 // heat++ every frame — identical to player holding Space
@@ -1472,10 +2111,10 @@ function updateEnemyAI() {
             (nearest.y + (nearest.h || 0) / 2) - (enemy.y + enemy.h / 2)
         ) <= 92;
         if (tt === 'burovoy' && typeof updateBurovoyDrillAttack === 'function') {
-            updateBurovoyDrillAttack(enemy, burovoyTargetClose && !enemy.overheated && !enemyDisarmed, { damagePerSecond: 40 });
+            updateBurovoyDrillAttack(enemy, burovoyTargetClose && canAttack && !enemy.overheated && !enemyDisarmed, { damagePerSecond: 40 });
             enemy.fireCooldown = 0;
         }
-        if (tt !== 'burovoy' && tt !== 'mechDiy' && !(tt === 'waterjet' && enemy.waterjetActive) && enemy.fireCooldown <= 0 && Math.random() < mgShootProb && !enemy.overheated && !enemyDisarmed) {
+        if (canAttack && tt !== 'burovoy' && tt !== 'mechDiy' && tt !== 'mine' && !(tt === 'waterjet' && enemy.waterjetActive) && enemy.fireCooldown <= 0 && Math.random() < mgShootProb && !enemy.overheated && !enemyDisarmed) {
             // No extra heat here — heat is managed per-frame above based on fireCooldown state
 
             let b = null;
@@ -1601,9 +2240,6 @@ function updateEnemyAI() {
                     damage: 65,
                     piercing: true
                 };
-            } else if (tt === 'mine') {
-                // Mine tank does not fire bullets — mines are placed via the ability block above
-                b = null;
             } else if (tt === 'medical') {
                 // Medical tank: fires healing pulses that damage enemies and heal allies
                 b = {
@@ -1746,7 +2382,6 @@ function updateAllyAI() {
       try {
         if (!ally || !ally.alive) continue;
         updateMechPower(ally);
-        if (ally.tankType === 'buratino' && ally.barrageCooldown > 0) ally.barrageCooldown--;
         if (ally.tankType === 'kamikaze') tickBotKamikaze(ally);
         if (ally.fireCooldown > 0) {
             ally.fireCooldown = Math.max(0, ally.fireCooldown - getEntityFireCooldownStep(ally));
@@ -1777,336 +2412,48 @@ function updateAllyAI() {
             if (ally._iceSkipFlip) continue;
         }
         // Try dodge incoming projectiles first (all ally types should dodge)
-        if (tryDodgeIncoming(ally)) continue;
+        tickBotAbility(ally);
+        if (tickBotNova(ally)) continue;
+        if (moveHypnotizedBot(ally) || tryBotRewind(ally)) continue;
+        if ((!ally.mirrorShieldActive && tryDodgeIncoming(ally)) || holdBotCover(ally)) continue;
         // If in artillery mode, countdown and skip normal AI movement/actions
         if (ally.artilleryMode) {
             ally.artilleryTimer = (ally.artilleryTimer || 0) - 1;
             if (ally.artilleryTimer <= 0) ally.artilleryMode = false;
             continue;
         }
-        if (ally.isUltimateActive) {
-            ally.ultimateTimer = (ally.ultimateTimer || 0) - 1;
-            if (ally.ultimateTimer <= 0) {
-                ally.isUltimateActive = false;
-                const cx = ally.x + ally.w/2;
-                const cy = ally.y + ally.h/2;
-                if (ally.iceUltimate && typeof createIceNova === 'function') {
-                    createIceNova(cx, cy, 220, ally.team);
-                    for (let p = 0; p < 40; p++) spawnParticle(cx + (Math.random()-0.5)*120, cy + (Math.random()-0.5)*120, '#d6f4ff', 0.9);
-                }
-                ally.iceUltimate = false;
-            }
-            if (ally.ultimateCooldown > 0) ally.ultimateCooldown--;
-            continue;
-        }
-        if (ally.ultimateCooldown > 0) ally.ultimateCooldown--;
         const targets = filterTargetsByVision(ally, [...enemies.filter(e => e && e.alive), ...allies.filter(a => a && a !== ally && a.alive),
             ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...illusions.filter(i => i.life > 0)]);
+        const brain = getBotAI(ally);
+        rememberBotTarget(ally, targets);
+        const invertAlly = (ally.disoriented > 0) || (ally.invertedControls > 0);
         if (targets.length === 0) {
-            if (ally.tankType === 'burovoy' && typeof updateBurovoyDrillAttack === 'function') {
-                updateBurovoyDrillAttack(ally, false, { damagePerSecond: 40 });
-            }
-            if ((ally.sandBlindTimer || 0) > 0) {
-                ally.turretAngle += (Math.random() - 0.5) * 0.16;
-                ally.fireCooldown = Math.max(ally.fireCooldown || 0, 10);
-            }
-            if (['night', 'steppe', 'mushroom'].includes(GameTerrain.current())) {
-                ally.searchAngle = (ally.searchAngle || ally.baseAngle || 0) + (Math.random() - 0.5) * 0.08;
-                if (!moveSmallSteps(ally, ally.searchAngle, GameTerrain.movementSpeed(ally.speed, ally) * 0.6)) ally.searchAngle += Math.PI / 2;
-                ally.baseAngle = ally.searchAngle;
-                ally.path = []; ally.pathIndex = 0;
-            }
+            if (ally.tankType === 'burovoy') updateBurovoyDrillAttack(ally, false, { damagePerSecond: 40 });
+            if (ally.invertedControls > 0) ally.invertedControls--;
+            if (!invertAlly && tryBotAbility(ally, targets, 'ally')) continue;
+            updateBotSearch(ally, brain, null, 0, invertAlly);
             continue;
         }
-        let nearest = targets[0];
-        let nd = Math.hypot((nearest.x + (nearest.w||0)/2) - (ally.x + ally.w/2), (nearest.y + (nearest.h||0)/2) - (ally.y + ally.h/2));
-        for (const t of targets) {
-            const d = Math.hypot((t.x + (t.w||0)/2) - (ally.x + ally.w/2), (t.y + (t.h||0)/2) - (ally.y + ally.h/2));
-            if (d < nd) { nearest = t; nd = d; }
-        }
-        // Aim turret at nearest enemy
-        if (ally.confused > 0) {
-            ally.turretAngle += (Math.random() - 0.5) * 1.2;
-            ally.confused--;
-        } else if (ally.disoriented > 0 || (ally.invertedControls && ally.invertedControls > 0)) {
-            ally.turretAngle = Math.atan2(ally.y - nearest.y, ally.x - nearest.x); // shoot backwards
-            if (ally.disoriented > 0) ally.disoriented--;
-            if (ally.invertedControls && ally.invertedControls > 0) ally.invertedControls--;
-        } else {
-            ally.turretAngle = Math.atan2(nearest.y - ally.y, nearest.x - ally.x);
-        }
-        // If a box is blocking the path, override turret to break it
-        if (ally._blockingBox && ally._blockingBoxTimer > 0) {
-            const bb = ally._blockingBox;
-            if (objects.indexOf(bb) !== -1) {
-                const bcx = bb.x + bb.w/2, bcy = bb.y + bb.h/2;
-                ally.turretAngle = Math.atan2(bcy - (ally.y + ally.h/2), bcx - (ally.x + ally.w/2));
-                ally._blockingBoxTimer--;
-            } else {
-                delete ally._blockingBox;
-                ally._blockingBoxTimer = 0;
-            }
-        }
-        if (ally.confused > 0) {
-            ally.turretAngle += (Math.random() - 0.5) * 0.5;
-            ally.confused--;
-        }
+        const nearest = brain.target;
+        aimBotAtTarget(ally, nearest, invertAlly);
 
-        if (tryBotKamikazeDash(ally, nearest)) continue;
-        if (ally.tankType === 'toxic' && !ally.megaGasUsed && nd < 330 && Math.random() < 0.03) {
-            activateToxicWave(ally, 'ally');
-        }
-        if (ally.tankType === 'buratino' && (!ally.barrageCooldown || ally.barrageCooldown <= 0)
-            && nd < 420 && Math.random() < 0.02) {
-            createBuratinoBarrage(ally, true);
-            ally.barrageCooldown = 900;
-            ally.fireCooldown = Math.max(ally.fireCooldown || 0, getTankShotCooldown('buratino'));
-        }
+        if (ally.invertedControls > 0) ally.invertedControls--;
+        if (!invertAlly && tryBotAbility(ally, targets, 'ally')) continue;
 
-        // Lazy-init mirror shield for allies
-        if (ally.mirrorShieldActive === undefined) ally.mirrorShieldActive = false;
-        if (ally.mirrorShieldTimer === undefined) ally.mirrorShieldTimer = 0;
-        if (ally.mirrorShieldCooldown === undefined) ally.mirrorShieldCooldown = 0;
-        // Tick mirror shield for ally
-        if (ally.mirrorShieldActive) {
-            ally.mirrorShieldTimer--;
-            if (ally.mirrorShieldTimer <= 0) ally.mirrorShieldActive = false;
-        }
-        if (ally.mirrorShieldCooldown > 0) ally.mirrorShieldCooldown--;
-        // Activate mirror shield for ally when incoming bullet detected
-        if (ally.tankType === 'mirror' && !ally.mirrorShieldActive && ally.mirrorShieldCooldown <= 0) {
-            const ax = ally.x + ally.w / 2, ay = ally.y + ally.h / 2;
-            let threat = false;
-            for (const b of bullets) {
-                if (combatTeamsMatch(b.team, ally.team)) continue;
-                if (Math.hypot(b.x - ax, b.y - ay) < 350) {
-                    const dot = b.vx * (ax - b.x) + b.vy * (ay - b.y);
-                    if (dot > 0) { threat = true; break; }
-                }
-            }
-            if (threat || Math.random() < 0.005) {
-                ally.mirrorShieldActive = true;
-                ally.mirrorShieldTimer = 120;
-                ally.mirrorShieldCooldown = 60 * 14;
-            }
-        }
-
-        if (ally.tankType === 'roman' && nd < 380 && Math.random() < 0.025) {
-            castRomanBanner(ally, 'ally');
-        }
-
-        if (ally.tankType === 'ice' && !ally.isUltimateActive && (!ally.ultimateCooldown || ally.ultimateCooldown <= 0) && nd < 220 && Math.random() < 0.03) {
-            ally.isUltimateActive = true;
-            ally.ultimateTimer = 30;
-            ally.ultimateCooldown = 600;
-            ally.iceUltimate = true;
-            for (let k = 0; k < 28; k++) spawnParticle(ally.x + ally.w/2 + (Math.random()-0.5)*ally.w*1.1, ally.y + ally.h/2 + (Math.random()-0.5)*ally.h*1.1, '#a8e6ff', 1);
-            ally.fireCooldown = 45;
-        }
-
-        if (ally.egyptianSwarmActive === undefined) ally.egyptianSwarmActive = false;
-        if (ally.egyptianSwarmTimer === undefined) ally.egyptianSwarmTimer = 0;
-        if (ally.egyptianSwarmCooldown === undefined) ally.egyptianSwarmCooldown = 0;
-        if (ally.egyptianSwarmActive) {
-            ally.egyptianSwarmTimer--;
-            if (ally.egyptianSwarmTimer <= 0) ally.egyptianSwarmActive = false;
-        }
-        if (ally.egyptianSwarmCooldown > 0) ally.egyptianSwarmCooldown--;
-        if (ally.tankType === 'egyptian' && !ally.egyptianSwarmActive && ally.egyptianSwarmCooldown <= 0 && nd < 420 && Math.random() < 0.025) {
-            ally.egyptianSwarmActive = true;
-            ally.egyptianSwarmTimer = 300;
-            ally.egyptianSwarmCooldown = 900;
-            if (typeof createPharaohSwarm === 'function') createPharaohSwarm(ally, 300);
-            for (let k = 0; k < 18; k++) spawnParticle(ally.x + ally.w/2 + (Math.random()-0.5)*64, ally.y + ally.h/2 + (Math.random()-0.5)*64, '#111114', 0.75);
-            ally.fireCooldown = 60;
-        }
-
-        if (ally.burovoyUltCooldown === undefined) ally.burovoyUltCooldown = 0;
-        if (ally.burovoyUltCooldown > 0) ally.burovoyUltCooldown--;
-        if (ally.tankType === 'burovoy' && !ally.burovoyBurrowActive && ally.burovoyUltCooldown <= 0 && nd < 180 && Math.random() < 0.02) {
-            if (typeof castBurovoyUltimate === 'function') castBurovoyUltimate(ally);
-            ally.burovoyUltCooldown = 720;
-            ally.fireCooldown = Math.max(ally.fireCooldown || 0, 45);
-        }
-
-        // Квант ally ult: periodic overload wave — slows & debuffs nearby enemies
-        if (ally.kvantUltCooldown === undefined) ally.kvantUltCooldown = 240;
-        if (ally.kvantUltCooldown > 0) ally.kvantUltCooldown--;
-        if (ally.tankType === 'kvant' && ally.kvantUltCooldown <= 0 && nd < 300 && Math.random() < 0.02) {
-            const _kAx = ally.x + ally.w/2, _kAy = ally.y + ally.h/2;
-            objects.push({ type: 'shockwave', x: _kAx, y: _kAy, radius: 10, speed: 18, life: 14, maxLife: 14, color: '#00e5ff' });
-            for (let _kei = 0; _kei < enemies.length; _kei++) {
-                const _ke = enemies[_kei];
-                if (!_ke || !_ke.alive) continue;
-                if (Math.hypot((_ke.x + _ke.w/2) - _kAx, (_ke.y + _ke.h/2) - _kAy) <= 250) {
-                    _ke._kvantOverload = true;
-                    _ke._kvantOverloadTimer = 300;
-                    if (!_ke._kvantBaseSpeed) _ke._kvantBaseSpeed = _ke.speed;
-                }
-            }
-            for (let _kp = 0; _kp < 30; _kp++) {
-                const _pa = Math.random() * Math.PI * 2, _pd = Math.random() * 130;
-                if (typeof spawnParticle === 'function') spawnParticle(_kAx + Math.cos(_pa)*_pd, _kAy + Math.sin(_pa)*_pd, '#00e5ff', 0.8);
-            }
-            ally.kvantUltCooldown = 480;
-        }
-
-        // Movement towards nearest enemy (reuse enemy logic: pathfinding then small-step fallback)
-        // If disoriented or inverted, invert movement direction for allies
-        const invertAlly = (ally.disoriented > 0) || (ally.invertedControls && ally.invertedControls > 0);
-        const mdx = (nearest.x + (nearest.w||0)/2) - (ally.x + ally.w/2);
-        const mdy = (nearest.y + (nearest.h||0)/2) - (ally.y + ally.h/2);
-        const mdist = Math.hypot(mdx, mdy);
-        if (mdist > 0) {
-            const targetCx = nearest.x + (nearest.w||0)/2;
-            const targetCy = nearest.y + (nearest.h||0)/2;
-            const tryDist = GameTerrain.movementSpeed(ally.speed, ally);
-
-            if (!ally.path || !ally.path.length || (ally.pathRecalc || 0) <= 0) {
-                if (globalPathBudget > 0) {
-                    globalPathBudget--;
-                    const sx = ally.x + ally.w/2, sy = ally.y + ally.h/2;
-                    const newPath = findPath(sx, sy, targetCx, targetCy);
-                    if (newPath && newPath.length) {
-                        ally.path = newPath; ally.pathIndex = 0; ally.pathRecalc = 20;
-                    } else { ally.path = []; ally.pathIndex = 0; ally.pathRecalc = 10; }
-                } else {
-                    ally.pathRecalc = 1;
-                }
-            } else ally.pathRecalc--;
-
-            // Dodge was already checked at the top of the loop
-            if (ally.path && ally.path.length) {
-                const wp = ally.path[Math.min(ally.pathIndex, ally.path.length - 1)];
-                const cx = ally.x + ally.w/2, cy = ally.y + ally.h/2;
-                const toWpX = wp.x - cx, toWpY = wp.y - cy;
-                const distToWp = Math.hypot(toWpX, toWpY);
-                let faceAng = Math.atan2(toWpY, toWpX);
-                let moveAng = faceAng + (invertAlly ? Math.PI : 0);
-
-                let moveDist = Math.min(tryDist, distToWp);
-                const steering = steerAroundObstacles(ally, moveAng, moveDist);
-                moveAng = steering.angle; 
-                moveDist = steering.dist;
-                    // Local avoidance: if blocked, try sidesteps before forcing path recalculation
-                    if (!pathClearFor(ally, moveAng, moveDist)) {
-                        const sideAngles = [
-                            moveAng + Math.PI/6, moveAng - Math.PI/6,
-                            moveAng + Math.PI/4, moveAng - Math.PI/4,
-                            moveAng + Math.PI/2, moveAng - Math.PI/2,
-                            moveAng + Math.PI*2/3, moveAng - Math.PI*2/3,
-                            moveAng + Math.PI*3/4, moveAng - Math.PI*3/4
-                        ];
-                        let avoided = false;
-                        for (const a of sideAngles) {
-                            if (moveSmallSteps(ally, a, moveDist * 0.9)) { 
-                                ally.baseAngle = invertAlly ? a - Math.PI : a; 
-                                avoided = true; 
-                                break; 
-                            }
-                        }
-                        if (avoided) continue;
-                        ally.pathRecalc = 0;
-                    }
-                let movedAlongPath = false;
-                const fracs = [1, 0.8, 0.5];
-                for (const f of fracs) {
-                    if (moveSmallSteps(ally, moveAng, moveDist * f)) { 
-                        movedAlongPath = true; 
-                        ally.baseAngle = invertAlly ? moveAng - Math.PI : moveAng; 
-                        ally.stuckCount = 0; 
-                        break; 
-                    }
-                }
-                if (movedAlongPath) {
-                    if (distToWp < navCell * 0.6 || distToWp < moveDist * 1.2) ally.pathIndex++;
-                } else { ally.stuckCount = (ally.stuckCount || 0) + 1; if (ally.stuckCount > 2) ally.pathRecalc = 0; }
-            } else {
-                // fallback local sampling
-                let faceAng = Math.atan2(mdy, mdx);
-                let desiredAng = faceAng + (invertAlly ? Math.PI : 0);
-                
-                ally.baseAngle = faceAng; 
-                let moved = false;
-                let fallbackDist = tryDist;
-                const steer = steerAroundObstacles(ally, desiredAng, fallbackDist);
-                desiredAng = steer.angle;
-                fallbackDist = steer.dist;
-                
-                if (moveSmallSteps(ally, desiredAng, fallbackDist)) { 
-                    moved = true; 
-                    ally.baseAngle = invertAlly ? desiredAng - Math.PI : desiredAng; 
-                    ally.stuckCount = 0; 
-                }
-                else {
-                    const MAX_STEPS = 24; const ANG_STEP = Math.PI/24;
-                    for (let s=1; s<=MAX_STEPS && !moved; s++) {
-                        const sign = (s%2===0)?1:-1; const mag = Math.ceil(s/2); const ang = desiredAng + sign*mag*ANG_STEP;
-                        if (moveSmallSteps(ally, ang, fallbackDist)) { 
-                            moved = true; 
-                            ally.baseAngle = invertAlly ? ang - Math.PI : ang; 
-                            ally.stuckCount = 0; 
-                            break; 
-                        }
-                    }
-                }
-                if (!moved) { 
-                    ally.stuckCount = (ally.stuckCount||0) + 1; 
-                    if (ally.stuckCount > 4) { 
-                        const newAng = desiredAng + Math.PI + (Math.random()-0.5)*Math.PI/2; 
-                        if (moveSmallSteps(ally, newAng, tryDist*1.2)) { 
-                            ally.baseAngle = invertAlly ? newAng - Math.PI : newAng; 
-                            ally.stuckCount = 0; 
-                        } 
-                    } 
-                    if (!moved) { 
-                        const retreatAng = ally.baseAngle; 
-                        ally.x -= Math.cos(retreatAng)*GameTerrain.movementSpeed(ally.speed, ally)*0.25;
-                        ally.y -= Math.sin(retreatAng)*GameTerrain.movementSpeed(ally.speed, ally)*0.25;
-                    } 
-                }
-            }
-
-
+        moveBotInCombat(ally, nearest, null, 0, invertAlly);
+        const canAttack = !invertAlly && botCanAttack(ally, nearest);
+        {
             // Shoot at target occasionally with cooldown
             const shootProb = 0.06;
             
             // --- ALLY MACHINEGUN HEAT LOGIC (exact same as player) ---
             const tt = ally.tankType || 'normal';
             const allyDisarmed = (ally.sandNoShootTimer || 0) > 0;
-            if (tt === 'mine' && !allyDisarmed && ally.fireCooldown <= 0 && nd < 400 && Math.random() < 0.025) {
-                const mineX = ally.x + ally.w / 2;
-                const mineY = ally.y + ally.h / 2;
-                if (canPlaceMineAt(mineX, mineY, 18)) {
-                    mines.push({ x: mineX, y: mineY, radius: 18, team: ally.team, sourceUnit: ally, damage: 150 });
-                    ally.fireCooldown = getTankShotCooldown('mine');
-                }
-            }
-            if (tt === 'mechDiy' && !allyDisarmed) {
-                if (!(ally.mechBurstShots || 0) && (ally.mechBurstCooldown || 0) <= 0 && ally.mechEnergy >= 20 && Math.random() < 0.02) {
-                    ally.mechEnergy -= 20;
-                    ally.mechBurstShots = 3;
-                    ally.mechBurstDelay = 0;
-                    ally.mechBurstCannon = 0;
-                    ally.mechBurstCooldown = 60;
-                }
-                if ((ally.mechBurstShots || 0) > 0) {
-                    if ((ally.mechBurstDelay || 0) > 0) ally.mechBurstDelay--;
-                    else {
-                        const cannon = (ally.mechBurstCannon || 0) % 2;
-                        const offset = cannon === 0 ? 5 : -5;
-                        const angle = ally.turretAngle;
-                        bullets.push({
-                            x: ally.x + ally.w / 2 + Math.cos(angle) * 22 + Math.cos(angle + Math.PI / 2) * offset,
-                            y: ally.y + ally.h / 2 + Math.sin(angle) * 22 + Math.sin(angle + Math.PI / 2) * offset,
-                            w: 10, h: 10, vx: Math.cos(angle) * 10, vy: Math.sin(angle) * 10,
-                            life: 80, owner: 'ally', team: ally.team, sourceUnit: ally, type: 'mechDiy', damage: 40
-                        });
-                        ally.mechBurstShots--;
-                        ally.mechBurstCannon = (cannon + 1) % 2;
-                        ally.mechBurstDelay = 25;
-                    }
-                }
+            if (tt === 'mine' && canAttack && ally.fireCooldown <= 0) placeBotMine(ally, nearest);
+            if (tt === 'mechDiy') updateBotMechBurst(ally, nearest, 'ally', invertAlly);
+            if (tt === 'myasnoy' && ally.myasnoyUltActive) {
+                startBotEyeAttack(ally, canAttack);
+                continue;
             }
             if (tt === 'machinegun') {
                 machinegunHeatUpdated = true;
@@ -2117,7 +2464,7 @@ function updateAllyAI() {
                     ally.heat = Math.max(0, ally.heat - COOL_RATE);
                     if (ally.heat <= 0) { ally.heat = 0; ally.overheated = false; }
                     if (Math.random() > 0.5) spawnParticle(ally.x + ally.w/2, ally.y + ally.h/2, '#555', 0.5);
-                } else if (allyDisarmed) {
+                } else if (allyDisarmed || !canAttack) {
                     ally.heat = Math.max(0, ally.heat - COOL_RATE);
                 } else {
                     // heat++ every frame — identical to player holding Space
@@ -2137,10 +2484,10 @@ function updateAllyAI() {
             (nearest.y + (nearest.h || 0) / 2) - (ally.y + ally.h / 2)
         ) <= 92;
             if (tt === 'burovoy' && typeof updateBurovoyDrillAttack === 'function') {
-                updateBurovoyDrillAttack(ally, burovoyTargetCloseA && !ally.overheated && !allyDisarmed, { damagePerSecond: 40 });
+                updateBurovoyDrillAttack(ally, burovoyTargetCloseA && canAttack && !ally.overheated && !allyDisarmed, { damagePerSecond: 40 });
                 ally.fireCooldown = 0;
             }
-            if (tt !== 'burovoy' && tt !== 'mechDiy' && tt !== 'mine' && !(tt === 'waterjet' && ally.waterjetActive) && ally.fireCooldown <= 0 &&
+            if (canAttack && tt !== 'burovoy' && tt !== 'mechDiy' && tt !== 'mine' && !(tt === 'waterjet' && ally.waterjetActive) && ally.fireCooldown <= 0 &&
                 ((tt !== 'mechShield' && tt !== 'mechRocket') || ally.mechEnergy >= 20) &&
                 Math.random() < mgShootProbA && !ally.overheated && !allyDisarmed) {
                 // Heat managed per-frame above
@@ -2355,6 +2702,8 @@ function updateAllyAI() {
         }
 
         // Apply effect if visible
+        const botTarget = unit !== tank && unit._botAI?.target;
+        if (unit !== tank && unit._botAI && !botCanAttack(unit, botTarget)) unit.beamIntensity = 0;
         if (unit.beamIntensity > 0) {
             let beamLength = 300;
             const beamX = unit.x + unit.w/2;
@@ -2523,6 +2872,10 @@ function updateAllyAI() {
             return;
         }
         unit.waterjetTimer--;
+        if (!isPlayer && unit._botAI && !botCanAttack(unit, unit._botAI.target)) {
+            unit.waterjetBeamLen = 0;
+            return;
+        }
         const maxLen = 260;
         const cx0 = unit.x + unit.w / 2;
         const cy0 = unit.y + unit.h / 2;

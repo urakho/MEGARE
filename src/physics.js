@@ -2205,6 +2205,23 @@ function applyDamage(x, y, R = 30, coef = 1, attackerTeam = undefined, attacker)
     damageTerrainInRadius(x, y, R, coef);
 }
 
+function launchMechRocketUltimate(unit, owner) {
+    if (unit.paralyzed || (unit.mechEnergy || 0) < 80 || (unit.mechRocketUltCooldown || 0) > 0) return false;
+    unit.mechEnergy -= 80;
+    unit.mechRocketUltCooldown = 600;
+    const damage = owner === 'player' ? Math.round(220 * getPlayerDmgMult()) : 220;
+    const cx = unit.x + unit.w / 2, cy = unit.y + unit.h / 2;
+    for (let i = 0; i < 4; i++) {
+        const angle = unit.turretAngle + i * Math.PI / 2;
+        bullets.push({ x: cx + Math.cos(angle) * 26, y: cy + Math.sin(angle) * 26,
+            w: 14, h: 14, vx: Math.cos(angle) * 5, vy: Math.sin(angle) * 5, life: 130,
+            owner, team: unit.team, type: 'mechRocketBullet', damage, explodeRadius: 55, isUlt: true,
+            ...(owner === 'player' ? {} : { sourceUnit: unit }) });
+    }
+    for (let i = 0; i < 16; i++) spawnParticle(cx, cy, '#888888', 12);
+    return true;
+}
+
 function createKamikazeProjectile(unit, owner) {
     const angle = unit.turretAngle || 0;
     return {

@@ -173,18 +173,11 @@ test('reinforcements expire, cooldown recovers and match reset clears the flag r
 test('enemy and allied Romans activate the shared banner ability', () => {
     for (const owner of ['enemy', 'ally']) {
         const b = battle(owner);
-        b.Math = Object.assign(Object.create(Math), { random: () => 0 });
-        let start, end;
-        if (owner === 'enemy') {
-            b.enemy = b.source; b.distToNearest = 250;
-            start = bot.indexOf('            // Roman reinforcements use');
-            end = bot.indexOf('            // Medical:', start);
-        } else {
-            b.ally = b.source; b.nd = 250;
-            start = bot.indexOf("        if (ally.tankType === 'roman' && nd < 380");
-            end = bot.indexOf("        if (ally.tankType === 'ice'", start);
-        }
-        vm.runInContext(bot.slice(start, end), b);
+        vm.runInContext(bot, b);
+        const target = { ...b.source, x: 650, team: owner === 'enemy' ? 0 : 1 };
+        const seen = b.filterTargetsByVision(b.source, [target]);
+        b.rememberBotTarget(b.source, seen, null);
+        b.tryBotAbility(b.source, seen, owner);
         assert.equal(summons(b).length, 1);
         assert.equal(summons(b)[0].team, b.source.team);
     }
