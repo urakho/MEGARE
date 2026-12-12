@@ -275,6 +275,47 @@ test('enemy AI follows the live player around a wall before seeing or shooting t
     }
 });
 
+test('a bot clears a one-tile corner when it sees the player but the wall blocks its shot', () => {
+    for (const mode of ['custom', 'onevsall']) {
+        const battle = makeBattle();
+        vm.runInContext(bot, battle);
+        vm.runInContext('Math.random = () => 0', battle);
+        battle.console = { error: (_message, error) => { throw error; } };
+        battle.currentMode = mode;
+        battle.GameTerrain.canSee = () => true;
+        battle.GameTerrain.movementSpeed = speed => speed;
+        Object.assign(battle, { navCell: 25, navAgentW: 38, navAgentH: 38, navGrid: null, allyPathReserve: 0 });
+        Object.assign(battle.tank, { x: 158, y: 31 });
+        const unit = { x: 306, y: 59, w: 38, h: 38, team: 1, hp: 200, maxHp: 200,
+            tankType: 'air', turretAngle: Math.PI, speed: 2.5, dodgeAccuracy: 0, alive: true, fireCooldown: 0 };
+        battle.enemies.push(unit);
+        for (let y = 25; y <= 475; y += 50) {
+            for (const x of y === 25 ? [100, 350] : y === 75 ? [100, 150, 200, 250, 350] : [100, 250, 350]) {
+                battle.objects.push({ x, y, w: 50, h: 50, type: 'wall' });
+            }
+        }
+        const target = battle.botCenter(battle.tank);
+        const start = battle.botCenter(unit);
+        assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 1, mode);
+        assert.equal(battle.botHasShot(unit, battle.tank, battle.botAngle(start, target)), false, mode);
+        assert.equal(battle.botRouteClear(unit, start, target, battle.objects), false, mode);
+
+        let clearedCorner = false;
+        for (let tick = 1; tick <= 90; tick++) {
+            battle.window.frameCount = tick;
+            battle.globalPathBudget = 1;
+            const shots = battle.bullets.length;
+            battle.updateEnemyAI();
+            assert.ok(battle.objects.every(wall => !battle.checkRectCollision(unit, wall)), mode);
+            if (battle.bullets.length > shots) assert.ok(battle.botHasShot(unit, battle.tank), mode);
+            if (battle.botRouteClear(unit, battle.botCenter(unit), target, battle.objects)) clearedCorner = true;
+            if (clearedCorner && battle.bullets.length) break;
+        }
+        assert.ok(clearedCorner, mode);
+        assert.ok(battle.bullets.length > 0, mode);
+    }
+});
+
 test('a flanker continues its maneuver across brief visibility changes and a new sighting', () => {
     const battle = makeBattle();
     vm.runInContext(bot, battle);
@@ -400,6 +441,246 @@ test('a ranged bot takes a reachable wall position while reloading and releases 
     unit.fireCooldown = 0;
     assert.equal(battle.botReloadCover(unit, brain, null, 0, [wall], null), false);
     assert.equal(brain.reloadCover, null);
+});
+
+function makeTacticalBattle() {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    vm.runInContext('Math.random = () => 0', battle);
+    battle.console = { error: (_message, error) => { throw error; } };
+    battle.currentMode = 'custom';
+    battle.GameTerrain.canSee = () => true;
+    battle.GameTerrain.movementSpeed = speed => speed;
+    Object.assign(battle, { navCell: 25, navAgentW: 38, navAgentH: 38, navGrid: null, allyPathReserve: 0, medicalZones: [] });
+    return battle;
+}
+
+test('bots in ordinary and custom battles drive around another tank in the open', () => {
+    for (const mode of ['single', 'team', 'custom', 'onevsall']) {
+        const battle = makeTacticalBattle();
+        battle.currentMode = mode;
+        Object.assign(battle.tank, { x: 640, y: 310, hp: 20000 });
+        const mover = { x: 185, y: 310, w: 38, h: 38, team: 1, hp: 300, alive: true,
+            tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        const blockingTank = { ...mover, x: 240, isDummy: true };
+        battle.enemies.push(blockingTank, mover);
+        let idle = 0;
+        for (let tick = 1; tick <= 90 && mover.x < 290; tick++) {
+            const before = battle.botCenter(mover);
+            battle.window.frameCount = tick;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+            idle = battle.botDistance(before, battle.botCenter(mover)) < 0.01 ? idle + 1 : 0;
+            assert.ok(idle < 8, `${mode} at tick ${tick}`);
+            assert.equal(battle.checkRectCollision(mover, blockingTank), false, mode);
+        }
+        assert.ok(mover.x >= 290, mode);
+    }
+});
+
+test('a miner resumes movement on arriving at its retreat point', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 385, y: 310 });
+    const miner = { x: 240, y: 310, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'mine', speed: 3, turretAngle: 0, fireCooldown: 50 };
+    const brain = battle.getBotAI(miner);
+    brain.mineRetreatPoint = battle.botCenter(miner);
+    brain.mineRetreatUntil = 42;
+    battle.window.frameCount = 21;
+    battle.moveBotInCombat(miner, battle.tank, null, 0, false);
+    assert.equal(brain.mineRetreatUntil, 0);
+    assert.ok(miner.x > 240);
+});
+
+test('a squad lead keeps moving around cover when its firing lane is blocked', () => {
+    const battle = makeTacticalBattle();
+    battle.currentMode = 'onevsall';
+    Object.assign(battle.tank, { x: 630, y: 430, hp: 15000 });
+    const lead = { x: 300, y: 425, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+    battle.enemies.push(lead, { ...lead, x: 105, y: 280 }, { ...lead, x: 130, y: 620 });
+    const wall = { x: 420, y: 225, w: 50, h: 430, type: 'wall' };
+    battle.objects.push(wall);
+    let idleTicks = 0;
+    let crossed = false;
+    for (let tick = 1; tick <= 240; tick++) {
+        battle.globalPathBudget = 3;
+        battle.window.frameCount = tick;
+        const before = battle.botCenter(lead);
+        battle.updateEnemyAI();
+        assert.equal(battle.checkRectCollision(lead, wall), false);
+        if (lead.x >= wall.x + wall.w) {
+            crossed = true;
+            break;
+        }
+        idleTicks = battle.botDistance(before, battle.botCenter(lead)) < 0.01 ? idleTicks + 1 : 0;
+        assert.ok(idleTicks < 32, `stationary at tick ${tick}`);
+    }
+    assert.equal(crossed, true);
+});
+
+test('a pursuing bot aims at the player while its hull drives around a wall', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 480, y: 250 });
+    const unit = { x: 270, y: 250, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'normal', speed: 2.5, turretAngle: -Math.PI / 2, fireCooldown: 0, dodgeAccuracy: 0 };
+    battle.enemies.push(unit);
+    battle.objects.push({ x: 350, y: 0, w: 50, h: 440, type: 'wall' });
+    for (let tick = 1; tick <= 35; tick++) {
+        battle.globalPathBudget = 2;
+        battle.window.frameCount = tick;
+        battle.updateEnemyAI();
+    }
+    const headingToPlayer = battle.botAngle(battle.botCenter(unit), battle.botCenter(battle.tank));
+    assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 0);
+    assert.ok(unit.y > 275);
+    assert.ok(battle.botAngleError(unit.baseAngle, headingToPlayer) > 0.5);
+    assert.ok(battle.botAngleError(unit.turretAngle, headingToPlayer) < 0.08);
+    assert.equal(battle.bullets.length, 0);
+});
+
+test('Burovoy can circle its target in melee without repeatedly driving into its hull', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 620, y: 470, hp: 15000 });
+    const unit = { x: 180, y: 440, w: 38, h: 38, team: 1, hp: 600, alive: true,
+        tankType: 'burovoy', speed: 2.3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+    battle.enemies.push(unit);
+    let idleTicks = 0;
+    for (let tick = 1; tick <= 300; tick++) {
+        battle.globalPathBudget = 2;
+        battle.window.frameCount = tick;
+        const before = battle.botCenter(unit);
+        battle.updateEnemyAI();
+        idleTicks = battle.botDistance(before, battle.botCenter(unit)) < 0.01 ? idleTicks + 1 : 0;
+        assert.ok(idleTicks < 10, `stationary at tick ${tick}`);
+    }
+    assert.ok(battle.tank.hp < 15000);
+});
+
+test('Burovoy crosses a wall to a free exit and saves its burrow for reachable exits', () => {
+    const battle = makeTacticalBattle();
+    const unit = { x: 270, y: 500, w: 38, h: 38, team: 1, hp: 600, alive: true,
+        tankType: 'burovoy', speed: 2.3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+    const wall = { x: 350, y: 350, w: 50, h: 300, type: 'wall' };
+    battle.enemies.push(unit);
+    battle.objects.push(wall);
+    assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 0);
+    let crossedUnderground = false;
+    for (let tick = 1; tick <= 160; tick++) {
+        battle.window.frameCount = tick;
+        battle.globalPathBudget = 1;
+        battle.updateEnemyAI();
+        if (battle.checkRectCollision(unit, wall)) {
+            assert.equal(unit.burovoyBurrowActive, true);
+            crossedUnderground = true;
+        }
+        if (crossedUnderground && !unit.burovoyBurrowActive) break;
+    }
+    assert.ok(crossedUnderground);
+    assert.equal(unit.burovoyBurrowActive, false);
+    assert.ok(unit.x > wall.x + wall.w);
+    assert.ok(unit.burovoyUltCooldown > 0);
+
+    Object.assign(unit, { x: 270, burovoyUltCooldown: 0 });
+    wall.w = 290;
+    battle.tank.x = 665;
+    battle.updateEnemyAI();
+    assert.equal(unit.burovoyBurrowActive, false);
+    assert.equal(unit.burovoyUltCooldown, 0);
+});
+
+test('Plasma spends a blast to open a drivable lane and saves it if another blocker remains', () => {
+    const battle = makeTacticalBattle();
+    const unit = { x: 270, y: 500, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'plasma', speed: 2.5, turretAngle: -Math.PI / 2, fireCooldown: 0, dodgeAccuracy: 0 };
+    const wall = { x: 350, y: 400, w: 50, h: 250, type: 'wall' };
+    const barrel = { x: 419, y: 494, w: 50, h: 50, type: 'barrel' };
+    battle.enemies.push(unit);
+    battle.objects.push(wall, barrel);
+    assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 0);
+    battle.globalPathBudget = 1;
+    battle.updateEnemyAI();
+    assert.equal(battle.bullets.length, 0);
+    assert.equal(unit.plasmaBlastUsed, undefined);
+
+    battle.objects.pop();
+    Object.assign(wall, { y: 494, h: 50 });
+    battle.globalPathBudget = 1;
+    battle.updateEnemyAI();
+    assert.equal(unit.plasmaBlastUsed, undefined);
+
+    Object.assign(wall, { y: 400, h: 250 });
+    for (let tick = 1; tick <= 22 && !battle.bullets.length; tick++) {
+        battle.window.frameCount = tick;
+        battle.globalPathBudget = 1;
+        battle.updateEnemyAI();
+    }
+    assert.equal(unit.plasmaBlastUsed, 1);
+    assert.equal(battle.bullets.length, 1);
+    assert.equal(battle.bullets[0].type, 'plasmaBlast');
+    assert.equal(battle.bullets[0].sourceUnit, unit);
+    for (let i = 0; i < 16 && battle.objects.includes(wall); i++) battle.runBulletTick();
+    assert.ok(!battle.objects.includes(wall));
+    assert.equal(battle.navNeedsRebuild, true);
+    assert.ok(battle.botRouteClear(unit, battle.botCenter(unit), battle.botCenter(battle.tank), battle.objects));
+});
+
+test('a short-range bot keeps approaching its cover after the player disappears behind it', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 531, y: 431 });
+    const unit = { x: 331, y: 431, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'fire', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+    const wall = { x: 480, y: 465, w: 25, h: 75, type: 'wall' };
+    battle.enemies.push(unit);
+    battle.objects.push(wall);
+    battle.window.frameCount = 1;
+    battle.globalPathBudget = 1;
+    battle.updateEnemyAI();
+    const brain = battle.getBotAI(unit);
+    const point = brain.advanceCover;
+    assert.ok(point);
+    let continuedBehindCover = false;
+    for (let tick = 2; tick <= 39; tick++) {
+        battle.window.frameCount = tick;
+        battle.globalPathBudget = 1;
+        battle.updateEnemyAI();
+        if (!brain.target && brain.advanceCover === point) continuedBehindCover = true;
+        if (!brain.advanceCover) break;
+    }
+    assert.ok(continuedBehindCover);
+    assert.ok(battle.botDistance(battle.botCenter(unit), point) < 10);
+});
+
+test('a Medic goes to a wounded teammate and deploys in healing range', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 1000, y: 750 });
+    const medic = { x: 200, y: 400, w: 38, h: 38, team: 1, hp: 300, maxHp: 300, alive: true,
+        tankType: 'medical', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+    const patient = { ...medic, x: 450, hp: 100, tankType: 'normal', isDummy: true };
+    battle.enemies.push(medic, patient);
+    for (let tick = 1; tick <= 60 && !battle.medicalZones.length; tick++) {
+        battle.window.frameCount = tick;
+        battle.globalPathBudget = 1;
+        battle.updateEnemyAI();
+    }
+    assert.ok(medic.x > 305);
+    assert.equal(battle.medicalZones.length, 1);
+    const [zone] = battle.medicalZones;
+    assert.equal(zone.sourceUnit, medic);
+    assert.ok(battle.botDistance(zone, battle.botCenter(patient)) <= zone.radius);
+});
+
+test('an overheated machinegun bot uses cover even without a reload timer', () => {
+    const battle = makeTacticalBattle();
+    const unit = { x: 350, y: 280, w: 38, h: 38, team: 1, tankType: 'machinegun',
+        fireCooldown: 0, overheated: true, heat: 160, speed: 3 };
+    Object.assign(battle.tank, { x: 150, y: 280 });
+    const wall = { x: 310, y: 150, w: 18, h: 140, type: 'wall' };
+    const brain = battle.getBotAI(unit);
+    assert.equal(battle.botReloadCover(unit, brain, battle.tank, 0, [wall], null), true);
+    assert.ok(battle.botBehindCover(unit, brain.reloadCover.point, battle.botCenter(battle.tank), [wall]));
+    unit.overheated = false;
+    assert.equal(battle.botReloadCover(unit, brain, battle.tank, 0, [wall], null), false);
 });
 
 test('search follows the last sighting and expires even if the live target moves', () => {
@@ -836,6 +1117,26 @@ test('allied and hostile Kamikaze bots use the shared weapon, dash and recovery'
         unit.kamikazeRecoveryTimer = 0;
         assert.equal(battle.handleBotKamikazeMovement(unit, [target]), false);
     }
+});
+
+test('a bot can move away during Kamikaze recovery after hitting a surviving tank', () => {
+    const battle = makeTacticalBattle();
+    Object.assign(battle.tank, { x: 530, y: 310, hp: 20000, maxHp: 20000 });
+    const unit = { x: 185, y: 310, w: 38, h: 38, hp: 300, speed: 3, alive: true, team: 1,
+        turretAngle: 0, tankType: 'kamikaze', fireCooldown: 0, dodgeAccuracy: 0 };
+    battle.enemies.push(unit);
+    let impactX = null;
+    for (let tick = 1; tick <= 55; tick++) {
+        battle.window.frameCount = tick;
+        battle.globalPathBudget = 2;
+        battle.updateEnemyAI();
+        if (unit.kamikazeRecoveryTimer === 45) impactX = unit.x;
+        if (unit.kamikazeRecoveryTimer === 40) break;
+    }
+    assert.ok(impactX !== null);
+    assert.ok(unit.x < impactX - 5);
+    assert.ok(battle.tank.hp < 20000);
+    assert.equal(battle.checkRectCollision(unit, battle.tank), false);
 });
 
 test('restarting battle clears Kamikaze dash, protection and recovery', () => {

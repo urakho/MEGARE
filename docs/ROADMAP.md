@@ -9,6 +9,7 @@ Browser-based tank and mech combat against bots, Canvas 2D and DOM UI, local pro
 ## Near-term direction
 
 - Improve understandable boundaries between game rules, physics, AI, rendering and input through small, incremental changes that preserve working gameplay.
+- Extend vehicle-specific bot tactics based on the weapon, preferred range, and available abilities. See [Game design](GAME_DESIGN.md#ai-and-maps) for the current navigation, cover, and support decisions.
 - Preserve a simple, self-contained experience as the existing browser game evolves toward desktop use.
 
 These priorities do not define a refactoring sequence or authorize changes outside a specific task.

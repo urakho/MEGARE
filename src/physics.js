@@ -2330,7 +2330,8 @@ function updateKamikazeDash(unit, steeringAngle = unit.kamikazeDashAngle) {
     const vy = Math.sin(unit.kamikazeDashAngle) * speed / steps;
     // Small steps prevent tunnelling through narrow targets and map edges.
     for (let step = 0; step < steps; step++) {
-        const nextX = unit.x + vx, nextY = unit.y + vy;
+        const previousX = unit.x, previousY = unit.y;
+        const nextX = previousX + vx, nextY = previousY + vy;
         unit.x = Math.max(0, Math.min(worldWidth - unit.w, nextX));
         unit.y = Math.max(0, Math.min(worldHeight - unit.h, nextY));
         for (let index = objects.length - 1; index >= 0; index--) {
@@ -2351,6 +2352,11 @@ function updateKamikazeDash(unit, steeringAngle = unit.kamikazeDashAngle) {
             if (target) {
                 if (target === tank && !isPlayerDamageProtected()) tank._immersionImpactFrame = window.frameCount || 0;
                 finishKamikazeDash(unit);
+                // Keep the impact at the hit point and give the recovering bot room to retreat.
+                if (unit !== tank) {
+                    unit.x = previousX;
+                    unit.y = previousY;
+                }
                 return;
             }
         }
