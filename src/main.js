@@ -2181,6 +2181,7 @@ function startGame(mode) {
 
 function loadBattle(prepare) {
     window.GameLoading.run(() => {
+        setBattleBotDifficulty(trophies);
         prepare();
         buildNavGrid();
         navNeedsRebuild = false;

@@ -455,6 +455,74 @@ function makeTacticalBattle() {
     return battle;
 }
 
+test('battle launch snapshots the shared trophy tier at every boundary', () => {
+    const battle = makeTacticalBattle();
+    battle.window.GameLoading = { run: prepare => prepare() };
+    const start = main.indexOf('function loadBattle(');
+    const end = main.indexOf('function prepareBattle(', start);
+    vm.runInContext(main.slice(start, end), battle);
+    for (const [trophies, below] of [[0, 100], [99, 100], [100, 500], [499, 500], [500, 1000],
+        [999, 1000], [1000, 1500], [1499, 1500], [1500, 2000], [1999, 2000], [2000, 3000],
+        [2999, 3000], [3000, 5000], [4999, 5000], [5000, undefined], [8000, undefined]]) {
+        battle.trophies = trophies;
+        battle.loadBattle(() => {});
+        assert.equal(battle.getBattleBotDifficulty()?.below, below, trophies);
+    }
+    battle.trophies = 0;
+    assert.equal(battle.getBattleBotDifficulty(), null);
+    battle.loadBattle(() => {});
+    assert.equal(battle.getBattleBotDifficulty().below, 100);
+});
+
+test('a novice bot can ignore a projectile for its full flight', () => {
+    const battle = makeTacticalBattle();
+    const unit = { x: 350, y: 280, w: 38, h: 38, team: 1, tankType: 'normal', speed: 3, dodgeAccuracy: 1 };
+    const shot = { x: 300, y: 299, w: 8, h: 8, vx: 7, vy: 0, life: 70, team: 0 };
+    battle.bullets.push(shot);
+    battle.setBattleBotDifficulty(100);
+    vm.runInContext('Math.random = () => 0.5', battle);
+    assert.equal(battle.tryDodgeIncoming(unit), false);
+    vm.runInContext('Math.random = () => 0', battle);
+    shot.x += shot.vx;
+    assert.equal(battle.tryDodgeIncoming(unit), false);
+    battle.bullets[0] = { ...shot };
+    assert.equal(battle.tryDodgeIncoming(unit), true);
+    assert.notEqual(unit.y, 280);
+});
+
+test('low trophies can draw ranged bots closer and tactical cover starts at 1000', () => {
+    const battle = makeTacticalBattle();
+    const unit = { x: 350, y: 280, w: 38, h: 38, team: 1, tankType: 'plasma', speed: 3, fireCooldown: 100 };
+    Object.assign(battle.tank, { x: 150, y: 280 });
+    const wall = { x: 310, y: 150, w: 18, h: 140, type: 'wall' };
+    const brain = battle.getBotAI(unit);
+    battle.setBattleBotDifficulty(0);
+    battle.moveBotInCombat(unit, battle.tank, null, 0, false);
+    assert.ok(unit.x < 350);
+    unit.x = 350;
+    unit.y = 280;
+    battle.objects.push(wall);
+    battle.setBattleBotDifficulty(999);
+    assert.equal(battle.botReloadCover(unit, brain, battle.tank, 0, [wall], null), false);
+    battle.setBattleBotDifficulty(1000);
+    assert.equal(battle.botReloadCover(unit, brain, battle.tank, 0, [wall], null), true);
+});
+
+test('mid-tier bots can charge Ice too early, while full difficulty predicts the target', () => {
+    for (const [trophies, early] of [[500, true], [4999, true], [5000, false]]) {
+        const battle = makeTacticalBattle();
+        const unit = { x: 350, y: 500, w: 38, h: 38, team: 1, tankType: 'ice', turretAngle: 0, fireCooldown: 0 };
+        battle.setBattleBotDifficulty(trophies);
+        battle.window.frameCount = 1;
+        battle.rememberBotTarget(unit, [battle.tank], null);
+        battle.window.frameCount++;
+        battle.tank.x += 4;
+        battle.rememberBotTarget(unit, [battle.tank], null);
+        assert.equal(battle.tryBotAbility(unit, [battle.tank], 'enemy'), early, trophies);
+        assert.equal(unit.ultimateTimer, early ? 30 : undefined, trophies);
+    }
+});
+
 test('bots in ordinary and custom battles drive around another tank in the open', () => {
     for (const mode of ['single', 'team', 'custom', 'onevsall']) {
         const battle = makeTacticalBattle();

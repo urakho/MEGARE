@@ -262,6 +262,33 @@ function botBehindCover(unit, point, from, cover) {
         !botLineClear(from, botOffset(point, angle, -side), cover);
 }
 
+const BOT_TROPHY_DIFFICULTIES = [
+    { below: 100, dodgeTicks: 12, dodgeChance: 0.05, dodgeError: 0.65, closeDodgeBonus: 0.12,
+        rangeError: 0.8, rangeScale: 0.45, abilityChance: 0.28, abilityError: 0.45, cover: false, squad: false },
+    { below: 500, dodgeTicks: 16, dodgeChance: 0.28, dodgeError: 0.45,
+        rangeError: 0.55, rangeScale: 0.6, abilityChance: 0.42, abilityError: 0.4, cover: false, squad: false },
+    { below: 1000, dodgeTicks: 21, dodgeChance: 0.55, dodgeError: 0.28,
+        rangeError: 0.33, rangeScale: 0.72, abilityChance: 0.60, abilityError: 0.35, cover: false, squad: false },
+    { below: 1500, dodgeTicks: 25, dodgeChance: 0.72, dodgeError: 0.22,
+        rangeError: 0.23, rangeScale: 0.78, abilityChance: 0.72, abilityError: 0.28, cover: true, squad: false },
+    { below: 2000, dodgeTicks: 28, dodgeChance: 0.84, dodgeError: 0.13,
+        rangeError: 0.13, rangeScale: 0.84, abilityChance: 0.83, abilityError: 0.17, cover: true, squad: true },
+    { below: 3000, dodgeTicks: 31, dodgeChance: 0.93, dodgeError: 0.07,
+        rangeError: 0.07, rangeScale: 0.90, abilityChance: 0.92, abilityError: 0.08, cover: true, squad: true },
+    { below: 5000, dodgeTicks: 35, dodgeChance: 0.98, dodgeError: 0.025,
+        rangeError: 0.025, rangeScale: 0.96, abilityChance: 0.98, abilityError: 0.025, cover: true, squad: true }
+];
+
+let battleBotDifficulty = null;
+
+function setBattleBotDifficulty(totalTrophies) {
+    battleBotDifficulty = BOT_TROPHY_DIFFICULTIES.find(level => totalTrophies < level.below) || null;
+}
+
+function getBattleBotDifficulty() {
+    return typeof gameState !== 'undefined' && gameState === 'menu' ? null : battleBotDifficulty;
+}
+
 function tryDodgeIncoming(unit) {
     const accuracy = unit.dodgeAccuracy ?? DODGE_BASE_ACCURACY;
     if (accuracy <= 0) return false;
@@ -272,7 +299,9 @@ function tryDodgeIncoming(unit) {
     const brain = getBotAI(unit);
     if (!bullets.length && !brain.dodge) return false;
     const cover = objects.filter(isBotCover);
-    const threats = botIncomingShots(unit, cover, 24 + Math.round(accuracy * 12));
+    const difficulty = getBattleBotDifficulty();
+    const horizon = 24 + Math.round(accuracy * 12);
+    let threats = botIncomingShots(unit, cover, Math.min(horizon, difficulty?.dodgeTicks ?? horizon));
     if (threats.length && brain.target && botWeapon(unit)[1] <= 205 && filterTargetsByVision(unit, [brain.target]).length) {
         observeBotTargetShot(unit, brain, brain.target, botCenter(brain.target), tick);
     }
@@ -281,24 +310,37 @@ function tryDodgeIncoming(unit) {
         if (dodge.from && botBehindCover(unit, start, dodge.from, cover)) brain.coverWait = { from: dodge.from, until: tick + 20 };
         brain.dodge = dodge = null;
     }
+    let roughDodge = false;
+    if (difficulty && threats.length) {
+        const rolls = brain.dodgeRolls ??= new WeakMap();
+        const closeBonus = botWeapon(unit)[1] <= 205 ? difficulty.closeDodgeBonus || 0 : 0;
+        const chance = difficulty.dodgeChance + closeBonus;
+        threats = threats.filter(({ shot }) => {
+            if (!rolls.has(shot)) rolls.set(shot, Math.random());
+            return rolls.get(shot) < chance;
+        });
+        roughDodge = threats.length > 0 && rolls.get(threats[0].shot) < chance * difficulty.dodgeError;
+    }
     const currentRisk = dodge ? botDodgeRisk(unit, start, dodge.point, speed, threats) :
         threats.reduce((sum, threat) => sum + 1 / (2 + threat.hit), 0);
-    if (currentRisk > 0) {
+    if (currentRisk > 0 && (!roughDodge || !dodge)) {
         const shot = threats[0].shot;
         const angle = Math.atan2(shot.vy, shot.vx);
         const from = { x: shot.x, y: shot.y };
         let best = Infinity;
         let choice = null;
-        for (const turn of [0.5, -0.5, 0.32, -0.32, 0.67, -0.67, 0, 1]) {
-            for (const distance of [48, 72, 30]) {
+        const turns = roughDodge ? [0.25, -0.25, 0.75, -0.75] : [0.5, -0.5, 0.32, -0.32, 0.67, -0.67, 0, 1];
+        const distances = roughDodge ? [24, 32] : [48, 72, 30];
+        for (const turn of turns) {
+            for (const distance of distances) {
                 const point = botOffset(start, angle + turn * Math.PI, distance);
                 if (!botRouteClear(unit, start, point, cover)) continue;
                 const x = point.x - unit.w / 2, y = point.y - unit.h / 2;
                 if (typeof isEntityPlacementFree === 'function' && !isEntityPlacementFree(unit, x, y)) continue;
                 const risk = botDodgeRisk(unit, start, point, speed, threats);
-                if (risk >= currentRisk) continue;
-                const sheltered = botBehindCover(unit, point, from, cover);
-                const score = risk * 10 + distance / 400 - (sheltered ? 0.55 : 0);
+                if (!roughDodge && risk >= currentRisk) continue;
+                const sheltered = difficulty?.cover !== false && botBehindCover(unit, point, from, cover);
+                const score = risk * (roughDodge ? 1 : 10) + distance / 400 - (sheltered ? 0.55 : 0);
                 if (score >= best) continue;
                 best = score;
                 choice = { point, from: sheltered ? from : null, until: tick + Math.ceil(distance / speed) + 2 };
@@ -784,6 +826,22 @@ function botWeapon(unit) {
     return BOT_WEAPONS[unit.tankType] || BOT_WEAPONS.normal;
 }
 
+function botPreferredRange(unit, target) {
+    const [min, max] = botWeapon(unit);
+    const difficulty = getBattleBotDifficulty();
+    if (!difficulty || max <= 205) return [min, max];
+    const brain = getBotAI(unit);
+    const tick = botTick();
+    let plan = brain.rangePlan;
+    if (!plan || plan.target !== target || plan.weapon !== unit.tankType || tick >= plan.until) {
+        plan = brain.rangePlan = {
+            target, weapon: unit.tankType, until: tick + 120,
+            scale: Math.random() < difficulty.rangeError ? difficulty.rangeScale : 1
+        };
+    }
+    return [min * plan.scale, max * plan.scale];
+}
+
 function botHasShot(unit, target, angle = unit.turretAngle, origin = botCenter(unit), cover = objects.filter(isBotCover), hitbox = target) {
     let [, , reach, muzzle, padding] = botWeapon(unit);
     const type = unit.tankType;
@@ -976,6 +1034,7 @@ function botMoveTo(unit, goal, reserve, cover, inverted = false, squad = null) {
 }
 
 function botSquad(unit, tracksPlayer) {
+    if (getBattleBotDifficulty()?.squad === false) return null;
     if (typeof currentMode === 'undefined' || currentMode !== 'onevsall' || !enemies.includes(unit)) return null;
     let squad = botSquads.get(enemies);
     if (!squad || squad.team !== unit.team) {
@@ -1075,7 +1134,7 @@ function botSupport(unit, brain, squad, reserve, cover, inverted) {
 function chooseSquadPoint(unit, squad, order, cover) {
     const anchor = squad.anchor;
     const start = botCenter(unit);
-    const [min, max] = botWeapon(unit);
+    const [min, max] = botPreferredRange(unit, squad.contact?.target);
     const angle = squad.direction + order.offset;
     const preferred = order.offset === 0 ? min + (max - min) * 0.45 : min + (max - min) * 0.7;
     const radius = Math.max(unit.w + 16, preferred);
@@ -1121,9 +1180,9 @@ function moveBotWithSquad(unit, brain, squad, visible, reserve, cover, inverted)
         brain.squadOrder = order = { anchor: squad.anchor, offset, weapon: unit.tankType, approach,
             side: enemies.indexOf(unit) % 2 ? -1 : 1, point: null, blocked: [] };
     }
-    const [min, max] = botWeapon(unit);
+    const [min, max] = botPreferredRange(unit, squad.contact.target);
     const range = visible ? botDistance(start, botCenter(visible)) : Infinity;
-    if (unit === squad.lead && visible && max <= 205 && range > min + 25 &&
+    if (unit === squad.lead && visible && botWeapon(unit)[1] <= 205 && range > min + 25 &&
         brain.enemyReload?.target === visible && brain.enemyReload.until > tick) return false;
     const viableShot = visible && range >= min - 15 && range <= max + 20 &&
         botHasShot(unit, visible, botAngle(start, botCenter(visible)), start, cover);
@@ -1193,13 +1252,14 @@ function moveBotMedic(unit, target, reserve, cover, squad) {
     }
     if (!patient) return false;
     const angle = botAngle(patient, start);
+    const seekCover = getBattleBotDifficulty()?.cover !== false && threat;
     let destination = null;
     let bestPosition = Infinity;
     for (const turn of [0, 0.65, -0.65, 1.25, -1.25]) {
         const point = botOffset(patient, angle + turn, 96);
         if (!botPositionFree(unit, point, cover, squad) || (threat && botDistance(point, threat) < 125)) continue;
         const score = botDistance(start, point) + (botRouteClear(unit, start, point, cover) ? 0 : 100) +
-            (threat && !botBehindCover(unit, point, threat, cover) ? 125 : 0);
+            (seekCover && !botBehindCover(unit, point, threat, cover) ? 125 : 0);
         if (score < bestPosition) {
             bestPosition = score;
             destination = point;
@@ -1392,7 +1452,7 @@ function updateBotSearch(unit, brain, squad, reserve, inverted) {
 
 function chooseBotFiringPoint(unit, target, role, squad, cover, attempt, intent) {
     const start = botCenter(unit), point = botCenter(target);
-    const [min, max] = botWeapon(unit);
+    const [min, max] = botPreferredRange(unit, squad?.contact?.target || target);
     const angle = role ?? botAngle(point, start);
     const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6, Math.PI];
     const spacing = Math.hypot(unit.w + target.w, unit.h + target.h) / 2 + 3;
@@ -1417,7 +1477,7 @@ function chooseBotFiringPoint(unit, target, role, squad, cover, attempt, intent)
 
 function chooseBotStrafePoint(unit, target, squad, cover, side, role) {
     const start = botCenter(unit), center = botCenter(target);
-    const [min, max] = botWeapon(unit);
+    const [min, max] = botPreferredRange(unit, squad?.contact?.target || target);
     const spacing = Math.hypot(unit.w + target.w, unit.h + target.h) / 2 + 3;
     const distance = Math.max(spacing, min + 3, Math.min(botDistance(start, center), max - 2));
     const angle = botAngle(center, start);
@@ -1463,7 +1523,8 @@ function moveBotInCombat(unit, target, squad, reserve, inverted) {
     const cover = objects.filter(isBotCover);
     const start = botCenter(unit), point = botCenter(target);
     const distance = botDistance(start, point);
-    const [min, max] = botWeapon(unit);
+    const [min, max] = botPreferredRange(unit, squad?.contact?.target || target);
+    const shortRange = botWeapon(unit)[1] <= 205;
     if (unit.tankType === 'mine' && brain.mineRetreatUntil > botTick()) {
         if (botMoveTo(unit, brain.mineRetreatPoint, reserve, cover, inverted, squad) === 'moving') return;
         brain.mineRetreatUntil = 0;
@@ -1477,11 +1538,12 @@ function moveBotInCombat(unit, target, squad, reserve, inverted) {
     const onSide = role === null || Math.cos(botAngle(point, start) - role) > 0.84;
     const canStrafe = !inverted && onSide && botPositionFree(unit, start, cover, squad) &&
         botHasShot(unit, target, botAngle(start, point), start, cover);
-    const press = !inverted && onSide && max <= 205 && distance > min + 25 &&
+    const press = !inverted && onSide && shortRange && distance > min + 25 &&
         brain.enemyReload?.target === target && brain.enemyReload.until > botTick();
     let intent = distance < min - 2 ? 'retreat' : distance > max + 2 ? 'approach' : canStrafe ? 'strafe' : 'flank';
     if (press) intent = 'press';
-    const advance = !inverted && onSide && max <= 205 && intent === 'approach' && cover.length;
+    const advance = !inverted && onSide && shortRange && intent === 'approach' && cover.length &&
+        getBattleBotDifficulty()?.cover !== false;
     if (advance) {
         if (brain.advanceTarget !== target || !brain.advanceAnchor || botDistance(brain.advanceAnchor, point) > 50) {
             brain.advanceTarget = target;
@@ -1541,6 +1603,7 @@ function observeBotTargetShot(unit, brain, target, point, tick) {
 }
 
 function botReloadCover(unit, brain, target, reserve, cover, squad) {
+    if (getBattleBotDifficulty()?.cover === false) return false;
     const cooling = unit.tankType === 'machinegun' && unit.overheated;
     const recovery = cooling ? unit.heat / MACHINEGUN_COOL_RATE : unit.fireCooldown;
     if (!(recovery > 0)) {
@@ -1636,6 +1699,21 @@ const BOT_ABILITY_COOLDOWNS = {
     electric: 'ultimateCooldown', ice: 'ultimateCooldown', myasnoy: 'myasnoyUltCooldown'
 };
 
+function botAbilityDecision(unit) {
+    const difficulty = getBattleBotDifficulty();
+    if (!difficulty) return 'ready';
+    const brain = getBotAI(unit);
+    const tick = botTick();
+    if (!brain.abilityPlan || tick >= brain.abilityPlan.until || brain.abilityPlan.weapon !== unit.tankType) {
+        const roll = Math.random();
+        let decision = 'ready';
+        if (roll >= difficulty.abilityChance) decision = 'wait';
+        else if (roll < difficulty.abilityChance * difficulty.abilityError) decision = 'early';
+        brain.abilityPlan = { decision, until: tick + 60, weapon: unit.tankType };
+    }
+    return brain.abilityPlan.decision;
+}
+
 function tickBotAbility(unit) {
     const type = unit.tankType;
     const cooldown = BOT_ABILITY_COOLDOWNS[type];
@@ -1643,7 +1721,8 @@ function tickBotAbility(unit) {
     if (unit[cooldown] > 0) unit[cooldown]--;
     if (type === 'mirror') {
         if (unit.mirrorShieldActive && --unit.mirrorShieldTimer <= 0) unit.mirrorShieldActive = false;
-        if (!unit.mirrorShieldActive && !unit.mirrorShieldCooldown && !unit.sandNoShootTimer && botProjectileThreat(unit, 18)) {
+        if (!unit.mirrorShieldActive && !unit.mirrorShieldCooldown && !unit.sandNoShootTimer &&
+            botProjectileThreat(unit, 18) && botAbilityDecision(unit) !== 'wait') {
             unit.mirrorShieldActive = true;
             unit.mirrorShieldTimer = 120;
             unit.mirrorShieldCooldown = 840;
@@ -1689,7 +1768,8 @@ function tryBotRewind(unit) {
     const brain = getBotAI(unit);
     if (!(brain.history?.length >= 6) || !botProjectileThreat(unit, 12)) return false;
     const old = brain.history[0];
-    if (Math.hypot(old.x - unit.x, old.y - unit.y) <= 90 || !isEntityPlacementFree(unit, old.x, old.y)) return false;
+    if (Math.hypot(old.x - unit.x, old.y - unit.y) <= 90 || !isEntityPlacementFree(unit, old.x, old.y) ||
+        botAbilityDecision(unit) === 'wait') return false;
     botAreaEffect(unit, 'implosion', 45, '#00ffff');
     Object.assign(unit, old);
     botAreaEffect(unit, 'explosion', 60, '#ff00ff');
@@ -1937,6 +2017,9 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
         (unit[BOT_ABILITY_COOLDOWNS[type]] || 0) > 0) return false;
     const brain = getBotAI(unit);
     const target = brain.target;
+    const usesAbility = BOT_ABILITY_COOLDOWNS[type] || ['kamikaze', 'plasma', 'toxic', 'illuminat'].includes(type);
+    const decision = usesAbility ? botAbilityDecision(unit) : 'ready';
+    if (decision === 'wait') return false;
     const point = botCenter(unit);
     const group = [tank, ...allies, ...enemies];
     if (type === 'medical') {
@@ -2001,7 +2084,8 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
             const ice = type === 'ice';
             const charge = ice ? 30 : 60;
             const radius = ice ? 220 : 200;
-            if (distance > radius - 20 || botDistance(point, predicted(charge)) > radius - 12 || target.frozenEffect > charge) break;
+            if (distance > radius - 20 || (decision !== 'early' && botDistance(point, predicted(charge)) > radius - 12) ||
+                target.frozenEffect > charge) break;
             unit.isUltimateActive = true;
             unit.ultimateTimer = charge;
             unit.ultimateCooldown = ice ? 600 : 480;
@@ -2024,7 +2108,7 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
             break;
         case 'buratino':
             if (distance > 150 && distance < 420 &&
-                botDistance(botOffset(point, angle, 300), predicted(70)) < 125) {
+                botDistance(botOffset(point, angle, 300), decision === 'early' ? targetPoint : predicted(70)) < 125) {
                 createBuratinoBarrage(unit, true);
                 unit.barrageCooldown = 900;
                 unit.fireCooldown = Math.max(unit.fireCooldown || 0, getTankShotCooldown('buratino'));
