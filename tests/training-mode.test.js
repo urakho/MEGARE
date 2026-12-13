@@ -42,6 +42,7 @@ test('training creates four practice areas and the shooter fires only inside its
     }
 
     const main = read('main.js');
+    vm.runInNewContext(section(read('physics.js'), 'function getEntityTankType(', 'function refreshBurovoyFireSlow('), context);
     vm.runInNewContext(section(main, 'function resetTrainingDummyEffects(', 'function updateDuelZone()'), context);
     const shooter = context.trainingShooterDummy;
     shooter.fireCooldown = 0;
@@ -56,6 +57,13 @@ test('training creates four practice areas and the shooter fires only inside its
     assert.equal(context.bullets[0].trainingZone, window.trainingShooterZone);
 
     context.bullets.length = 0;
+    context.tankType = 'burovoy';
+    context.tank.burovoyBurrowActive = true;
+    shooter.fireCooldown = 0;
+    context.updateTrainingMode();
+    assert.equal(context.bullets.length, 0);
+    context.tank.burovoyBurrowActive = false;
+    context.tankType = 'normal';
     shooter.paralyzed = true;
     shooter.paralyzedTime = 60;
     shooter.frozenEffect = 60;

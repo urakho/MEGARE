@@ -790,25 +790,27 @@ test('flawless victory has a reachable outcome and boss bonuses match displayed 
         resultEmblem: element(), resultHeadline: element(), resultMessage: element(),
         resultReward: element(), resultEditor: null };
     const game = { ...ui, window: { _customMapActive: false }, currentMode: 'bossfight',
-        gameState: 'win', lastResultState: null, coins: 300, tokens: 100, trophies: 25,
+        gameState: 'win', lastResultState: null, coins: 300, tokens: 0, trophies: 0,
         tankType: 'normal', tank: { hp: 300 }, Math, console: { log() {}, error() {} },
         determineOutcomeType: () => 'crushing', describeMode: () => 'Босс',
         getResultMessages: () => ({ bossfight: { win: { crushing: ['Победа'] } } }),
-        addIndividualTankTrophies() {}, saveProgress() {},
-        VICTORY_TOKEN_REWARDS: { bossfight: 100 }, BOSS_BONUS_TOKENS: 35,
-        awardVictoryTokens() { game.tokens += 35; }
+        addIndividualTankTrophies() {}, saveProgress() {}
     };
+    vm.runInNewContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), game);
     vm.runInNewContext(section(results, 'let immersionDeath = null;', '// Determine outcome type'), game);
     vm.runInNewContext(section(results, 'function syncResultOverlay(state = gameState)', 'window.syncResultOverlay = syncResultOverlay;'), game);
+    game.awardVictoryTokens('bossfight');
+    game.awardVictoryTrophies('bossfight');
     game.syncResultOverlay('win');
     assert.equal(game.coins, 300);
     assert.equal(game.tokens, 135);
-    assert.equal(game.trophies, 35);
-    assert.match(game.resultReward.textContent, /\+35 трофеев/);
+    assert.equal(game.trophies, 50);
+    assert.match(game.resultReward.textContent, /\+50 трофеев/);
     assert.doesNotMatch(game.resultReward.textContent, /монет/);
     assert.match(game.resultReward.textContent, /\+135 жетонов/);
     game.syncResultOverlay('win');
     assert.equal(game.tokens, 135);
+    assert.equal(game.trophies, 50);
 });
 
 test('immersion starts disabled and restores only an explicit saved opt-in', () => {
@@ -828,6 +830,7 @@ test('immersive defeat finishes its blast before showing results and cannot leak
         resultStatus: null, resultModeLabel: null, resultEmblem: null, resultHeadline: null,
         resultMessage: null, resultReward: null, resultEditor: null,
         console: { log() {}, error() {} }, determineOutcomeType: () => 'normal', saveProgress: () => saves++ };
+    vm.runInNewContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), game);
     vm.runInNewContext(section(results, 'let immersionDeath = null;', '// Determine outcome type'), game);
     vm.runInNewContext(section(results, 'function syncResultOverlay(state = gameState)', 'window.syncResultOverlay = syncResultOverlay;'), game);
     game.syncResultOverlay('lose');

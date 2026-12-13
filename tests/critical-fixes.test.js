@@ -487,24 +487,43 @@ test('promotions award once and retain their use on reload', () => {
     assert.equal(vm.runInContext('tokens', ctx), 150);
 });
 
-test('standard victory awards tokens once, while trial and custom maps do not', () => {
+test('standard victory awards trophies and tokens once, while trial and custom maps do not', () => {
     const start = physics.indexOf('// Training mode: intercept any premature game-over');
     const end = physics.indexOf('// Clamp all entities back inside world bounds', start);
     assert.ok(start >= 0 && end > start);
-    for (const [mode, expected] of Object.entries({ single: 10, team: 15, duel: 5, onevsall: 25, bossfight: 100, trial: 0, custom: 0 })) {
+    const rewards = { single: [10, 5], team: [15, 8], duel: [5, 2], onevsall: [25, 20], bossfight: [100, 40], trial: [0, 0], custom: [0, 0] };
+    for (const [mode, [expectedTokens, expectedTrophies]] of Object.entries(rewards)) {
+        const vehicleAwards = [];
         const ctx = vm.createContext({
             currentMode: mode, gameState: 'playing', tank: { alive: true, hp: 100 },
             tankType: 'normal', enemies: [], coins: 0, trophies: 0, tokens: 0,
             window: { _customMapActive: mode === 'custom', _customMapTriggerState: { hadHostiles: true } },
-            saveProgress() {}, syncResultOverlay() {}, addIndividualTankTrophies() {}
+            saveProgress() {}, syncResultOverlay() {},
+            addIndividualTankTrophies: (type, amount) => vehicleAwards.push([type, amount])
         });
         vm.runInContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), ctx);
         vm.runInContext(`function finishBattle() { ${physics.slice(start, end)} }`, ctx);
         ctx.finishBattle();
         ctx.finishBattle();
-        assert.equal(ctx.tokens, expected, mode);
+        assert.equal(ctx.tokens, expectedTokens, mode);
+        assert.equal(ctx.trophies, expectedTrophies, mode);
+        assert.deepEqual(vehicleAwards, expectedTrophies ? [['normal', expectedTrophies]] : [], mode);
         assert.equal(ctx.coins, 0, mode);
     }
+});
+
+test('two lethal effects in one battle apply the mode penalty once, and the next battle can deduct again', () => {
+    const deductions = [];
+    const ctx = vm.createContext({ window: {}, currentMode: 'duel', battleSessionId: 1, trophyLossBattleId: null,
+        loseTrophies: amount => deductions.push(amount) });
+    vm.runInContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), ctx);
+    vm.runInContext(section(main, 'function loseModeTrophies()', 'function saveProgress()'), ctx);
+    ctx.loseModeTrophies();
+    ctx.loseModeTrophies();
+    ctx.battleSessionId++;
+    ctx.currentMode = 'onevsall';
+    ctx.loseModeTrophies();
+    assert.deepEqual(deductions, [1, 5]);
 });
 
 test('damage protection prevents lethal hits and special projectiles update independently of drawing', () => {

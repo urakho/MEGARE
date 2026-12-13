@@ -212,6 +212,14 @@
         return nearest && { cloud: nearest, density };
     }
 
+    function forEachSporeCover(visit) {
+        if (current() !== 'mushroom') return;
+        for (const cloud of sporeClouds.values()) {
+            const age = biomeTick - cloud.started;
+            if (cloud.life - age > 42) visit({ ...sporeCloudShape(cloud, age), remaining: cloud.life - age });
+        }
+    }
+
     function releaseSpores(site, impact = false, broken = false) {
         const cloud = sporeClouds.get(site.key);
         if (site.radius && (broken || !cloud || (site.species === 1 && impact && !cloud.impact))) {
@@ -2322,7 +2330,7 @@
         return 1 - density * smoothUnit((Math.hypot(tx - x, ty - y) - 48) / 40);
     }
 
-    function canSee(observer, target, objects) {
+    function canSee(observer, target, objects, ignoreCover = false) {
         if (!observer || !target) return false;
         const type = current();
         if (observer === target || (type !== 'night' && type !== 'steppe' && type !== 'mushroom')) return true;
@@ -2338,7 +2346,7 @@
         }
         const length = Math.hypot(tx - cx, ty - cy);
         if (length > NIGHT_VISION_RADIUS) return false;
-        if (length < 0.001) return true;
+        if (ignoreCover || length < 0.001) return true;
         const tick = window.frameCount || 0;
         if (!sightIndex || sightIndex.objects !== objects || sightIndex.tick !== tick || sightIndex.count !== objects.length) {
             const grid = new Map();
@@ -3840,7 +3848,7 @@
 
     window.GameTerrain = { normalize, current, randomType, randomBiomes: RANDOM_TYPES, label, isFlooded, inAcid, corrodeInAcid, setBiomeSpawns, stepCanyonRockfall, speedFactor, reloadFactor, movementSpeed, canSee, tundraChill, NIGHT_VISION_RADIUS,
         groundColor, drawGround, addOilToWater, drawWall, drawWallCover, drawWoodenWall, drawWoodenWallBurn, drawWoodenWallRot, drawBox, drawBarrel, visibilityPolygon, drawAtmosphere, drawBiomeImmersion,
-        resetBattle, updateMovement, hitMushrooms, vehicleVisibility, truffleBoost, drawMovement, movementStats, getMotion, forEachIlluminatMark, activateIlluminatSuper,
+        resetBattle, updateMovement, hitMushrooms, vehicleVisibility, forEachSporeCover, truffleBoost, drawMovement, movementStats, getMotion, forEachIlluminatMark, activateIlluminatSuper,
         isIlluminatSuperActive, illuminatSuperStrength };
     window.currentTerrain = normalize(window.currentTerrain);
 })();

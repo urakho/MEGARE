@@ -27,6 +27,10 @@ function setup(boxes, extra = {}) {
     const botStart = bot.indexOf('function moveSmallSteps(');
     const botEnd = bot.indexOf('// Добавляем функцию для рисования отладочных линий', botStart);
     assert.ok(botStart >= 0 && botEnd > botStart);
+    const detectionStart = bot.indexOf('function isBurovoyHiddenFromAI(');
+    const detectionEnd = bot.indexOf('function filterTargetsByVision(', detectionStart);
+    assert.ok(detectionStart >= 0 && detectionEnd > detectionStart);
+    vm.runInNewContext(bot.slice(detectionStart, detectionEnd), context);
     vm.runInNewContext(bot.slice(botStart, botEnd), context);
     const rescueStart = physics.indexOf('(function rescueStuckTank()');
     const rescueEnd = physics.indexOf('})();', rescueStart) + 4;
@@ -253,6 +257,17 @@ test('bot movement does not repeat a full step for the remaining fraction', () =
     close(pushingBot.x, 9.9);
     close(boxes[0].x, 29.9);
     close(boxes[1].x, 49.9);
+});
+
+test('a burrowed player leaves room for a bot to drive past', () => {
+    const game = setup([], { tankType: 'burovoy', tank: { x: 35, y: 0, w: 20, h: 20, alive: true, burovoyBurrowActive: true } });
+    const unit = { x: 0, y: 0, w: 20, h: 20 };
+    assert.equal(game.moveSmallSteps(unit, 0, 40), true);
+    close(unit.x, 40);
+    game.tank.burovoyBurrowActive = false;
+    unit.x = 0;
+    assert.equal(game.moveSmallSteps(unit, 0, 40), false);
+    close(unit.x, 10);
 });
 
 test('repeated pushing keeps every step bounded and boxes face to face', () => {

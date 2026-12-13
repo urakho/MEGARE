@@ -88,6 +88,7 @@ let currentMode = 'menu';
 window.currentMode = currentMode;
 let duelState = null;
 let battleSessionId = 0;
+let trophyLossBattleId = null;
 
 // Battle metrics tracking
 let gameStartTime = null;
@@ -466,10 +467,26 @@ window.getActiveProfileName = function() {
 let coins = parseInt(localStorage.getItem('tankCoins')) || 0;
 let tokens = Math.max(0, parseInt(localStorage.getItem('tankTokens'), 10) || 0);
 const VICTORY_TOKEN_REWARDS = { single: 10, team: 15, duel: 5, onevsall: 25, bossfight: 100 };
+const BATTLE_TROPHY_REWARDS = {
+    single: { win: 5, bonus: 2, loss: 1 },
+    duel: { win: 2, bonus: 1, loss: 1 },
+    team: { win: 8, bonus: 3, loss: 3 },
+    onevsall: { win: 20, bonus: 5, loss: 5 },
+    bossfight: { win: 40, bonus: 10, loss: 15 }
+};
 const BOSS_BONUS_TOKENS = 35;
 const CONTAINER_TOKEN_PRICES = { mini: 10, bronze: 40, glitch: 300, legendary: 350, mythic: 600, omega: 1000, alpha: 3000, mechParts: 300 };
 function awardVictoryTokens(mode, bonus = false) {
     tokens += bonus ? BOSS_BONUS_TOKENS : (VICTORY_TOKEN_REWARDS[mode] || 0);
+}
+
+function awardVictoryTrophies(mode, bonus = false) {
+    if (window._customMapActive) return;
+    const rewards = BATTLE_TROPHY_REWARDS[mode];
+    if (!rewards) return;
+    const amount = bonus ? rewards.bonus : rewards.win;
+    trophies += amount;
+    addIndividualTankTrophies(tankType, amount);
 }
 
 let gems = parseInt(localStorage.getItem('tankGems')) || 0;
@@ -856,20 +873,14 @@ function addIndividualTankTrophies(tankType, amount) {
     }
 }
 
-// Mode-aware trophy loss: 3 for team, 5 for onevsall, 1 for single and duel
 function loseModeTrophies() {
     if (currentMode === 'training') return;
     if (currentMode === 'trial') return; // no trophy loss on trial
     if (window._customMapActive) return; // no trophy loss on custom maps
-    if (currentMode === 'team') {
-        loseTrophies(3);
-    } else if (currentMode === 'onevsall') {
-        loseTrophies(5);
-    } else if (currentMode === 'bossfight') {
-        loseTrophies(15);
-    } else {
-        loseTrophies(1);
-    }
+    // A direct hit and its explosion can both report the same defeat.
+    if (trophyLossBattleId === battleSessionId) return;
+    trophyLossBattleId = battleSessionId;
+    loseTrophies(BATTLE_TROPHY_REWARDS[currentMode]?.loss ?? 1);
 }
 
 function saveProgress() {
@@ -4477,9 +4488,8 @@ function updateTrainingMode() {
                 const zone = window.trainingShooterZone;
                 const px = tank.x + tank.w / 2, py = tank.y + tank.h / 2;
                 const playerInZone = zone && px >= zone.x && px <= zone.x + zone.w && py >= zone.y && py <= zone.y + zone.h;
-                const canShoot = playerInZone && tank.alive !== false && !sd.paralyzed &&
-                    (sd.sandNoShootTimer || 0) <= 0 &&
-                    (typeof GameTerrain === 'undefined' || GameTerrain.canSee(sd, tank, objects));
+                const canShoot = playerInZone && !sd.paralyzed && (sd.sandNoShootTimer || 0) <= 0 &&
+                    canCombatUnitLocate(sd, tank);
                 if (canShoot) {
                     const dx = px - (sd.x + sd.w / 2), dy = py - (sd.y + sd.h / 2);
                     const aim = Math.atan2(dy, dx);
@@ -5279,11 +5289,7 @@ function update() {
                     if (enemies.length === 0 && gameState === 'playing' && currentMode !== 'training' && currentMode !== 'war') {
                         gameState = 'win';
                         if (!window._customMapActive) {
-                            if (currentMode === 'single')   { trophies += 3;  if (typeof addIndividualTankTrophies === 'function') addIndividualTankTrophies(tankType, 3);  }
-                            else if (currentMode === 'team')       { trophies += 5;  if (typeof addIndividualTankTrophies === 'function') addIndividualTankTrophies(tankType, 5);  }
-                            else if (currentMode === 'duel')       { trophies += 2;  if (typeof addIndividualTankTrophies === 'function') addIndividualTankTrophies(tankType, 2);  }
-                            else if (currentMode === 'onevsall')   { trophies += 10; if (typeof addIndividualTankTrophies === 'function') addIndividualTankTrophies(tankType, 10); }
-                            else if (currentMode === 'bossfight')  { trophies += 25; if (typeof addIndividualTankTrophies === 'function') addIndividualTankTrophies(tankType, 25); }
+                            awardVictoryTrophies(currentMode);
                             awardVictoryTokens(currentMode);
                             if (typeof saveProgress === 'function') saveProgress();
                         }
@@ -5719,7 +5725,7 @@ function update() {
                 let nearestEnemy = null;
                 let nearestDist = Infinity;
                 for (const e of [...enemies, ...allies]) {
-                    if (!e.alive || !isCombatTargetHostile(d, e) || !GameTerrain.canSee(d, e, objects)) continue;
+                    if (!e.alive || !isCombatTargetHostile(d, e) || !canCombatUnitLocate(d, e)) continue;
                     const dist = Math.hypot((e.x + e.w/2) - (d.x + d.w/2), (e.y + e.h/2) - (d.y + d.h/2));
                     if (dist < nearestDist) { nearestDist = dist; nearestEnemy = e; }
                 }
@@ -5811,7 +5817,7 @@ function update() {
                 let nearestDist = Infinity;
                 const potentialTargets = [tank, ...allies, ...enemies];
                 for (const t of potentialTargets) {
-                    if (!t || !t.alive || !isCombatTargetHostile(d, t) || !GameTerrain.canSee(d, t, objects)) continue;
+                    if (!t || !t.alive || !isCombatTargetHostile(d, t) || !canCombatUnitLocate(d, t)) continue;
                     const dist = Math.hypot((t.x + t.w/2) - (d.x + d.w/2), (t.y + t.h/2) - (d.y + d.h/2));
                     if (dist < nearestDist) { nearestDist = dist; nearestTarget = t; }
                 }

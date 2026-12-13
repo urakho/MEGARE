@@ -455,6 +455,269 @@ function makeTacticalBattle() {
     return battle;
 }
 
+test('a wounded bot retreats and a nearby teammate covers it from 20000 trophies', () => {
+    for (const trophies of [19999, 20000]) {
+        const battle = makeTacticalBattle();
+        vm.runInContext('Math.random = () => 0.99', battle);
+        battle.setBattleBotDifficulty(trophies);
+        const wounded = { x: 275, y: 500, w: 38, h: 38, team: 1, hp: 90, maxHp: 300, alive: true,
+            tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 80, dodgeAccuracy: 0 };
+        const guard = { ...wounded, x: 290, y: 568, hp: 300, fireCooldown: 0,
+            turretAngle: battle.botAngle({ x: 309, y: 587 }, battle.botCenter(battle.tank)) };
+        battle.enemies.push(wounded, guard);
+        const start = battle.botCenter(wounded);
+        battle.window.frameCount = 1;
+        battle.globalPathBudget = 2;
+        battle.updateEnemyAI();
+        if (trophies < 20000) {
+            assert.equal(battle.bullets.length, 0);
+        } else {
+            assert.ok(battle.botDistance(start, battle.botCenter(wounded)) > 2);
+            assert.ok(wounded.x < 275);
+            assert.ok(battle.bullets.some(shot => shot.sourceUnit === guard));
+            const first = battle.botCenter(wounded);
+            const obstacle = { x: first.x - 56, y: first.y - 23, w: 33, h: 46, type: 'wall' };
+            battle.objects.push(obstacle);
+            for (let frame = 2; frame <= 20; frame++) {
+                battle.window.frameCount = frame;
+                battle.globalPathBudget = 2;
+                battle.updateEnemyAI();
+                assert.equal(battle.checkRectCollision(wounded, obstacle), false);
+            }
+            assert.ok(battle.botDistance(first, battle.botCenter(wounded)) > 20);
+        }
+    }
+});
+
+test('a defending bot ducks and changes sides after a feint at 20000 trophies', () => {
+    for (const fired of [false, true]) {
+        const battle = makeTacticalBattle();
+        vm.runInContext('Math.random = () => 0.99', battle);
+        battle.setBattleBotDifficulty(20000);
+        battle.tankType = 'plasma';
+        Object.assign(battle.tank, { x: 450, y: 400 });
+        const bot = { x: 250, y: 400, w: 38, h: 38, team: 1, hp: 300, maxHp: 300, alive: true,
+            tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        battle.enemies.push(bot);
+        battle.getBotAI(bot).enemyReload = { target: battle.tank, seenAt: -120, until: -20 };
+        const wall = { x: 310, y: 380, w: 55, h: 80, type: 'wall' };
+        battle.objects.push(wall);
+        let exposedAt = null;
+        let duckedAt = null;
+        let changedSide = false;
+        for (let frame = 1; frame <= 145; frame++) {
+            battle.window.frameCount = frame;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+            const plan = battle.getBotAI(bot).wallFeint;
+            if (!exposedAt && plan?.exposedAt !== undefined) {
+                exposedAt = frame;
+                if (fired) {
+                    const player = battle.botCenter(battle.tank);
+                    const angle = battle.botAngle(player, battle.botCenter(bot));
+                    battle.bullets.push({ ...battle.botOffset(player, angle, 28), vx: Math.cos(angle) * 8,
+                        vy: Math.sin(angle) * 8, life: 100, owner: 'player', team: 0, sourceUnit: battle.tank });
+                }
+            }
+            if (plan?.phase === 'duck') duckedAt ??= frame;
+            if (plan?.phase === 'flank' && Math.abs(bot.y - 400) > 5 && Math.sign(bot.y - 400) === -plan.side) changedSide = true;
+            assert.equal(battle.checkRectCollision(bot, wall), false);
+            if (changedSide) break;
+        }
+        assert.ok(exposedAt && duckedAt && changedSide, `bait ${fired}`);
+        assert.equal(duckedAt - exposedAt, fired ? 1 : 20);
+    }
+});
+
+test('a bot keeps pursuing without a suitable opening for a feint', () => {
+    for (const tankType of ['normal', 'buckshot']) {
+        const battle = makeTacticalBattle();
+        battle.setBattleBotDifficulty(20000);
+        Object.assign(battle.tank, { x: 450, y: 400 });
+        const bot = { x: 250, y: 400, w: 38, h: 38, team: 1, hp: 300, maxHp: 300, alive: true,
+            tankType, speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        battle.enemies.push(bot);
+        const brain = battle.getBotAI(bot);
+        if (tankType === 'buckshot') brain.enemyReload = { target: battle.tank, seenAt: -120, until: -20 };
+        battle.objects.push({ x: 310, y: 380, w: 55, h: 80, type: 'wall' });
+        for (let frame = 1; frame <= 40; frame++) {
+            battle.window.frameCount = frame;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+            assert.equal(brain.wallFeint, undefined, tankType);
+        }
+        assert.ok(bot.x > 250, tankType);
+    }
+});
+
+test('pursuit and the squad stop updating the position of a concealed player', () => {
+    for (const concealment of ['spores', 'burrow', 'blindness', 'darkness']) {
+        for (const mode of ['custom', 'onevsall']) {
+            const battle = makeTacticalBattle();
+            battle.currentMode = mode;
+            battle.setBattleBotDifficulty(10000);
+            vm.runInContext('Math.random = () => 0.99', battle);
+            Object.assign(battle.tank, { x: 315, y: 192 });
+            const unit = { x: 25, y: 192, w: 38, h: 38, team: 1, hp: 300, alive: true,
+                tankType: 'normal', turretAngle: 0, speed: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+            battle.enemies.push(unit);
+            const tick = frame => {
+                battle.window.frameCount = frame;
+                battle.globalPathBudget = 2;
+                battle.updateEnemyAI();
+            };
+            tick(1);
+            const brain = battle.getBotAI(unit);
+            const last = brain.contact;
+            assert.equal(last.target, battle.tank);
+            const squad = battle.botSquad(unit, false);
+            const shared = squad?.contact;
+            if (concealment === 'spores' || concealment === 'darkness') {
+                battle.window.currentTerrain = concealment === 'spores' ? 'mushroom' : 'night';
+                vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'terrain.js'), 'utf8'), battle);
+                battle.GameTerrain = battle.window.GameTerrain;
+                if (concealment === 'spores') {
+                    Object.assign(battle.tank, { x: 161, y: 192 });
+                    battle.GameTerrain.hitMushrooms(220, 176, 140, 176);
+                    for (let i = 0; i < 35; i++) battle.GameTerrain.updateMovement(battle.tank, [], [], 'normal');
+                } else {
+                    battle.tank.x = 720;
+                }
+            } else if (concealment === 'burrow') {
+                battle.tankType = 'burovoy';
+                battle.tank.burovoyBurrowActive = true;
+                battle.tank.y += 170;
+            } else {
+                unit.sandBlindTimer = 30;
+                battle.tank.y += 170;
+            }
+            assert.equal(battle.filterTargetsByVision(unit, [battle.tank]).length, 0, concealment);
+            tick(2);
+            const location = brain.pursuitAnchor || squad?.contact.point;
+            assert.ok(!location || location.x === last.point.x && location.y === last.point.y, `${mode} ${concealment}`);
+            assert.equal(brain.target, null);
+            assert.equal(brain.contact, last);
+            if (squad) assert.equal(squad.contact, shared);
+            assert.equal(battle.bullets.length, 0);
+        }
+    }
+});
+
+test('advanced bots close during an observed reload and fire back as soon as they have a shot', () => {
+    for (const trophies of [9999, 10000]) for (const type of ['fire', 'normal']) {
+        const battle = makeTacticalBattle();
+        vm.runInContext('Math.random = () => 0.99', battle);
+        battle.setBattleBotDifficulty(trophies);
+        battle.tankType = 'plasma';
+        const unit = { x: type === 'fire' ? 380 : 250, y: 500, w: 38, h: 38, team: 1, hp: 300,
+            alive: true, tankType: type, speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        battle.enemies.push(unit);
+        const shot = { x: 490, y: 519, w: 10, h: 10, vx: -8, vy: 0, life: 60, team: 0, owner: 'player' };
+        battle.bullets.push(shot);
+        const before = unit.x;
+        battle.window.frameCount = 1;
+        battle.globalPathBudget = 2;
+        battle.updateEnemyAI();
+        if (type === 'normal') {
+            assert.equal(battle.bullets.some(bullet => bullet.sourceUnit === unit), trophies >= 10000);
+        } else if (trophies >= 10000) {
+            assert.ok(unit.x > before && battle.getBotAI(unit).position.x > unit.x + 19);
+            const brain = battle.getBotAI(unit);
+            battle.bullets.length = 0;
+            battle.window.frameCount = brain.enemyReload.until + 1;
+            battle.updateEnemyAI();
+            assert.equal(brain.reloadAttack, null);
+        }
+    }
+});
+
+test('an advanced bot follows a spore flank after losing sight inside the cloud', () => {
+    const battle = makeTacticalBattle();
+    battle.setBattleBotDifficulty(10000);
+    Object.assign(battle.tank, { x: 520, y: 500 });
+    const unit = { x: 290, y: 500, w: 38, h: 38, team: 1, hp: 300, alive: true,
+        tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 100, dodgeAccuracy: 0 };
+    const cloud = { x: 415, y: 435, radius: 52, remaining: 240 };
+    battle.GameTerrain.forEachSporeCover = visit => visit(cloud);
+    battle.GameTerrain.canSee = observer => battle.botDistance(battle.botCenter(observer), cloud) >= 35;
+    battle.enemies.push(unit);
+    let concealed = false;
+    let crossed = false;
+    for (let frame = 1; frame <= 95; frame++) {
+        battle.window.frameCount = frame;
+        battle.globalPathBudget = 2;
+        battle.updateEnemyAI();
+        const brain = battle.getBotAI(unit);
+        const distance = battle.botDistance(battle.botCenter(unit), cloud);
+        if (distance < 20 && !brain.target) concealed = true;
+        if (concealed && distance > 50) {
+            crossed = true;
+            break;
+        }
+    }
+    assert.ok(crossed);
+});
+
+test('advanced aiming leads slow shots and places poison at the fuse-time position', () => {
+    for (const type of ['normal', 'toxic']) {
+        const battle = makeTacticalBattle();
+        const unit = { x: type === 'toxic' ? 150 : 115, y: 500, w: 38, h: 38,
+            team: 1, tankType: type, turretAngle: 0 };
+        battle.window.frameCount = 1;
+        battle.rememberBotTarget(unit, [battle.tank]);
+        battle.tank.y += 1.5;
+        battle.window.frameCount++;
+        const brain = battle.getBotAI(unit);
+        battle.rememberBotTarget(unit, [battle.tank]);
+        assert.equal(brain.targetVelocity.y, 1.5);
+        battle.setBattleBotDifficulty(9999);
+        const basic = battle.botAimHitbox(unit, battle.tank);
+        battle.setBattleBotDifficulty(10000);
+        const advanced = battle.botAimHitbox(unit, battle.tank);
+        assert.ok(advanced.y > basic.y, type);
+        if (type === 'toxic') assert.equal(advanced.y - battle.tank.y, 49 * 1.5);
+        const heading = battle.botAngle(battle.botCenter(unit), battle.botCenter(advanced));
+        assert.equal(battle.botHasShot(unit, battle.tank, heading, undefined, undefined, advanced), true);
+    }
+});
+
+test('a wounded Burovoy emerges behind cover away from an ongoing fight', () => {
+    for (const trophies of [9999, 10000]) {
+        const battle = makeTacticalBattle();
+        battle.setBattleBotDifficulty(trophies);
+        Object.assign(battle.tank, { x: 335, y: 500 });
+        const unit = { x: 250, y: 500, w: 38, h: 38, team: 1, hp: 140, maxHp: 600, alive: true,
+            tankType: 'burovoy', speed: 2.3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        const wall = { x: 160, y: 380, w: 45, h: 260, type: 'wall' };
+        const first = { ...unit, x: 75, team: 2, tankType: 'normal', isDummy: true };
+        const second = { ...first, x: 120, team: 3 };
+        battle.getBotAI(first).target = second;
+        battle.getBotAI(second).target = first;
+        battle.objects.push(wall);
+        battle.enemies.push(unit, first, second);
+        let burrowed = false;
+        for (let frame = 1; frame <= 150; frame++) {
+            battle.window.frameCount = frame;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+            if (frame === 1 && trophies === 9999) {
+                assert.equal(unit.burovoyBurrowActive, false);
+                break;
+            }
+            burrowed ||= unit.burovoyBurrowActive;
+            if (burrowed && !unit.burovoyBurrowActive) break;
+        }
+        if (trophies >= 10000) {
+            assert.ok(burrowed);
+            assert.equal(unit.burovoyBurrowActive, false);
+            const exit = battle.botCenter(unit);
+            assert.ok(battle.botBehindCover(unit, exit, battle.botCenter(battle.tank), [wall]));
+            assert.ok(battle.botDistance(exit, battle.botCenter(first)) >= 98);
+            assert.ok(battle.botDistance(exit, battle.botCenter(second)) >= 98);
+        }
+    }
+});
+
 test('battle launch snapshots the shared trophy tier at every boundary', () => {
     const battle = makeTacticalBattle();
     battle.window.GameLoading = { run: prepare => prepare() };
@@ -488,6 +751,106 @@ test('a novice bot can ignore a projectile for its full flight', () => {
     battle.bullets[0] = { ...shot };
     assert.equal(battle.tryDodgeIncoming(unit), true);
     assert.notEqual(unit.y, 280);
+});
+
+test('a hostile bot cuts ahead only at 10000 trophies and releases the plan on a reversal', () => {
+    for (const trophies of [9999, 10000]) {
+        const battle = makeTacticalBattle();
+        battle.setBattleBotDifficulty(trophies);
+        Object.assign(battle.tank, { x: 520, y: 500 });
+        const unit = { x: 614, y: 420, w: 38, h: 38, team: 1, hp: 300, alive: true,
+            tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 100, dodgeAccuracy: 0 };
+        battle.enemies.push(unit);
+        const tick = frame => {
+            battle.window.frameCount = frame;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+        };
+        tick(1);
+        const before = unit.y;
+        battle.tank.x += 3;
+        tick(2);
+        const brain = battle.getBotAI(unit);
+        if (trophies === 9999) {
+            assert.equal(brain.interceptPlan, undefined);
+            assert.ok(unit.y < before);
+            continue;
+        }
+        const plan = brain.interceptPlan;
+        assert.ok(plan.point.x > battle.botCenter(battle.tank).x);
+        assert.ok(unit.y > before);
+        battle.tank.x += 3;
+        tick(3);
+        assert.equal(brain.interceptPlan, plan);
+        battle.tank.x -= 3;
+        tick(4);
+        assert.equal(brain.interceptPlan, null);
+    }
+});
+
+test('interception rejects a shortcut blocked by a wall and assigns at most one enemy', () => {
+    for (const blocked of [false, true]) {
+        const battle = makeTacticalBattle();
+        battle.setBattleBotDifficulty(10000);
+        Object.assign(battle.tank, { x: 520, y: 500 });
+        const first = { x: 614, y: 420, w: 38, h: 38, team: 1, hp: 300, alive: true,
+            tankType: 'normal', speed: 3, turretAngle: 0, fireCooldown: 100, dodgeAccuracy: 0 };
+        const second = { ...first, y: 580 };
+        battle.enemies.push(first, second);
+        if (blocked) battle.objects.push({ x: 630, y: 475, w: 150, h: 20, type: 'wall' });
+        for (let frame = 1; frame <= 2; frame++) {
+            battle.window.frameCount = frame;
+            battle.globalPathBudget = 2;
+            battle.updateEnemyAI();
+            battle.tank.x += 3;
+        }
+        assert.equal(!!battle.getBotAI(first).interceptPlan, !blocked);
+        assert.equal(!!battle.getBotAI(second).interceptPlan, blocked);
+    }
+});
+
+test('at 10000 trophies a bot learns a repeated peek and adapts when the player changes sides', () => {
+    for (const trophies of [9999, 10000]) {
+        const battle = makeTacticalBattle();
+        vm.runInContext('Math.random = () => 0.99', battle);
+        battle.setBattleBotDifficulty(trophies);
+        const unit = { x: 200, y: 400, w: 38, h: 38, team: 1, hp: 300, alive: true,
+            tankType: 'normal', speed: 0, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        battle.enemies.push(unit);
+        battle.objects.push({ x: 310, y: 360, w: 55, h: 120, type: 'wall' });
+        battle.tank.x = 450;
+        let frame = 0;
+        const stay = (y, steps = 10) => {
+            battle.tank.y = y;
+            for (let step = 0; step < steps; step++) {
+                battle.window.frameCount = ++frame;
+                battle.globalPathBudget = 2;
+                battle.updateEnemyAI();
+            }
+        };
+        const lookAt = y => battle.botAngle(battle.botCenter(unit), { x: battle.tank.x + 19, y: y + 19 });
+        stay(205);
+        stay(400);
+        stay(205);
+        stay(400);
+        assert.ok(battle.botAngleError(unit.turretAngle, lookAt(400)) < 0.08, 'one peek should be insufficient');
+        stay(205);
+        stay(400);
+        const learned = trophies === 10000;
+        const hiddenAim = learned ? 205 : 400;
+        assert.ok(battle.botAngleError(unit.turretAngle, lookAt(hiddenAim)) < 0.12, trophies);
+        assert.equal(battle.bullets.length, 0);
+        stay(400, 28);
+        assert.ok(battle.botAngleError(unit.turretAngle, lookAt(400)) < 0.08, 'waiting for a peek should expire');
+
+        stay(615);
+        stay(400);
+        assert.ok(battle.botAngleError(unit.turretAngle, lookAt(400)) < 0.08, 'a peek on the opposite side resets the habit');
+        stay(615);
+        stay(400);
+        assert.ok(battle.botAngleError(unit.turretAngle, lookAt(learned ? 615 : 400)) < 0.12, trophies);
+        assert.equal(battle.bullets.length, 0);
+    }
 });
 
 test('low trophies can draw ranged bots closer and tactical cover starts at 1000', () => {
@@ -1699,6 +2062,43 @@ test('poison projectile creates its damaging cloud when it strikes a wooden wall
     assert.ok(Math.abs(wall.hp - 256) < 1e-8);
     assert.equal(battle.bullets.length, 0);
     assert.ok(battle.objects.some(obj => obj.type === 'gas'));
+});
+
+test('toxic bots shoot immediately through stone when the timed cloud can reach the target', () => {
+    for (const owner of ['enemy', 'ally']) for (const material of ['wall', 'woodenWall']) {
+        const battle = makeTacticalBattle();
+        vm.runInContext('Math.random = () => 0.99', battle);
+        Object.assign(battle.tank, { x: 560, y: 310 });
+        const unit = { x: 195, y: 310, w: 38, h: 38, team: owner === 'enemy' ? 1 : -1, hp: 300, alive: true,
+            tankType: 'toxic', speed: 3, turretAngle: 0, fireCooldown: 0, dodgeAccuracy: 0 };
+        const target = owner === 'enemy' ? battle.tank : { ...battle.tank, team: 1, tankType: 'normal' };
+        const wall = { x: 345, y: 240, w: 35, h: 150, type: material, hp: 300 };
+        battle.objects.push(wall);
+        battle.globalPathBudget = 2;
+        battle.window.frameCount = 1;
+        assert.equal(battle.filterTargetsByVision(unit, [target]).length, 0);
+        if (owner === 'enemy') {
+            battle.enemies.push(unit);
+            battle.updateEnemyAI();
+        } else {
+            battle.tank.x = 750;
+            battle.enemies.push(target);
+            battle.allies.push(unit);
+            battle.updateAllyAI();
+        }
+        if (material === 'woodenWall') {
+            assert.equal(battle.bullets.length, 0);
+        } else {
+            assert.equal(battle.bullets.length, 1);
+            assert.equal(battle.bullets[0].type, 'toxic');
+            assert.equal(battle.bullets[0].owner, owner);
+            assert.equal(battle.getBotAI(unit).contact, undefined);
+            for (let tick = 0; tick < 49; tick++) battle.runBulletTick();
+            const cloud = battle.objects.find(object => object.type === 'gas');
+            assert.ok(cloud.x > wall.x + wall.w);
+            assert.ok(battle.botDistance(cloud, battle.botCenter(target)) < cloud.radius);
+        }
+    }
 });
 
 test('electric nova from an enemy damages player and allies but spares its team', () => {

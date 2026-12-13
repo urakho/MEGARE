@@ -16,26 +16,37 @@ function smoothTurretRotation(entity, targetAngle, rotateSpeed = 0.12) {
     }
 }
 
-const SANDSTORM_BLIND_VISION_RANGE = 90;
 const BOT_SIGHT_RANGE = 650;
 const BOT_SEARCH_TICKS = 720;
 
 function isBurovoyHiddenFromAI(target) {
     if (!target || target.isLastSeenPlayer) return false;
-    const targetType = (typeof tank !== 'undefined' && target === tank) ? tankType : (target.tankType || 'normal');
+    const targetType = (typeof tank !== 'undefined' && target === tank && typeof tankType !== 'undefined') ?
+        tankType : (target.tankType || 'normal');
     return targetType === 'burovoy' && target.burovoyBurrowActive === true;
 }
 
 function filterTargetsByVision(unit, targets) {
     const origin = botCenter(unit);
-    const range = (unit.sandBlindTimer || 0) > 0 ? SANDSTORM_BLIND_VISION_RANGE : BOT_SIGHT_RANGE;
     const cover = objects.filter(isBotCover);
     return targets.filter(target => {
-        if (!isCombatTargetHostile(unit, target) || target.hp <= 0 || isBurovoyHiddenFromAI(target)) return false;
+        if (!isCombatTargetHostile(unit, target)) return false;
         const point = botCenter(target);
-        return Math.hypot(point.x - origin.x, point.y - origin.y) <= range &&
-            GameTerrain.canSee(unit, target, objects) && botLineClear(origin, point, cover);
+        return Math.hypot(point.x - origin.x, point.y - origin.y) <= BOT_SIGHT_RANGE &&
+            canCombatUnitLocate(unit, target, true) && botLineClear(origin, point, cover);
     });
+}
+
+function canAimPoisonAt(unit, target, origin, cover) {
+    if (!isCombatTargetHostile(unit, target) || !canCombatUnitLocate(unit, target, true)) return false;
+    return botHasShot(unit, target, botAngle(origin, botCenter(target)), origin, cover);
+}
+
+function addPoisonTargets(unit, visible, candidates) {
+    if (unit.tankType !== 'toxic') return visible;
+    const cover = objects.filter(isBotCover);
+    const origin = botCenter(unit);
+    return visible.concat(candidates.filter(target => !visible.includes(target) && canAimPoisonAt(unit, target, origin, cover)));
 }
 
 function botCenter(unit) {
@@ -280,9 +291,17 @@ const BOT_TROPHY_DIFFICULTIES = [
 ];
 
 let battleBotDifficulty = null;
+let battleAllowsAdvancedTactics = false;
+let battleAllowsCoverTactics = false;
+let battleInterceptor = null;
+const botRetreats = new Map();
 
 function setBattleBotDifficulty(totalTrophies) {
     battleBotDifficulty = BOT_TROPHY_DIFFICULTIES.find(level => totalTrophies < level.below) || null;
+    battleAllowsAdvancedTactics = totalTrophies >= 10000;
+    battleAllowsCoverTactics = totalTrophies >= 20000;
+    battleInterceptor = null;
+    botRetreats.clear();
 }
 
 function getBattleBotDifficulty() {
@@ -302,7 +321,8 @@ function tryDodgeIncoming(unit) {
     const difficulty = getBattleBotDifficulty();
     const horizon = 24 + Math.round(accuracy * 12);
     let threats = botIncomingShots(unit, cover, Math.min(horizon, difficulty?.dodgeTicks ?? horizon));
-    if (threats.length && brain.target && botWeapon(unit)[1] <= 205 && filterTargetsByVision(unit, [brain.target]).length) {
+    if (threats.length && brain.target && (battleAllowsAdvancedTactics || botWeapon(unit)[1] <= 205) &&
+        filterTargetsByVision(unit, [brain.target]).length) {
         observeBotTargetShot(unit, brain, brain.target, botCenter(brain.target), tick);
     }
     let dodge = brain.dodge;
@@ -617,8 +637,11 @@ function moveSmallSteps(entity, angle, dist) {
         // Перед окончательным перемещением проверяем пересечение с другими танками
         const testRect = { x: nx, y: ny, w: entity.w, h: entity.h };
         if (!canPhaseWalls) {
-            if (typeof tank !== 'undefined' && tank !== entity && tank.alive !== false && checkRectCollision(testRect, tank)) return false;
-            for (const a of allies) { if (a && a.alive !== false && a !== entity && checkRectCollision(testRect, a)) return false; }
+            if (typeof tank !== 'undefined' && tank !== entity && tank.alive !== false &&
+                !isBurovoyHiddenFromAI(tank) && checkRectCollision(testRect, tank)) return false;
+            for (const a of allies) {
+                if (a && a.alive !== false && a !== entity && !isBurovoyHiddenFromAI(a) && checkRectCollision(testRect, a)) return false;
+            }
             for (const e of enemies) {
                 if (!e || e.alive === false || e === entity) continue;
                 // Burrowed burovoy is underground — doesn't physically block other bots
@@ -776,12 +799,40 @@ function createBotMirrorProjectile(unit, owner) {
     return projectile;
 }
 
+const BOT_TOXIC_SHOT = { speed: 7, muzzle: 25, fuse: 45, spawnDelay: 5 };
+
+function botToxicImpactTick(origin, angle, cover) {
+    const { speed, muzzle, fuse, spawnDelay } = BOT_TOXIC_SHOT;
+    const flight = fuse + spawnDelay - 1;
+    const start = botOffset(origin, angle, muzzle);
+    const landing = botOffset(start, angle, speed * flight);
+    let impactTick = flight;
+    for (const wall of cover) {
+        if (wall.type !== 'woodenWall') continue;
+        const hit = botSegmentHit(start, landing, wall, 3);
+        if (hit === Infinity) continue;
+        const tick = Math.max(1, Math.floor(hit * flight) + 1);
+        if (tick >= impactTick) continue;
+        const sample = botOffset(start, angle, speed * tick);
+        if (checkRectCollision({ x: sample.x - 3, y: sample.y - 3, w: 6, h: 6 }, wall)) impactTick = tick;
+    }
+    return impactTick;
+}
+
+function createBotToxicShot(unit, owner) {
+    const { speed, muzzle, fuse, spawnDelay } = BOT_TOXIC_SHOT;
+    const angle = unit.turretAngle;
+    const origin = botOffset(botCenter(unit), angle, muzzle);
+    return { ...origin, w: 6, h: 6, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: 500, owner, team: unit.team, sourceUnit: unit, type: 'toxic', explodeTimer: fuse, spawned: spawnDelay };
+}
+
 // Preferred minimum, preferred maximum, attack reach from hull center, muzzle offset, projectile clearance.
 const BOT_WEAPONS = {
     normal: [175, 340, 525, 25, 4.5], ai: [175, 340, 525, 25, 4.5], ice: [125, 250, 525, 25, 4],
     fire: [65, 110, 198, 18, 4], buckshot: [48, 77, 98, 20, 3], burovoy: [54, 76, 92, 0, 0],
     myasnoy: [75, 140, 240, 18, 2.5], waterjet: [100, 205, 282, 22, 4], mine: [38, 64, 75, 0, 0],
-    buratino: [185, 250, 320, 0, 0], illuminat: [155, 245, 300, 0, 0], toxic: [160, 270, 375, 25, 3],
+    buratino: [185, 250, 320, 0, 0], illuminat: [155, 245, 300, 0, 0], toxic: [288, 400, 458, 25, 3],
     plasma: [260, 460, 1777, 25, 5], musical: [200, 385, 1027, 25, 6], mirror: [165, 300, 520, 25, 5],
     egyptian: [230, 405, 816, 24, 5], machinegun: [140, 290, 595, 35, 3.5], electric: [120, 250, 745, 25, 5],
     robot: [270, 485, 1285, 25, 3], medical: [210, 350, 625, 25, 5], roman: [145, 295, 870, 25, 5],
@@ -852,6 +903,11 @@ function botHasShot(unit, target, angle = unit.turretAngle, origin = botCenter(u
         padding = Math.max(shot.w, shot.h) / 2;
     }
     const start = botOffset(origin, angle, muzzle);
+    if (type === 'toxic') {
+        const impactTick = botToxicImpactTick(origin, angle, cover);
+        const cloud = botOffset(start, angle, BOT_TOXIC_SHOT.speed * impactTick);
+        return botDistance(cloud, botCenter(hitbox)) < 90;
+    }
     const end = botOffset(origin, angle, reach);
     const targetPoint = botCenter(target);
     if (type === 'buratino') {
@@ -889,29 +945,38 @@ function botAimHitbox(unit, target, origin = botCenter(unit)) {
     if (!speed) return target;
     const [, , reach, muzzle] = botWeapon(unit);
     const point = botCenter(target);
-    // Estimate the intercept time from the muzzle and the target's last observed motion.
-    const start = botOffset(origin, botAngle(origin, point), muzzle);
-    const dx = point.x - start.x, dy = point.y - start.y;
-    const a = speed ** 2 - velocity.x ** 2 - velocity.y ** 2;
-    const b = dx * velocity.x + dy * velocity.y;
-    const c = dx * dx + dy * dy;
-    const discriminant = b * b + a * c;
-    if (discriminant < 0) return target;
-    const denominator = Math.sqrt(discriminant) - b;
-    if (denominator <= 0) return target;
-    const time = c / denominator;
-    const lifetime = mirrorShot ? (mirrorShot.explodeTimer || mirrorShot.life) : (reach - muzzle) / speed;
-    if (time > Math.min(lifetime, 65) || time < 1) return target;
+    const cover = objects.filter(isBotCover);
+    const advanced = battleAllowsAdvancedTactics && gameState === 'playing';
+    let time;
+    if (advanced && unit.tankType === 'toxic') {
+        time = botToxicImpactTick(origin, botAngle(origin, point), cover);
+        const projected = { x: point.x + velocity.x * time, y: point.y + velocity.y * time };
+        time = botToxicImpactTick(origin, botAngle(origin, projected), cover);
+    } else {
+        // Advanced aim solves for the muzzle on the final intercept bearing.
+        const start = advanced ? origin : botOffset(origin, botAngle(origin, point), muzzle);
+        const dx = point.x - start.x, dy = point.y - start.y;
+        const a = speed ** 2 - velocity.x ** 2 - velocity.y ** 2;
+        const b = dx * velocity.x + dy * velocity.y - (advanced ? muzzle * speed : 0);
+        const c = dx * dx + dy * dy - (advanced ? muzzle * muzzle : 0);
+        const discriminant = b * b + a * c;
+        if (discriminant < 0) return target;
+        const denominator = Math.sqrt(discriminant) - b;
+        if (denominator <= 0) return target;
+        time = c / denominator;
+        const lifetime = mirrorShot ? (mirrorShot.explodeTimer || mirrorShot.life) : (reach - muzzle) / speed;
+        if (time > Math.min(lifetime, advanced ? 120 : 65) || time < 1) return target;
+    }
     const future = { x: target.x + velocity.x * time, y: target.y + velocity.y * time, w: target.w, h: target.h };
     const forecast = botCenter(future);
-    const cover = objects.filter(isBotCover);
     if (!botRouteClear(target, point, forecast, cover) || !botHasShot(unit, target, botAngle(origin, forecast), origin, cover, future)) return target;
     return future;
 }
 
 function botCanAttack(unit, target) {
     return !!target && !target.kamikazeInvincible && !unit.paralyzed && !unit.sandNoShootTimer && !unit.confused && !unit.disoriented && !unit.invertedControls &&
-        filterTargetsByVision(unit, [target]).length > 0 &&
+        (filterTargetsByVision(unit, [target]).length > 0 ||
+            (unit.tankType === 'toxic' && canAimPoisonAt(unit, target, botCenter(unit), objects.filter(isBotCover)))) &&
         botHasShot(unit, target, unit.turretAngle, undefined, undefined, botAimHitbox(unit, target));
 }
 
@@ -919,9 +984,9 @@ function chooseBotTankDetour(unit, start, step, waypoint, cover) {
     const blockers = [
         typeof tank === 'undefined' ? null : tank,
         ...allies,
-        ...enemies.filter(other => !isBurovoyHiddenFromAI(other)),
+        ...enemies,
         ...illusions.filter(other => other?.life > 0)
-    ].filter(other => other && other !== unit && other.alive !== false);
+    ].filter(other => other && other !== unit && other.alive !== false && !isBurovoyHiddenFromAI(other));
     if (botRouteClear(unit, start, step, blockers)) return null;
 
     const heading = botAngle(start, waypoint);
@@ -1345,17 +1410,302 @@ function moveBotAroundCorner(unit, target, reserve, cover, squad) {
     return false;
 }
 
+function moveBotToInterceptPlayer(unit, brain, squad, reserve, cover) {
+    if (!battleAllowsAdvancedTactics || gameState !== 'playing') return false;
+    const tick = botTick();
+    if (battleInterceptor?.unit !== unit && battleInterceptor?.unit.alive && battleInterceptor.until >= tick) return false;
+    const sighting = brain.contact;
+    const velocity = brain.targetVelocity;
+    const age = tick - (sighting?.tick ?? -Infinity);
+    const eligible = sighting?.target === tank && age <= 18 &&
+        Math.hypot(velocity?.x ?? 0, velocity?.y ?? 0) >= 0.65 &&
+        isCombatTargetHostile(unit, tank) && canCombatUnitLocate(unit, tank, true) &&
+        (unit !== squad?.lead || !squad.flankSlots.size) && !squad?.relieved.has(unit);
+    const plan = brain.interceptPlan;
+    const start = botCenter(unit);
+    if (plan && eligible && tick < plan.until) {
+        const remaining = plan.until - sighting.tick;
+        const expected = { x: sighting.point.x + velocity.x * remaining, y: sighting.point.y + velocity.y * remaining };
+        const movingTowardPoint = (plan.point.x - sighting.point.x) * velocity.x + (plan.point.y - sighting.point.y) * velocity.y > 0;
+        if (movingTowardPoint && botDistance(expected, plan.point) <= 24 && botPositionFree(unit, plan.point, cover, squad) &&
+            botRouteClear(tank, sighting.point, plan.point, cover) &&
+            botRouteClear(unit, start, plan.point, cover) && botMoveTo(unit, plan.point, reserve, cover, false, squad) === 'moving') {
+            brain.position = plan.point;
+            battleInterceptor = { unit, until: tick + 3 };
+            return true;
+        }
+    }
+    if (plan) {
+        brain.interceptPlan = null;
+        brain.retryInterceptAt = tick + 20;
+        if (battleInterceptor?.unit === unit) battleInterceptor = null;
+    }
+    if (!eligible || age !== 0 || brain.target !== tank || tick < (brain.retryInterceptAt || 0)) return false;
+    brain.retryInterceptAt = tick + 8;
+    const speed = GameTerrain.movementSpeed(unit.speed, unit);
+    if (!(speed > 0)) return false;
+    const distanceToPlayer = botDistance(start, sighting.point);
+    for (const horizon of [24, 36, 48, 60]) {
+        const point = { x: sighting.point.x + velocity.x * horizon, y: sighting.point.y + velocity.y * horizon };
+        const travel = botDistance(start, point);
+        if (travel < unit.w || travel > distanceToPlayer || travel / speed + 5 > horizon - age ||
+            !botPositionFree(unit, point, cover, squad) || !botRouteClear(unit, start, point, cover) ||
+            !botRouteClear(tank, sighting.point, point, cover)) continue;
+        if (botMoveTo(unit, point, reserve, cover, false, squad) !== 'moving') continue;
+        brain.interceptPlan = { point, until: sighting.tick + horizon };
+        brain.position = point;
+        battleInterceptor = { unit, until: tick + 3 };
+        return true;
+    }
+    return false;
+}
+
+function observeBotPlayerPeek(unit, brain, playerVisible) {
+    if (!battleAllowsAdvancedTactics) return;
+    const tick = botTick();
+    const peek = brain.playerPeek ??= {};
+    if (peek.pattern && (tick - peek.pattern.tick > 360 || !objects.includes(peek.pattern.wall))) peek.pattern = null;
+    if (playerVisible) {
+        const hiding = peek.hiding;
+        if (hiding && tick - hiding.since >= 8 && tick - hiding.since <= 120 && objects.includes(hiding.wall)) {
+            const point = botCenter(tank);
+            const wallPoint = botCenter(hiding.wall);
+            const tangent = botAngle(botCenter(unit), wallPoint) + Math.PI / 2;
+            const side = Math.sign((point.x - wallPoint.x) * Math.cos(tangent) + (point.y - wallPoint.y) * Math.sin(tangent));
+            const pattern = peek.pattern;
+            const repeated = pattern?.wall === hiding.wall && pattern.side === side && botDistance(pattern.point, point) < 100;
+            peek.pattern = { wall: hiding.wall, side, point, aim: botOffset(point, tangent, side * 12),
+                count: repeated ? pattern.count + 1 : 1, tick };
+        }
+        peek.seenAt = tick;
+        peek.hiding = null;
+        return;
+    }
+    if (peek.hiding || tick - peek.seenAt > 2 || peek.seenAt === undefined) return;
+    const origin = botCenter(unit);
+    const point = botCenter(tank);
+    let closest = Infinity;
+    for (const wall of objects) {
+        if (wall.type !== 'wall' && wall.type !== 'woodenWall') continue;
+        const hit = botSegmentHit(origin, point, wall);
+        if (hit >= closest) continue;
+        closest = hit;
+        peek.hiding = { wall, since: tick };
+    }
+}
+
+function holdBotAtLearnedPeek(unit, brain, squad, start, cover) {
+    const peek = brain.playerPeek;
+    const pattern = peek?.pattern;
+    if (!battleAllowsAdvancedTactics || !pattern || pattern.count < 2 || peek.hiding?.wall !== pattern.wall ||
+        botTick() - peek.hiding.since >= 28 || (squad && unit !== squad.lead) || unit.fireCooldown > 12 ||
+        unit.confused || unit.disoriented || unit.sandNoShootTimer || unit.tankType === 'mine' || unit.tankType === 'burovoy') return false;
+    const angle = botAngle(start, pattern.aim);
+    const expected = { x: pattern.aim.x - tank.w / 2, y: pattern.aim.y - tank.h / 2, w: tank.w, h: tank.h };
+    if (!botHasShot(unit, expected, angle, start, cover)) return false;
+    smoothTurretRotation(unit, angle);
+    brain.position = start;
+    return true;
+}
+
+function chooseBotRetreatPoint(unit, start, threat, cover, squad, allowDetour = false) {
+    const distance = botDistance(start, threat);
+    const heading = botAngle(threat, start);
+    let best = null;
+    let bestScore = -Infinity;
+    for (const step of [65, 105, 155]) {
+        for (const turn of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.75, -1.75]) {
+            const point = botOffset(start, heading + turn, step);
+            const gain = botDistance(point, threat) - distance;
+            if (gain < 24 || !botPositionFree(unit, point, cover, squad) ||
+                (!allowDetour && !botRouteClear(unit, start, point, cover))) continue;
+            const score = botBehindCover(unit, point, threat, cover) ? 400 - step : gain - step * 0.55;
+            if (score > bestScore) {
+                best = point;
+                bestScore = score;
+            }
+        }
+    }
+    return best;
+}
+
+function assignBotRetreatCover(unit, start, target, threat, cover) {
+    const lane = botOffset(threat, botAngle(threat, start), Math.min(70, botDistance(start, threat) / 2));
+    const hitbox = { x: lane.x - target.w / 2, y: lane.y - target.h / 2, w: target.w, h: target.h };
+    let assignment = null;
+    let nearest = 320;
+    for (const ally of [...allies, ...enemies]) {
+        if (ally === unit || !ally?.alive || ally.isDummy || ally.paralyzed || ally.burovoyBurrowActive ||
+            !(ally.hp > ally.maxHp * 0.55) || !combatTeamsMatch(unit.team, ally.team) ||
+            [...botRetreats.values()].some(retreat => retreat.guard === ally)) continue;
+        const origin = botCenter(ally);
+        const distance = botDistance(start, origin);
+        if (distance >= nearest) continue;
+        const heading = botAngle(origin, lane);
+        const points = [origin, ...[0, 0.65, -0.65, 1.25, -1.25].map(turn => botOffset(origin, heading + turn, 65))];
+        const point = points.find(point => botPositionFree(ally, point, cover, null) &&
+            botRouteClear(ally, origin, point, cover) && botHasShot(ally, target, botAngle(point, lane), point, cover, hitbox));
+        if (point) {
+            nearest = distance;
+            assignment = { guard: ally, guardPoint: point };
+        }
+    }
+    return assignment;
+}
+
+function moveBotWithCoveredRetreat(unit, brain, target, threat, reserve, cover, squad) {
+    const tick = botTick();
+    const start = botCenter(unit);
+    let retreat = botRetreats.get(unit);
+    if (retreat && (retreat.until <= tick || unit.hp > unit.maxHp * 0.55 || !isCombatTargetHostile(unit, retreat.target) ||
+        retreat.target.hp <= 0 || retreat.team !== unit.team)) {
+        botRetreats.delete(unit);
+        retreat = null;
+    }
+    if (retreat && botDistance(start, retreat.point) < 5) {
+        botRetreats.delete(unit);
+        brain.retreatRetryAt = tick + 45;
+        brain.goal = brain.pursuitGoal = brain.squadOrder = null;
+        return false;
+    }
+    if (!retreat && unit.hp > 0 && unit.hp <= unit.maxHp * 0.35 && target && threat &&
+        tick >= (brain.retreatRetryAt || 0) && botDistance(start, threat) <= 290) {
+        const direct = chooseBotRetreatPoint(unit, start, threat, cover, squad);
+        const point = direct || chooseBotRetreatPoint(unit, start, threat, cover, squad, true);
+        if (point) {
+            retreat = { team: unit.team, target, threat, point, routing: !direct, until: tick + 140,
+                ...assignBotRetreatCover(unit, start, target, threat, cover) };
+            botRetreats.set(unit, retreat);
+            brain.wallFeint = null;
+        }
+    }
+    if (retreat) {
+        if (target === retreat.target && threat) retreat.threat = threat;
+        if ((!retreat.routing && !botRouteClear(unit, start, retreat.point, cover)) ||
+            botMoveTo(unit, retreat.point, reserve, cover, false, squad) === 'blocked') {
+            const origin = botCenter(unit);
+            const direct = chooseBotRetreatPoint(unit, origin, retreat.threat, cover, squad);
+            retreat.point = direct || chooseBotRetreatPoint(unit, origin, retreat.threat, cover, squad, true);
+            retreat.routing = !direct;
+            if (!retreat.point || botMoveTo(unit, retreat.point, reserve, cover, false, squad) !== 'moving') {
+                botRetreats.delete(unit);
+                return false;
+            }
+        }
+        brain.position = retreat.point;
+        return true;
+    }
+    for (const [wounded, order] of botRetreats) {
+        if (order.until <= tick || wounded.alive === false || wounded.hp <= 0 ||
+            wounded.team !== order.team || order.target.hp <= 0) {
+            botRetreats.delete(wounded);
+            continue;
+        }
+        if (order.guard !== unit || !combatTeamsMatch(unit.team, order.team) || unit.hp <= unit.maxHp * 0.55) continue;
+        if (!botRouteClear(unit, start, order.guardPoint, cover) ||
+            botMoveTo(unit, order.guardPoint, reserve, cover, false, squad) === 'blocked') {
+            order.guard = null;
+            continue;
+        }
+        brain.position = order.guardPoint;
+        brain.coveringRetreat = order.target;
+        return true;
+    }
+    return false;
+}
+
+function chooseBotFeintEdge(unit, start, target, threat, cover, squad, side = 0) {
+    const heading = botAngle(start, threat);
+    const reach = GameTerrain.movementSpeed(unit.speed, unit) * 40;
+    const hitbox = { x: threat.x - target.w / 2, y: threat.y - target.h / 2, w: target.w, h: target.h };
+    for (const step of [35, 60, 90, 115]) {
+        if (step > reach) break;
+        for (const turn of side ? [side * Math.PI / 2, side * 1.95] : [Math.PI / 2, -Math.PI / 2, 1.95, -1.95]) {
+            const point = botOffset(start, heading + turn, step);
+            if (botPositionFree(unit, point, cover, squad) && botRouteClear(unit, start, point, cover) &&
+                botLineClear(threat, point, cover, 4) &&
+                botHasShot(unit, target, botAngle(point, threat), point, cover, hitbox)) return { point, side: Math.sign(turn) };
+        }
+    }
+    return null;
+}
+
+function moveBotWithFeint(unit, brain, target, threat, reserve, cover, squad) {
+    const tick = botTick();
+    const start = botCenter(unit);
+    let plan = brain.wallFeint;
+    if (!plan) {
+        const lastShot = brain.enemyReload;
+        if (target !== tank || !canCombatUnitLocate(unit, tank, true) || tick < (brain.feintRetryAt || 0) ||
+            unit.hp <= unit.maxHp * 0.35 || botDistance(start, threat) < 95 || botDistance(start, threat) > 380 ||
+            lastShot?.target !== target || tick - lastShot.seenAt > 360 ||
+            isBotReloadWindowOpen(brain, target) || !botBehindCover(unit, start, threat, cover) ||
+            botHasShot(unit, target, botAngle(start, threat), start, cover)) return false;
+        brain.feintRetryAt = tick + 240;
+        const edge = chooseBotFeintEdge(unit, start, target, threat, cover, squad);
+        if (!edge || !chooseBotFeintEdge(unit, start, target, threat, cover, squad, -edge.side)) return false;
+        brain.wallFeint = plan = { target, threat, hide: start, ...edge, phase: 'show', began: tick, until: tick + 100 };
+    }
+    if (target !== plan.target || !threat || botDistance(threat, plan.threat) > 85 || tick >= plan.until ||
+        !botBehindCover(unit, plan.hide, threat, cover)) {
+        brain.wallFeint = null;
+        return false;
+    }
+    if (plan.phase === 'show' && (brain.enemyReload?.target === target && brain.enemyReload.seenAt > plan.began ||
+        plan.exposedAt !== undefined && tick - plan.exposedAt >= 20)) plan.phase = 'duck';
+    if (plan.phase === 'duck' && botDistance(start, plan.hide) < 5) {
+        const other = chooseBotFeintEdge(unit, start, target, threat, cover, squad, -plan.side);
+        brain.goal = brain.squadOrder = null;
+        brain.strafeSide = -plan.side;
+        if (!other) {
+            brain.wallFeint = null;
+            return false;
+        }
+        plan.phase = 'flank';
+        plan.point = other.point;
+        const reload = brain.enemyReload;
+        plan.until = reload?.target === target && reload.seenAt > plan.began ? reload.until : tick + 55;
+    }
+    const point = plan.phase === 'duck' ? plan.hide : plan.point;
+    const movement = botRouteClear(unit, start, point, cover) ? botMoveTo(unit, point, reserve, cover, false, squad) : 'blocked';
+    if (movement === 'moving' || movement === 'arrived' && plan.phase === 'show') {
+        if (movement === 'arrived') plan.exposedAt ??= tick;
+        brain.position = point;
+        return true;
+    }
+    brain.wallFeint = null;
+    return false;
+}
+
+function moveBotWithCoverTactics(unit, brain, target, threat, reserve, cover, squad, inverted) {
+    if (!battleAllowsCoverTactics || gameState !== 'playing' || inverted) return false;
+    brain.coveringRetreat = null;
+    return moveBotWithCoveredRetreat(unit, brain, target, threat, reserve, cover, squad) ||
+        (!!target && !!threat && moveBotWithFeint(unit, brain, target, threat, reserve, cover, squad));
+}
+
 function pursueBotPlayer(unit, brain, squad, reserve, inverted) {
     const cover = objects.filter(isBotCover);
     const start = botCenter(unit);
     const point = botCenter(tank);
     const distance = botDistance(start, point);
+    if (!brain.crossingGap && moveBotWithCoverTactics(unit, brain, tank, point, reserve, cover, squad, inverted)) {
+        aimBotAtTarget(unit, tank, false);
+        return;
+    }
+    if (!inverted && !brain.crossingGap && moveBotDuringEnemyReload(unit, brain, tank, reserve, cover, squad)) {
+        aimBotAtTarget(unit, tank, false);
+        return;
+    }
+    if (!inverted && !brain.crossingGap && holdBotAtLearnedPeek(unit, brain, squad, start, cover)) return;
     aimBotAtTarget(unit, tank, inverted);
     if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
     if (!inverted && brain.cornerTarget === tank && moveBotAroundCorner(unit, tank, reserve, cover, squad)) return;
     if (!inverted && brain.advanceTarget === tank && followBotAdvanceCover(unit, brain, point, reserve, cover, squad)) return;
     if (!inverted && moveBotMedic(unit, null, reserve, cover, squad)) return;
     if (botSupport(unit, brain, squad, reserve, cover, inverted) || (!inverted && botReloadCover(unit, brain, null, reserve, cover, squad))) return;
+    if (!inverted && moveBotThroughSpores(unit, brain, tank, reserve, cover, squad)) return;
+    if (!inverted && moveBotToInterceptPlayer(unit, brain, squad, reserve, cover)) return;
     if (moveBotWithSquad(unit, brain, squad, null, reserve, cover, inverted)) return;
 
     const spacing = Math.hypot(unit.w + tank.w, unit.h + tank.h) / 2 + 4;
@@ -1402,6 +1752,9 @@ function updateBotSearch(unit, brain, squad, reserve, inverted) {
     }
     const cover = objects.filter(isBotCover);
     if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
+    if (moveBotWithCoverTactics(unit, brain, contact?.target, contact?.point, reserve, cover, squad, inverted)) return;
+    if (!inverted && contact && moveBotDuringEnemyReload(unit, brain, contact.target, reserve, cover, squad)) return;
+    if (!inverted && contact && moveBotThroughSpores(unit, brain, contact.target, reserve, cover, squad)) return;
     if (!inverted && contact && brain.advanceTarget === contact.target &&
         followBotAdvanceCover(unit, brain, contact.point, reserve, cover, squad)) return;
     if (!inverted && moveBotMedic(unit, null, reserve, cover, squad)) return;
@@ -1520,6 +1873,7 @@ function followBotAdvanceCover(unit, brain, threat, reserve, cover, squad) {
 
 function moveBotInCombat(unit, target, squad, reserve, inverted) {
     const brain = getBotAI(unit);
+    brain.coveringRetreat = null;
     const cover = objects.filter(isBotCover);
     const start = botCenter(unit), point = botCenter(target);
     const distance = botDistance(start, point);
@@ -1530,10 +1884,15 @@ function moveBotInCombat(unit, target, squad, reserve, inverted) {
         brain.mineRetreatUntil = 0;
     }
     if (brain.crossingGap && brain.route && botMoveTo(unit, brain.routeGoal, reserve, cover, inverted, squad) === 'moving') return;
+    if (moveBotWithCoverTactics(unit, brain, target, point, reserve, cover, squad, inverted)) return;
     if (botSupport(unit, brain, squad, reserve, cover, inverted)) return;
     if (!inverted && moveBotAroundCorner(unit, target, reserve, cover, squad)) return;
+    if (!inverted && moveBotDuringEnemyReload(unit, brain, target, reserve, cover, squad)) return;
     if (!inverted && botReloadCover(unit, brain, target, reserve, cover, squad)) return;
     if (!inverted && moveBotMedic(unit, target, reserve, cover, squad)) return;
+    if (!inverted && moveBotThroughSpores(unit, brain, target, reserve, cover, squad)) return;
+    if (battleAllowsAdvancedTactics && !inverted && target === tank && enemies.includes(unit) &&
+        moveBotToInterceptPlayer(unit, brain, squad, reserve, cover)) return;
     const role = botRoleAngle(unit, squad);
     const onSide = role === null || Math.cos(botAngle(point, start) - role) > 0.84;
     const canStrafe = !inverted && onSide && botPositionFree(unit, start, cover, squad) &&
@@ -1584,6 +1943,108 @@ function moveBotInCombat(unit, target, squad, reserve, inverted) {
     }
 }
 
+function moveBotThroughSpores(unit, brain, target, reserve, cover, squad) {
+    if (!battleAllowsAdvancedTactics || gameState !== 'playing' || !GameTerrain.forEachSporeCover) return false;
+    const tick = botTick();
+    const start = botCenter(unit);
+    let plan = brain.sporeFlank;
+    if (plan && (target !== plan.target || tick >= plan.until)) brain.sporeFlank = plan = null;
+    if (!plan && tick >= (brain.sporeFlankRetryAt || 0) && brain.contact?.target === target && brain.contact.tick === tick) {
+        const threat = brain.contact.point;
+        const distance = botDistance(start, threat);
+        const speed = GameTerrain.movementSpeed(unit.speed, unit);
+        if (!(speed > 0) || distance < 95 ||
+            (unit.fireCooldown <= 0 && botHasShot(unit, target, botAngle(start, threat), start, cover))) return false;
+        brain.sporeFlankRetryAt = tick + 30;
+        let best = Infinity;
+        GameTerrain.forEachSporeCover(cloud => {
+            const approach = botDistance(start, cloud);
+            if (approach < 12 || approach > 180 || approach / speed + 42 > cloud.remaining ||
+                !botRouteClear(unit, start, cloud, cover) ||
+                !botPositionFree(unit, cloud, cover, squad)) return;
+            const heading = botAngle(cloud, threat);
+            for (const turn of [0.9, -0.9]) {
+                const exit = botOffset(cloud, heading + turn, Math.max(55, cloud.radius + 8));
+                const remaining = botDistance(exit, threat);
+                const score = approach + remaining;
+                if (remaining > distance + 30 || remaining < 60 || score >= best ||
+                    !botPositionFree(unit, exit, cover, squad) || !botRouteClear(unit, cloud, exit, cover)) continue;
+                plan = { target, entry: { x: cloud.x, y: cloud.y }, exit, until: tick + 160 };
+                best = score;
+            }
+        });
+        if (plan) {
+            brain.sporeFlank = plan;
+            brain.sporeFlankRetryAt = tick + 160;
+        }
+    }
+    if (!plan) return false;
+    if (plan.entry && botDistance(start, plan.entry) < 6) plan.entry = null;
+    const point = plan.entry || plan.exit;
+    if (botRouteClear(unit, start, point, cover) && botMoveTo(unit, point, reserve, cover, false, squad) === 'moving') {
+        brain.position = point;
+        return true;
+    }
+    brain.sporeFlank = null;
+    return false;
+}
+
+function isBotReloadWindowOpen(brain, target) {
+    return battleAllowsAdvancedTactics && gameState === 'playing' &&
+        brain.enemyReload?.target === target && brain.enemyReload.until > botTick();
+}
+
+function moveBotDuringEnemyReload(unit, brain, target, reserve, cover, squad) {
+    if (!isBotReloadWindowOpen(brain, target)) {
+        if (brain.reloadAttack) {
+            brain.reloadAttack = null;
+            brain.goal = brain.squadOrder = null;
+        }
+        return false;
+    }
+    const [min, max] = botWeapon(unit);
+    const shortRange = max <= 205;
+    if (!shortRange && unit.fireCooldown > 0) return false;
+    const start = botCenter(unit);
+    const visible = brain.target === target && brain.contact?.target === target && brain.contact.tick === botTick();
+    const center = visible ? botCenter(target) : brain.contact?.point;
+    if (brain.contact?.target !== target || !center) return false;
+    const hitbox = { x: center.x - target.w / 2, y: center.y - target.h / 2, w: target.w, h: target.h };
+    const until = brain.enemyReload.until;
+    if (!shortRange && visible && botHasShot(unit, target, botAngle(start, center), start, cover)) {
+        brain.reloadAttack = { until, center, point: start };
+        brain.position = start;
+        return true;
+    }
+    if (brain.reloadAttack?.until !== until || botDistance(brain.reloadAttack.center, center) > 45) {
+        const speed = GameTerrain.movementSpeed(unit.speed, unit);
+        const budget = speed * Math.max(0, until - botTick() - 4);
+        const radius = shortRange ? Math.max(min + 8, Math.hypot(unit.w + target.w, unit.h + target.h) / 2 + 4) :
+            Math.max(min, Math.min(botDistance(start, center), max));
+        const angle = botAngle(center, start);
+        let destination = null;
+        let best = budget;
+        for (const turn of [0, 0.42, -0.42, 0.8, -0.8]) {
+            const point = botOffset(center, angle + turn, radius);
+            const travel = botDistance(start, point);
+            if (travel < 8 || travel >= best || !botPositionFree(unit, point, cover, squad) ||
+                !botRouteClear(unit, start, point, cover) || !botHasShot(unit, target, botAngle(point, center), point, cover, hitbox)) continue;
+            destination = point;
+            best = travel;
+        }
+        if (!destination && shortRange) {
+            const shelter = chooseBotAdvanceCover(unit, start, center, squad, cover);
+            if (shelter && botDistance(start, shelter) < budget) destination = shelter;
+        }
+        brain.reloadAttack = { until, center, point: destination };
+    }
+    const point = brain.reloadAttack.point;
+    if (!point || !botRouteClear(unit, start, point, cover) ||
+        botMoveTo(unit, point, reserve, cover, false, squad) !== 'moving') return false;
+    brain.position = point;
+    return true;
+}
+
 function observeBotTargetShot(unit, brain, target, point, tick) {
     const type = getEntityTankType(target);
     if (['fire', 'myasnoy', 'mechDiy', 'machinegun', 'waterjet', 'illuminat', 'burovoy', 'mine'].includes(type)) return;
@@ -1598,7 +2059,10 @@ function observeBotTargetShot(unit, brain, target, point, tick) {
             (shot.x - point.x) * shot.vx + (shot.y - point.y) * shot.vy <= 0 ||
             botDistance(point, shot) > 38 + Math.hypot(shot.vx, shot.vy) * 2 || !botLineClear(origin, shot, cover)) continue;
         brain.observedShots.add(shot);
-        brain.enemyReload = { target, until: tick + Math.min(48, Math.floor(reload / 2)) };
+        const reactionTicks = battleAllowsAdvancedTactics && gameState === 'playing'
+            ? Math.min(96, Math.floor(reload / Math.max(1, getEntityFireCooldownStep(target))) - 8)
+            : Math.min(48, Math.floor(reload / 2));
+        brain.enemyReload = { target, seenAt: tick, until: tick + reactionTicks };
     }
 }
 
@@ -1636,7 +2100,7 @@ function botReloadCover(unit, brain, target, reserve, cover, squad) {
     return true;
 }
 
-function rememberBotTarget(unit, targets) {
+function rememberBotTarget(unit, targets, visible = targets) {
     const brain = getBotAI(unit);
     const start = botCenter(unit);
     let chosen = null;
@@ -1649,7 +2113,9 @@ function rememberBotTarget(unit, targets) {
         }
     }
     brain.target = chosen;
-    if (chosen) {
+    const observed = chosen && (!visible || targets === visible || visible.includes(chosen));
+    if (chosen && !observed && brain.contact?.target !== chosen) brain.targetVelocity = { x: 0, y: 0 };
+    if (observed) {
         const point = botCenter(chosen);
         const tick = botTick();
         const previous = brain.contact;
@@ -1663,7 +2129,9 @@ function rememberBotTarget(unit, targets) {
         const heading = Math.hypot(velocity.x, velocity.y) > 0.4 ? Math.atan2(velocity.y, velocity.x) :
             (previous?.target === chosen ? previous.heading : undefined);
         brain.contact = { target: chosen, point, tick, heading };
-        if (botWeapon(unit)[1] <= 205 && bullets.length) observeBotTargetShot(unit, brain, chosen, point, tick);
+        if ((battleAllowsAdvancedTactics || botWeapon(unit)[1] <= 205) && bullets.length) observeBotTargetShot(unit, brain, chosen, point, tick);
+    } else if (battleAllowsAdvancedTactics && brain.contact && botTick() - brain.contact.tick <= 20 && bullets.length) {
+        observeBotTargetShot(unit, brain, brain.contact.target, brain.contact.point, botTick());
     }
 }
 
@@ -1964,6 +2432,49 @@ function botHasShortDetour(unit, start, point, cover) {
     return false;
 }
 
+function startBotBurrowTo(unit, brain, exit) {
+    brain.burrowExit = exit;
+    castBurovoyUltimate(unit);
+    unit.burovoyUltCooldown = 720;
+    return moveBotBurrow(unit);
+}
+
+function tryBotBurrowRetreat(unit, brain, start, threat, visible, group) {
+    if (!battleAllowsAdvancedTactics || gameState !== 'playing' || !(unit.hp <= unit.maxHp * 0.35)) return false;
+    const distance = botDistance(start, threat);
+    const travel = GameTerrain.movementSpeed(unit.speed / 1.25, unit) * 145;
+    if (distance > 240 || !(travel > 45)) return false;
+    const cover = objects.filter(isBotCover);
+    if (distance > 100 && botBehindCover(unit, start, threat, cover)) return false;
+    const fights = group.flatMap(other => {
+        const target = other?._botAI?.target;
+        if (!other?.alive || other === unit || !target?.alive || target === unit ||
+            !isCombatTargetHostile(other, target) || botDistance(botCenter(other), botCenter(target)) > 230) return [];
+        return [botCenter(other), botCenter(target)];
+    });
+    const dangers = visible.filter(other => isCombatTargetHostile(unit, other)).map(botCenter);
+    const heading = botAngle(threat, start);
+    let best = -Infinity;
+    let exit = null;
+    for (const length of [90, 140, 195]) {
+        if (length > travel) continue;
+        for (const turn of [0, 0.6, -0.6, 1.15, -1.15, 1.65, -1.65]) {
+            const point = botOffset(start, heading + turn, length);
+            const clearance = botDistance(point, threat);
+            if (clearance < distance + 28 || fights.some(fighter => botDistance(fighter, point) < 100) ||
+                dangers.some(other => botDistance(other, point) < 90) || !botPositionFree(unit, point, cover, null) ||
+                !isEntityPlacementFree(unit, point.x - unit.w / 2, point.y - unit.h / 2)) continue;
+            const sheltered = botBehindCover(unit, point, threat, cover);
+            const score = clearance - length * 0.6 + (sheltered ? 220 : 0);
+            if (score > best) {
+                best = score;
+                exit = point;
+            }
+        }
+    }
+    return exit ? startBotBurrowTo(unit, brain, exit) : false;
+}
+
 function tryBotBurrow(unit, brain, start, point) {
     const speed = GameTerrain.movementSpeed(unit.speed / 1.25, unit);
     const travel = speed * 145;
@@ -1976,10 +2487,7 @@ function tryBotBurrow(unit, brain, start, point) {
         if (botDistance(start, exit) > travel || !botPositionFree(unit, exit, cover, null) ||
             !isEntityPlacementFree(unit, exit.x - unit.w / 2, exit.y - unit.h / 2) ||
             !botLineClear(exit, point, cover) || botRouteClear(unit, start, exit, cover)) continue;
-        brain.burrowExit = exit;
-        castBurovoyUltimate(unit);
-        unit.burovoyUltCooldown = 720;
-        return moveBotBurrow(unit);
+        return startBotBurrowTo(unit, brain, exit);
     }
     return false;
 }
@@ -2036,9 +2544,10 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
         const current = target || trackedPlayer;
         const recent = brain.contact && botTick() - brain.contact.tick < 90 ? brain.contact : null;
         const quarry = current || recent?.target;
-        if (!isCombatTargetHostile(unit, quarry) || quarry.hp <= 0 || isBurovoyHiddenFromAI(quarry)) return false;
+        if (!isCombatTargetHostile(unit, quarry) || !canCombatUnitLocate(unit, quarry, true)) return false;
         const destination = current ? botCenter(current) : recent.point;
-        if (type === 'burovoy') return !unit.burovoyBurrowActive && tryBotBurrow(unit, brain, point, destination);
+        if (type === 'burovoy') return !unit.burovoyBurrowActive &&
+            (tryBotBurrowRetreat(unit, brain, point, destination, visible, group) || tryBotBurrow(unit, brain, point, destination));
         return tryBotPlasmaBlast(unit, quarry, point, destination, owner, !!target);
     }
     if (!target) return false;
@@ -2051,7 +2560,8 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
     switch (type) {
         case 'kamikaze': return tryBotKamikazeDash(unit, target);
         case 'toxic':
-            if (!unit.megaGasUsed && distance < 310 && aimError < 0.22 && botHasShot(unit, target)) activateToxicWave(unit, owner);
+            if (!unit.megaGasUsed && distance < 310 && aimError < 0.22 &&
+                botLineClear(point, targetPoint, objects.filter(isBotCover), 5)) activateToxicWave(unit, owner);
             break;
         case 'illuminat':
         case 'kvant': {
@@ -2234,7 +2744,8 @@ function updateEnemyAI() {
         tickBotAbility(enemy);
         if (tickBotNova(enemy)) continue;
         if (moveHypnotizedBot(enemy) || tryBotRewind(enemy)) continue;
-        const tracksPlayer = gameState === 'playing' && isCombatTargetHostile(enemy, tank) && tank.hp > 0;
+        const tracksPlayer = gameState === 'playing' && isCombatTargetHostile(enemy, tank) &&
+            canCombatUnitLocate(enemy, tank, true);
         if (!enemy.burovoyBurrowActive) {
             if (!enemy.mirrorShieldActive && tryDodgeIncoming(enemy)) {
                 if (tracksPlayer) aimBotAtTarget(enemy, tank, enemy.invertedControls > 0 || enemy.disoriented > 0);
@@ -2313,10 +2824,12 @@ function updateEnemyAI() {
         const potentialTargets = [tank, ...allies, ...enemies, ...illusions.filter(i => i.life > 0),
             ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'),
             ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner')];
-        const targets = filterTargetsByVision(enemy, potentialTargets);
+        const visible = filterTargetsByVision(enemy, potentialTargets);
+        const targets = addPoisonTargets(enemy, visible, potentialTargets);
         const brain = getBotAI(enemy);
         const squad = botSquad(enemy, tracksPlayer);
-        rememberBotTarget(enemy, targets);
+        if (tracksPlayer && battleAllowsAdvancedTactics) observeBotPlayerPeek(enemy, brain, visible.includes(tank));
+        rememberBotTarget(enemy, targets, visible);
         if (targets.length === 0) {
             if (enemy.tankType === 'burovoy') updateBurovoyDrillAttack(enemy, false, { damagePerSecond: 40 });
             if (!invertAI && tryBotAbility(enemy, targets, 'enemy', tracksPlayer ? tank : null)) continue;
@@ -2389,7 +2902,10 @@ function updateEnemyAI() {
         } else { enemy.heat = 0; enemy.overheated = false; }
         // --------------------------------
 
-        const mgShootProb = (tt === 'machinegun' || tt === 'waterjet') ? 1.0 : (tt === 'myasnoy') ? 0.55 : shootProb;
+        const feintShot = brain.wallFeint?.phase === 'show' && brain.wallFeint.target === nearest;
+        const reply = (botWeapon(enemy)[1] > 205 && isBotReloadWindowOpen(brain, nearest)) ||
+            brain.coveringRetreat === nearest || feintShot;
+        const mgShootProb = (tt === 'machinegun' || tt === 'waterjet' || tt === 'toxic' || reply) ? 1.0 : (tt === 'myasnoy') ? 0.55 : shootProb;
         const burovoyTargetClose = tt === 'burovoy' && !enemy.burovoyBurrowActive && nearest && Math.hypot(
             (nearest.x + (nearest.w || 0) / 2) - (enemy.x + enemy.w / 2),
             (nearest.y + (nearest.h || 0) / 2) - (enemy.y + enemy.h / 2)
@@ -2405,7 +2921,7 @@ function updateEnemyAI() {
             if (tt === 'plasma') {
                 b = { x: enemy.x + enemy.w/2 + Math.cos(enemy.turretAngle) * 25, y: enemy.y + enemy.h/2 + Math.sin(enemy.turretAngle) * 25, w:10, h:10, vx:Math.cos(enemy.turretAngle)*8, vy:Math.sin(enemy.turretAngle)*8, life:219, owner:'enemy', team: enemy.team, sourceUnit: enemy, type:'plasma', damage:350, piercing:true };
             } else if (tt === 'toxic') {
-                b = { x: enemy.x + enemy.w/2 + Math.cos(enemy.turretAngle) * 25, y: enemy.y + enemy.h/2 + Math.sin(enemy.turretAngle) * 25, w:6, h:6, vx:Math.cos(enemy.turretAngle)*7, vy:Math.sin(enemy.turretAngle)*7, life:500, owner:'enemy', team: enemy.team, sourceUnit: enemy, type:'toxic', explodeTimer:45, spawned:5 };
+                b = createBotToxicShot(enemy, 'enemy');
             } else if (tt === 'fire') {
                 // Fire-type enemy uses flamethrower cone: spawn multiple flame particles
                 const flameCountE = 14;
@@ -2710,10 +3226,12 @@ function updateAllyAI() {
             if (ally.invertedControls > 0) ally.invertedControls--;
             continue;
         }
-        const targets = filterTargetsByVision(ally, [...enemies.filter(e => e && e.alive), ...allies.filter(a => a && a !== ally && a.alive),
-            ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...illusions.filter(i => i.life > 0)]);
+        const potentialTargets = [...enemies.filter(e => e && e.alive), ...allies.filter(a => a && a !== ally && a.alive),
+            ...enemyDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...playerDrones.filter(d => d && d.alive && d.romanSummon !== 'banner'), ...illusions.filter(i => i.life > 0)];
+        const visible = filterTargetsByVision(ally, potentialTargets);
+        const targets = addPoisonTargets(ally, visible, potentialTargets);
         const brain = getBotAI(ally);
-        rememberBotTarget(ally, targets);
+        rememberBotTarget(ally, targets, visible);
         const invertAlly = (ally.disoriented > 0) || (ally.invertedControls > 0);
         if (targets.length === 0) {
             if (ally.tankType === 'burovoy') updateBurovoyDrillAttack(ally, false, { damagePerSecond: 40 });
@@ -2766,7 +3284,8 @@ function updateAllyAI() {
             } else { ally.heat = 0; ally.overheated = false; }
             // --------------------------------
 
-        const mgShootProbA = (tt === 'machinegun' || tt === 'waterjet') ? 1.0 : (tt === 'myasnoy') ? 0.55 : shootProb;
+        const reply = (botWeapon(ally)[1] > 205 && isBotReloadWindowOpen(brain, nearest)) || brain.coveringRetreat === nearest;
+        const mgShootProbA = (tt === 'machinegun' || tt === 'waterjet' || tt === 'toxic' || reply) ? 1.0 : (tt === 'myasnoy') ? 0.55 : shootProb;
         const burovoyTargetCloseA = tt === 'burovoy' && !ally.burovoyBurrowActive && nearest && Math.hypot(
             (nearest.x + (nearest.w || 0) / 2) - (ally.x + ally.w / 2),
             (nearest.y + (nearest.h || 0) / 2) - (ally.y + ally.h / 2)
@@ -2793,7 +3312,7 @@ function updateAllyAI() {
                         w:6, h:6, vx:Math.cos(ally.turretAngle)*18, vy:Math.sin(ally.turretAngle)*18,
                         life:70, owner:'ally', team:ally.team, sourceUnit: ally, type:'railgun', damage:65, piercing:true };
                 } else if (tt === 'toxic') {
-                    b = { x: ally.x + ally.w/2 + Math.cos(ally.turretAngle)*25, y: ally.y + ally.h/2 + Math.sin(ally.turretAngle)*25, w:6, h:6, vx:Math.cos(ally.turretAngle)*7, vy:Math.sin(ally.turretAngle)*7, life:500, owner:'ally', team: ally.team, sourceUnit: ally, type:'toxic', explodeTimer:45, spawned:5 };
+                    b = createBotToxicShot(ally, 'ally');
                 } else if (tt === 'fire') {
                     // Ally fire-type uses flamethrower: spawn flame particles
                         const flameCountA = 14;

@@ -530,7 +530,7 @@ function spawnTrainingMode() {
 function updateBossFight() {
     const boss = enemies.find(e => e.isBoss && e.alive);
     if (!boss) return;
-    const seesPlayer = tank.alive && GameTerrain.canSee(boss, tank, objects);
+    const seesPlayer = tank.alive && canCombatUnitLocate(boss, tank);
 
     if (boss.phase === 1 && boss.hp <= 5000) {
         boss.phase = 2;
