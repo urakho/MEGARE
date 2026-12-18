@@ -4405,40 +4405,6 @@ function updatePhysics() {
         }
     }
     
-    // Illuminat beam logic
-    if (tank.beamActive) {
-        const elapsed = (Date.now() - tank.beamStart) / 1000; // seconds
-        if (elapsed >= 5) {
-            // Turn off beam for 3 seconds
-            tank.beamActive = false;
-            tank.beamCooldown = 180; // 3 seconds
-        } else {
-            // Check beam collision
-            const beamLength = 300;
-            const beamX = tank.x + tank.w/2;
-            const beamY = tank.y + tank.h/2;
-            const endX = beamX + Math.cos(tank.beamAngle) * beamLength;
-            const endY = beamY + Math.sin(tank.beamAngle) * beamLength;
-            
-            // Check enemies
-            for (let j = enemies.length - 1; j >= 0; j--) {
-                const e = enemies[j];
-                if (!combatTeamsMatch(e.team, tank.team) && lineIntersectsRect(beamX, beamY, endX, endY, e.x, e.y, e.w, e.h)) {
-                    dealDamageToEntity(e, 0.5, 0, tank); // continuous damage
-                    e.disoriented = 36; // 0.6 seconds
-                    if (e.hp <= 0) {
-                        enemies.splice(j, 1);
-                        spawnExplosion(e.x+e.w/2, e.y+e.h/2, 65, 'tank', e);
-                    }
-                }
-            }
-            // Check allies if enemy beam (but player beam)
-            // For player, only enemies
-        }
-    }
-    if (tank.beamCooldown > 0) tank.beamCooldown--;
-    
-    // Обновление огненных частиц
     for (let i = flames.length - 1; i >= 0; i--) {
         const f = flames[i];
         f.x += f.vx;

@@ -308,9 +308,120 @@ function getBattleBotDifficulty() {
     return typeof gameState !== 'undefined' && gameState === 'menu' ? null : battleBotDifficulty;
 }
 
+function duelBotClearance(point) {
+    if (typeof currentMode === 'undefined' || currentMode !== 'duel' ||
+        typeof duelState === 'undefined' || !duelState) return Infinity;
+    return Math.min(point.x - duelState.minX, duelState.maxX - point.x,
+        point.y - duelState.minY, duelState.maxY - point.y);
+}
+
+function moveBotFromDuelEdge(unit) {
+    const start = botCenter(unit);
+    if (duelBotClearance(start) === Infinity) return false;
+    const margin = Math.max(unit.w, unit.h) / 2 + 35 + (duelState?.shrinkTimer > duelState?.shrinkInterval - 35 ? duelState.stepSize : 0);
+    if (duelBotClearance(start) >= margin) return false;
+    const cover = objects.filter(isBotCover);
+    const center = { x: (duelState.minX + duelState.maxX) / 2, y: (duelState.minY + duelState.maxY) / 2 };
+    const goal = {
+        x: Math.max(duelState.minX + margin + 20, Math.min(duelState.maxX - margin - 20, start.x)),
+        y: Math.max(duelState.minY + margin + 20, Math.min(duelState.maxY - margin - 20, start.y))
+    };
+    const candidates = [goal, center];
+    for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        candidates.push(botOffset(goal, angle, 55));
+    }
+    const safe = candidates.filter(point => duelBotClearance(point) >= margin && botPositionFree(unit, point, cover));
+    const brain = getBotAI(unit);
+    const destination = safe.find(point => botRouteClear(unit, start, point, cover)) ||
+        (brain.duelEscapePoint && duelBotClearance(brain.duelEscapePoint) >= margin &&
+            botPositionFree(unit, brain.duelEscapePoint, cover) ? brain.duelEscapePoint : safe[0]);
+    if (!destination) return false;
+    brain.duelEscapePoint = destination;
+    if (botMoveTo(unit, destination, 0, cover) === 'moving') return true;
+    brain.duelEscapePoint = null;
+    return false;
+}
+
+function dodgeBotContinuousAttack(unit) {
+    const start = botCenter(unit);
+    const sources = [typeof tank !== 'undefined' ? tank : null, ...enemies, ...allies].filter(source =>
+        source && source !== unit && source.alive !== false && source.hp > 0 &&
+        !combatTeamsMatch(source.team, unit.team) &&
+        (source.beamActive || source.beamIntensity > 0 || source.waterjetActive));
+    const cover = sources.length ? objects.filter(isBotCover) : [];
+    const attacks = [];
+    for (const source of sources) {
+        const origin = botCenter(source);
+        const range = source.waterjetActive ? 282 : 300;
+        let beamLength = range;
+        for (const obstacle of cover) {
+            const fraction = botSegmentHit(origin, botOffset(origin, source.turretAngle, range), obstacle);
+            if (fraction < Infinity) beamLength = Math.min(beamLength, range * fraction);
+        }
+        const end = botOffset(origin, source.turretAngle, beamLength);
+        const hit = botSegmentHit(origin, end, unit, 14, 14);
+        const tracking = source._botAI?.target === unit || unit._botAI?.beamDodgeSource === source;
+        if ((hit === Infinity && (!tracking || botDistance(origin, start) > range + unit.w / 2 + 30)) ||
+            !botLineClear(origin, start, cover)) continue;
+        attacks.push({ source, origin, range, angle: source.turretAngle });
+    }
+    if (!attacks.length) {
+        if (unit._botAI) {
+            unit._botAI.beamDodgeSource = null;
+            unit._botAI.beamDodgePoint = null;
+        }
+        return false;
+    }
+    const difficulty = getBattleBotDifficulty();
+    const brain = getBotAI(unit);
+    const tick = botTick();
+    if (brain.beamDodgeRollUntil === undefined || tick >= brain.beamDodgeRollUntil) {
+        brain.beamDodgeRollUntil = tick + 24;
+        brain.beamDodgeAllowed = !difficulty || Math.random() < difficulty.dodgeChance;
+    }
+    if (!brain.beamDodgeAllowed && !(unit.disoriented > 0 || unit.invertedControls > 0)) return false;
+    const speed = GameTerrain.movementSpeed(unit.speed || 0, unit) * 1.33;
+    if (speed <= 0) return false;
+    const previous = brain.beamDodgePoint;
+    if (brain.beamDodgeSource === attacks[0].source && previous && botDistance(start, previous) > 4 &&
+        botRouteClear(unit, start, previous, cover) && duelBotClearance(previous) >= 20) {
+        const angle = botAngle(start, previous);
+        if (moveSmallSteps(unit, angle, Math.min(speed, botDistance(start, previous)))) {
+            unit.baseAngle = angle;
+            return true;
+        }
+    }
+    brain.beamDodgePoint = null;
+    let best = null;
+    let bestScore = -Infinity;
+    for (const turn of [0.5, -0.5, 0.25, -0.25, 0, 0.75, -0.75, 1]) {
+        const angle = botAngle(attacks[0].origin, start) + turn * Math.PI;
+        const point = botOffset(start, angle, 64);
+        if (duelBotClearance(point) < 20 || !botPositionFree(unit, point, cover) || !botRouteClear(unit, start, point, cover)) continue;
+        let score = 0;
+        for (const attack of attacks) {
+            const distance = botDistance(point, attack.origin);
+            const offset = Math.abs(Math.sin(botAngle(attack.origin, point) - attack.angle) * distance);
+            score += Math.min(65, offset) + (distance - botDistance(start, attack.origin)) * 1.2;
+            if (!botLineClear(attack.origin, point, cover)) score += 150;
+            if (distance > attack.range + unit.w / 2) score += 120;
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            best = { angle, point };
+        }
+    }
+    if (!best || !moveSmallSteps(unit, best.angle, speed)) return false;
+    brain.beamDodgeSource = attacks[0].source;
+    brain.beamDodgePoint = best.point;
+    unit.baseAngle = best.angle;
+    return true;
+}
+
 function tryDodgeIncoming(unit) {
     const accuracy = unit.dodgeAccuracy ?? DODGE_BASE_ACCURACY;
     if (accuracy <= 0) return false;
+    if (dodgeBotContinuousAttack(unit)) return true;
     const start = botCenter(unit);
     const speed = GameTerrain.movementSpeed(unit.speed ?? 2.5, unit) * 1.33;
     if (speed <= 0) return false;
@@ -354,7 +465,7 @@ function tryDodgeIncoming(unit) {
         for (const turn of turns) {
             for (const distance of distances) {
                 const point = botOffset(start, angle + turn * Math.PI, distance);
-                if (!botRouteClear(unit, start, point, cover)) continue;
+                if (!botRouteClear(unit, start, point, cover) || duelBotClearance(point) < 20) continue;
                 const x = point.x - unit.w / 2, y = point.y - unit.h / 2;
                 if (typeof isEntityPlacementFree === 'function' && !isEntityPlacementFree(unit, x, y)) continue;
                 const risk = botDodgeRisk(unit, start, point, speed, threats);
@@ -579,7 +690,7 @@ function* searchBotPath(sx, sy, gx, gy, width, height, cover, fine) {
 
 // Проверить, можно ли поместить `entity` в позицию x,y без пересечений со стенами
 
-function moveSmallSteps(entity, angle, dist) {
+function moveSmallSteps(entity, angle, dist, forced = false) {
     // Optimization: Check the full distance first if short, otherwise step by entity size
     // Walls are grid based (usually > 20px), bullets are small but tanks are huge (38px).
     // Stepping by 1px is too slow. Stepping by 1/2 tank size is safe enough.
@@ -604,6 +715,10 @@ function moveSmallSteps(entity, angle, dist) {
         // Быстрая проверка на стены/границы
         // Check map bounds first (cheaper)
         if (nx < 0 || ny < 0 || nx + entity.w > worldWidth || ny + entity.h > worldHeight) return false;
+        if (!forced && typeof currentMode !== 'undefined' && currentMode === 'duel' && entity !== tank) {
+            const clearance = duelBotClearance({ x: nx + entity.w / 2, y: ny + entity.h / 2 });
+            if (clearance < 20 && clearance < duelBotClearance(botCenter(entity))) return false;
+        }
 
         let blocked = false;
         let collider = null;
@@ -2200,6 +2315,9 @@ function tickBotAbility(unit) {
     if (unit.imitatorActive && --unit.imitatorTimer <= 0) {
         if (unit._botEyeForm) finishBotMyasnoyEye(unit);
         unit.imitatorActive = false;
+        const missingHp = Math.max(0, unit.maxHp - unit.hp);
+        unit.maxHp = unit.originalMaxHp;
+        unit.hp = Math.max(0, unit.maxHp - missingHp);
         unit.tankType = 'imitator';
         unit.speed = unit._botImitatorSpeed;
         unit.imitatorCooldown = 900;
@@ -2655,6 +2773,10 @@ function tryBotAbility(unit, visible, owner, trackedPlayer = null) {
         case 'imitator': {
             const copiedType = getEntityTankType(target);
             if (copiedType === 'imitator' || !BOT_WEAPONS[copiedType] || !group.includes(target)) break;
+            const missingHp = Math.max(0, unit.maxHp - unit.hp);
+            unit.originalMaxHp = unit.maxHp;
+            unit.maxHp = tankMaxHpByType[copiedType] || window.mechMaxHpByType?.[copiedType] || target.maxHp || unit.maxHp;
+            unit.hp = Math.max(0, unit.maxHp - missingHp);
             unit._botImitatorSpeed = unit.speed;
             unit.speed = tankMaxSpeedByType[copiedType] || window.mechMaxSpeedByType?.[copiedType] || unit.speed;
             unit.imitatorActive = true;
@@ -2742,13 +2864,20 @@ function updateEnemyAI() {
         }
         
         tickBotAbility(enemy);
+        if (enemy.hp <= 0) continue;
         if (tickBotNova(enemy)) continue;
         if (moveHypnotizedBot(enemy) || tryBotRewind(enemy)) continue;
         const tracksPlayer = gameState === 'playing' && isCombatTargetHostile(enemy, tank) &&
             canCombatUnitLocate(enemy, tank, true);
+        if (moveBotFromDuelEdge(enemy)) {
+            if (tracksPlayer) aimBotAtTarget(enemy, tank, false);
+            continue;
+        }
         if (!enemy.burovoyBurrowActive) {
-            if (!enemy.mirrorShieldActive && tryDodgeIncoming(enemy)) {
+            if (enemy.mirrorShieldActive ? dodgeBotContinuousAttack(enemy) : tryDodgeIncoming(enemy)) {
+                if (enemy.invertedControls > 0) enemy.invertedControls--;
                 if (tracksPlayer) aimBotAtTarget(enemy, tank, enemy.invertedControls > 0 || enemy.disoriented > 0);
+                else if (enemy.disoriented > 0) enemy.disoriented--;
                 continue;
             }
             if (holdBotCover(enemy)) continue;
@@ -3213,9 +3342,15 @@ function updateAllyAI() {
         }
         // Try dodge incoming projectiles first (all ally types should dodge)
         tickBotAbility(ally);
+        if (ally.hp <= 0) continue;
         if (tickBotNova(ally)) continue;
         if (moveHypnotizedBot(ally) || tryBotRewind(ally)) continue;
-        if (!ally.burovoyBurrowActive && ((!ally.mirrorShieldActive && tryDodgeIncoming(ally)) || holdBotCover(ally))) continue;
+        if (!ally.burovoyBurrowActive && (ally.mirrorShieldActive ? dodgeBotContinuousAttack(ally) : tryDodgeIncoming(ally))) {
+            if (ally.invertedControls > 0) ally.invertedControls--;
+            if (ally.disoriented > 0) ally.disoriented--;
+            continue;
+        }
+        if (!ally.burovoyBurrowActive && holdBotCover(ally)) continue;
         // If in artillery mode, countdown and skip normal AI movement/actions
         if (ally.artilleryMode) {
             ally.artilleryTimer = (ally.artilleryTimer || 0) - 1;
@@ -3611,6 +3746,7 @@ function updateAllyAI() {
                     if (dealt <= 0) continue;
                     e.hitFlashTime = Date.now();
                     // Apply strong disorientation/inversion + confusion so AI reacts
+                    if (e !== tank && !isDrone) getBotAI(e).beamDodgeSource = unit;
                     e.disoriented = Math.max(e.disoriented || 0, 60);
                     e.invertedControls = Math.max(e.invertedControls || 0, 120);
                     e.confused = Math.max(e.confused || 0, 90);
@@ -3768,7 +3904,7 @@ function updateAllyAI() {
             e.hitFlashTime = Date.now();
             // Knockback along beam direction (medium force) — use movement helper so collisions are respected
             const pushDist = 1.3;
-            const moved = moveSmallSteps(e, angle, pushDist);
+            const moved = moveSmallSteps(e, angle, pushDist, true);
             if (!moved) {
                 // If move failed and entity overlaps a blocking object (wall/box/barrel), rescue player to a free spot
                 const rect = { x: e.x, y: e.y, w: e.w, h: e.h };

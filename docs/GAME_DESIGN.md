@@ -6,7 +6,7 @@ Players can access the public game through [GitHub Pages](https://urakho.github.
 
 ## Battle modes and objectives
 
-The main menu shows a live free-for-all between four standard AI-controlled vehicles. The camera follows one bot and switches to a survivor when it is eliminated. A new fight starts when the round ends or when eight seconds pass without meaningful movement or a change in vehicle HP. The exhibition grants no rewards.
+The main menu shows the selected vehicle on a garage floor in its preview, with a live free-for-all between four standard AI-controlled vehicles behind the menu. The camera follows one bot and switches to a survivor when it is eliminated. A new fight starts when the round ends or when eight seconds pass without meaningful movement or a change in vehicle HP. The exhibition grants no rewards.
 
 Mode setup is in `startGame` in [src/main.js](../src/main.js), with spawning and map rules in [src/mode-map.js](../src/mode-map.js).
 
@@ -52,7 +52,7 @@ Representative implemented mechanics:
 | `buratino`, `musical`, `plasma` | Rocket barrages; wall ricochets; piercing plasma shots and an enhanced attack. |
 | `waterjet`, `air` | Water stream with damage and pushback; wind attacks that displace targets. |
 | `illuminat`, `electric` | Sustained beam and ground marks that can ignite; chain attacks and an area ultimate. |
-| `mirror`, `time`, `imitator` | Remembering incoming projectile types and shielding; returning to a recorded earlier position; temporary transformation. |
+| `mirror`, `time`, `imitator` | Remembering incoming projectile types and shielding; returning to a recorded earlier position; temporary transformation that preserves the absolute amount of missing HP when entering and leaving the copied form. |
 | `egyptian`, `burovoy` | Arrows and a pursuing curse swarm; contact drill damage/control suppression and temporary burrowing through obstacles. |
 | `robot`, `medical`, `mine` | Combat drones; healing allies/damaging enemies; placed explosive traps. |
 | `roman`, `spartan`, `kvant` | Ricocheting blade and banner-summoned legion; piercing spear and low-health speed change; transforming projectiles and an overload ability. |
@@ -112,7 +112,7 @@ When the player's death ends a battle in defeat, a one-second screen-filling exp
 
 ## AI and maps
 
-Both sides use bot difficulty based on the player's global trophy total at the start of each battle, including custom maps. The tiers start at 0, 100, 500, 1000, 1500, 2000, 3000, and 5000. At lower tiers bots notice incoming shots later, sometimes skip a dodge or make a shorter sidestep, and may close in too far with a ranged weapon. Beginners in close-range vehicles are more prone to dodging than other beginners. Tactical use of cover starts at 1000, and squad coordination in One Against All starts at 1500. Bots can pass up an ability or misjudge the timing of a charged attack more often at lower tiers. At 5000 and above bots use full accuracy and tactics. Obstacle navigation and weapon stats follow the same rules at every tier.
+Both sides use bot difficulty based on the player's global trophy total at the start of each battle, including custom maps. The tiers start at 0, 100, 500, 1000, 1500, 2000, 3000, and 5000. At lower tiers bots notice incoming shots later, sometimes skip a dodge or make a shorter sidestep, and may close in too far with a ranged weapon. Beginners in close-range vehicles are more prone to dodging than other beginners. Tactical use of cover starts at 1000, and squad coordination in One Against All starts at 1500. Bots can pass up an ability or misjudge the timing of a charged attack more often at lower tiers. At 5000 and above bots use full accuracy and tactics. Obstacle navigation and weapon stats follow the same rules at every tier. Bots also react to hostile sustained beams and water streams according to their dodge difficulty. In duels, bots prioritize moving inward before approaching the shrinking boundary.
 
 Starting at 10000 global trophies, one hostile bot at a time can intercept the player. It uses the player's last observed movement to choose a point ahead that both hulls can reach, and only commits if it can get there first. The bot resumes its usual behavior when it arrives, the prediction expires, or the player's observed movement takes them off that route.
 

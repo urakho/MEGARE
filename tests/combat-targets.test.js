@@ -2560,3 +2560,115 @@ test('a direct shot detonates an already burning barrel immediately', () => {
         assert.equal(battle.objects.includes(pending), false, type);
     }
 });
+
+test('bots evade hostile sustained beams without any projectile in flight', () => {
+    for (const active of ['beamActive', 'waterjetActive']) {
+        const battle = makeBattle();
+        vm.runInContext(bot, battle);
+        battle.GameTerrain.movementSpeed = speed => speed;
+        Object.assign(battle.tank, { x: 200, y: 280, turretAngle: 0, [active]: true });
+        const unit = { x: 350, y: 280, w: 38, h: 38, hp: 300, team: 1, speed: 3, dodgeAccuracy: 1 };
+        battle.enemies.push(unit);
+        assert.equal(battle.tryDodgeIncoming(unit), true);
+        assert.notEqual(unit.y, 280);
+        assert.equal(battle.bullets.length, 0);
+    }
+});
+
+test('duel bots move away from a shrinking edge and reject outward steps', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.currentMode = 'duel';
+    battle.duelState = { minX: 300, minY: 100, maxX: 800, maxY: 800 };
+    const unit = { x: 285, y: 350, w: 38, h: 38, hp: 300, team: 1, speed: 3 };
+    battle.enemies.push(unit);
+    assert.equal(battle.moveSmallSteps(unit, Math.PI, 3), false);
+    assert.equal(battle.moveBotFromDuelEdge(unit), true);
+    assert.ok(unit.x > 285);
+});
+
+test('imitator returns with absolute missing HP and can die on reverting', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    for (const [hp, expected] of [[400,150],[200,0]]) {
+        const unit = { tankType: 'normal', maxHp: 500, hp, originalMaxHp: 250,
+            imitatorActive: true, imitatorTimer: 1, _botImitatorSpeed: 3 };
+        battle.tickBotAbility(unit);
+        assert.equal(unit.maxHp, 250);
+        assert.equal(unit.hp, expected);
+        assert.equal(unit.tankType, 'imitator');
+    }
+});
+
+test('player imitator preserves missing HP on copying and on returning', () => {
+    const battle = makeBattle();
+    battle.tankType = 'imitator';
+    Object.assign(battle.tank, { maxHp: 250, hp: 150 });
+    battle.enemies.push({ x: 600, y: 500, w: 38, h: 38, alive: true, tankType: 'normal' });
+    battle.keys = { KeyE: true };
+    battle.setTankSpeed = () => {};
+    battle.setTankHP = type => {
+        battle.tank.maxHp = type === 'imitator' ? 250 : 500;
+        battle.tank.hp = battle.tank.maxHp;
+    };
+    const begin = main.indexOf("        if (tankType === 'imitator' && !tank.imitatorActive)");
+    const end = main.indexOf('        if (tank.imitatorCooldown > 0) tank.imitatorCooldown--;', begin);
+    assert.ok(begin >= 0 && end > begin);
+    vm.runInContext('function tickImitator() {' + main.slice(begin, end) + '}', battle);
+    battle.tickImitator();
+    assert.equal(battle.tank.hp, 400);
+    assert.equal(battle.tank.maxHp, 500);
+    battle.tank.hp = 200;
+    battle.tank.imitatorTimer = 1;
+    battle.tickImitator();
+    assert.equal(battle.tank.hp, 0);
+    assert.equal(battle.tank.maxHp, 250);
+    assert.equal(battle.tankType, 'imitator');
+});
+
+test('tracked beams cause a sustained retreat past their damage range', () => {
+    for (const active of ['beamActive', 'waterjetActive']) {
+        const battle = makeBattle();
+        vm.runInContext(bot, battle);
+        battle.GameTerrain.movementSpeed = speed => speed;
+        Object.assign(battle.tank, { x: 200, y: 280, turretAngle: 0, [active]: true });
+        const unit = { x: 350, y: 280, w: 38, h: 38, hp: 300, team: 1, speed: 3, dodgeAccuracy: 1 };
+        battle.enemies.push(unit);
+        for (let tick = 1; tick <= 90; tick++) {
+            battle.window.frameCount = tick;
+            battle.tank.turretAngle = battle.botAngle(battle.botCenter(battle.tank), battle.botCenter(unit));
+            battle.tryDodgeIncoming(unit);
+        }
+        const range = active === 'beamActive' ? 300 : 282;
+        assert.ok(battle.botDistance(battle.botCenter(unit), battle.botCenter(battle.tank)) > range + unit.w / 2);
+    }
+});
+
+test('a bot struck by the Illuminat beam escapes even after missing its initial dodge', () => {
+    const battle = makeBattle();
+    vm.runInContext(bot, battle);
+    battle.GameTerrain.movementSpeed = speed => speed;
+    battle.setBattleBotDifficulty(0);
+    Object.assign(battle.tank, { x: 200, y: 280, turretAngle: 0,
+        beamActive: true, beamStart: Date.now(), beamIntensity: 1, beamCooldown: 0 });
+    const unit = { x: 350, y: 280, w: 38, h: 38, hp: 300, team: 1,
+        alive: true, tankType: 'normal', speed: 3, dodgeAccuracy: 1 };
+    battle.enemies.push(unit);
+    const start = bot.indexOf('    function updateUnitBeam(unit, targets) {');
+    const end = bot.indexOf('    // Illuminat beam logic (Player)', start);
+    vm.runInContext(bot.slice(start, end), battle);
+    battle.updateUnitBeam(battle.tank, [unit]);
+    assert.ok(unit.hp < 300);
+    assert.ok(unit.disoriented > 0);
+    assert.equal(battle.getBotAI(unit).beamDodgeSource, battle.tank);
+    Object.assign(battle.getBotAI(unit), { beamDodgeAllowed: false, beamDodgeRollUntil: 100 });
+    battle.window.frameCount = 1;
+    assert.equal(battle.tryDodgeIncoming(unit), true);
+    assert.ok(unit.x !== 350 || unit.y !== 280);
+});
+
+test('player beam damage is applied only by the shared beam update', () => {
+    assert.equal(physics.includes('Math.cos(tank.beamAngle) * beamLength'), false);
+    assert.ok(bot.includes('function updateUnitBeam(unit, targets)'));
+});

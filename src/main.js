@@ -4943,16 +4943,16 @@ function update() {
                         if (!validCopyTypes.includes(copiedType)) {
                             copiedType = 'normal'; // Default to normal tank if invalid
                         }
-                        const copiedMaxHp = tankMaxHpByType[copiedType] || 300;
+                        const missingHp = Math.max(0, tank.maxHp - tank.hp);
                         tank.imitatorActive = true;
                         tank.imitatorTimer = 300; // 5 seconds at 60fps
                         tank.imitatorCooldown = 60 * 15; // 15 second cooldown
                         tank.originalTankType = 'imitator';
-                        tank.originalMaxHp = 250;
+                        tank.originalMaxHp = tank.maxHp;
                         tankType = copiedType;
                         setTankSpeed(tankType);
                         setTankHP(tankType);
-                        tank.hp = tank.maxHp; // Transform to full HP of copied tank
+                        tank.hp = Math.max(0, tank.maxHp - missingHp);
                         // Initialize mech energy when copying mechs
                         if (copiedType === 'mechDiy') {
                             const _eUpgLvl = (typeof getTankUpgrade === 'function') ? getTankUpgrade('mechDiy', 'energy') : 0;
@@ -4992,11 +4992,12 @@ function update() {
             tank.imitatorTimer--;
             if (tank.imitatorTimer <= 0) {
                 // Revert to imitator form
+                const missingHp = Math.max(0, tank.maxHp - tank.hp);
                 tank.imitatorActive = false;
                 tankType = tank.originalTankType || 'imitator';
                 setTankSpeed(tankType);
                 setTankHP(tankType);
-                tank.hp = tank.maxHp; // Revert to full HP
+                tank.hp = Math.max(0, tank.maxHp - missingHp);
                 // Clean up any copied-type state
                 tank.mirrorShieldActive = false;
                 tank.mirrorShieldTimer = 0;
@@ -5554,7 +5555,7 @@ function update() {
             if (zone.life <= 0) { medicalZones.splice(zi, 1); continue; }
 
             // Heal player if in range and same team
-            if (combatTeamsMatch(zone.team, tank.team)) {
+            if (tank.alive !== false && tank.hp > 0 && combatTeamsMatch(zone.team, tank.team)) {
                 const dx = (tank.x + tank.w/2) - zone.x;
                 const dy = (tank.y + tank.h/2) - zone.y;
                 const dist = Math.hypot(dx, dy);
@@ -5565,7 +5566,7 @@ function update() {
 
             // Heal allies in zone
             for (const a of allies) {
-                if (!a.alive) continue;
+                if (!a.alive || a.hp <= 0) continue;
                 if (!combatTeamsMatch(a.team, zone.team)) continue; // Don't heal enemies
                 const dx = (a.x + a.w/2) - zone.x;
                 const dy = (a.y + a.h/2) - zone.y;
