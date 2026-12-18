@@ -50,15 +50,27 @@ test('container slot and cosmetic tables total 100 percent', () => {
     assert.deepEqual(Array.from(configs.alpha.backgrounds), [50, 50]);
 });
 
-test('rare backgrounds resolve local PNG artwork and moved menu assets are present', () => {
+test('every background drop registers generated artwork, and menu assets are present', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
     const { ctx } = setup();
     const backgrounds = vm.runInContext('CONTAINER_RARE_BACKGROUNDS', ctx);
+    const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'profile-background-art.js'), 'utf8');
+    const drawing = new Proxy({}, { get(target, key) {
+        if (key in target) return target[key];
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+        return () => {};
+    } });
+    let generatedStyle = '';
+    const canvas = { getContext: () => drawing, toDataURL: type => 'data:' + type + ';base64,reward' };
+    vm.runInNewContext(source, { document: {
+        createElement: tag => tag === 'canvas' ? canvas : {},
+        head: { appendChild: style => { generatedStyle = style.textContent; } }
+    } });
     for (const name of backgrounds) {
-        const file = path.join(__dirname, '..', 'pictures', 'png', 'rare-backgrounds', name + '.png');
-        assert.ok(fs.existsSync(file), name);
-        assert.equal(fs.readFileSync(file).subarray(1, 4).toString(), 'PNG', name);
-        assert.ok(css.includes('pictures/png/rare-backgrounds/' + name + '.png'), name);
+        assert.ok(generatedStyle.includes('.profile-bg--' + name + '{--rare-art:url("data:image/jpeg'), name);
+    }
+    for (const name of vm.runInContext('CONTAINER_ORDINARY_BACKGROUNDS', ctx)) {
+        assert.ok(generatedStyle.includes('.profile-bg--' + name + '{--ordinary-art:url("data:image/jpeg'), name);
     }
     for (const file of ['currency-coin.svg', 'currency-gem.svg', 'currency-part.svg', 'currency-token.svg', 'currency-trophy.svg']) {
         assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'svg', file)));
@@ -146,7 +158,7 @@ test('glitch artwork renders in the shop and opening flow', () => {
     ctx.window.ContainerArt.hideShop();
 });
 
-test('league container art uses its league color and the next normal opening resets it', () => {
+test('mini containers keep the shop palette while other league containers use their league color', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
     const colors = [];
     const drawing = new Proxy({}, { get(target, key) {
@@ -158,12 +170,17 @@ test('league container art uses its league color and the next normal opening res
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
-    ctx.window.ContainerArt.showFlow('mini', '#c35b70');
+    ctx.window.ContainerArt.showFlow('bronze', '#c35b70');
     assert.ok(colors.includes('#c35b70'));
     ctx.window.ContainerArt.hideFlow();
     colors.length = 0;
     ctx.window.ContainerArt.showFlow('mini');
     assert.ok(!colors.includes('#c35b70'));
+    const paidColors = colors.splice(0).filter(color => typeof color === 'string');
+    assert.ok(paidColors.length > 0);
+    ctx.window.ContainerArt.hideFlow();
+    ctx.window.ContainerArt.showFlow('mini', '#c35b70');
+    assert.deepEqual(colors.filter(color => typeof color === 'string'), paidColors);
 });
 
 test('glitch false reveal never awards the false resource', () => {
@@ -286,11 +303,11 @@ test('cosmetic reward screen applies the category color and icon backdrop', () =
 test('drop animation shows only mystery slots and stops on cleanup', () => {
     const timers = new Map();
     let nextId = 0, finished = false;
-    const createNode = () => ({ style: {}, children: [], attrs: {}, classList: {
+    const createNode = () => ({ style: { setProperty() {} }, children: [], attrs: {}, classList: {
         values: [], add(...names) { this.values.push(...names); }, remove() {}
     }, setAttribute(name, value) { this.attrs[name] = value; }, appendChild(child) { this.children.push(child); } });
     const area = createNode();
-    const ctx = vm.createContext({ containerDropArea: area, document: {
+    const ctx = vm.createContext({ window: {}, containerDropArea: area, document: {
         querySelector: () => null, createElement: createNode
     }, setTimeout: fn => { timers.set(++nextId, fn); return nextId; },
     clearTimeout: id => timers.delete(id), requestAnimationFrame: fn => fn(),
@@ -305,15 +322,15 @@ test('drop animation shows only mystery slots and stops on cleanup', () => {
     assert.equal(area.children[0].title, undefined);
     assert.equal(area.children[0].attrs['data-label'], undefined);
     assert.ok(!area.children[0].classList.values.includes('container-drop-item--epic'));
-    const firstTimer = timers.entries().next().value;
-    timers.delete(firstTimer[0]); firstTimer[1]();
     const tank = area.children[1];
     assert.ok(!tank.classList.values.includes('container-drop-item--chromatic'));
     assert.equal(tank.textContent, '?');
     assert.equal(tank.title, undefined);
     assert.equal(tank.attrs['data-label'], undefined);
+    const [finish] = timers.values();
     ctx.clearContainerDropTimers();
     assert.equal(timers.size, 0);
+    finish();
     assert.equal(finished, false);
 });
 

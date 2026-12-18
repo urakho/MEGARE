@@ -27,6 +27,8 @@
     let openedAt = 0;
     let animationId = null;
     let lastPaint = 0;
+    const openingDuration = 1140;
+    const clamp = value => Math.max(0, Math.min(1, value));
 
     function polygon(ctx, points, fill, stroke, width = 1) {
         ctx.beginPath();
@@ -698,19 +700,78 @@
         ctx.restore();
     }
 
-    function paint(canvas, type, now, open = 0, leagueTheme = null) {
+    function drawOpeningFloor(ctx, theme, energy) {
+        ctx.save();
+        glow(ctx, 120, 126, 104, theme.glow, .10 + .21 * energy);
+        ctx.strokeStyle = `rgba(${theme.glow},${.17 + .21 * energy})`;
+        ctx.lineWidth = 1;
+        for (const [width, height] of [[103, 20], [88, 15], [68, 11]]) {
+            ctx.beginPath();
+            ctx.ellipse(120, 171, width, height, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        for (const side of [-1, 1]) {
+            line(ctx, 120 + side * 71, 166, 120 + side * 107, 171, `rgba(${theme.glow},.36)`, 1.5);
+        }
+        ctx.restore();
+    }
+
+    function drawOpeningRelease(ctx, type, theme, elapsed) {
+        const progress = clamp((elapsed - 275) / 710);
+        const x = type === 'mechParts' ? 120 : 84;
+        const y = type === 'mechParts' ? 94 : 132;
+        if (elapsed < 310) {
+            const unlock = Math.sin(Math.PI * clamp((elapsed - 105) / 205));
+            for (const offset of [-13, 13]) {
+                glow(ctx, x + offset, y - 3, 14, theme.glow, .48 * unlock);
+                star(ctx, x + offset, y - 3, 2, theme.rim, .74 * unlock);
+            }
+        }
+        if (progress <= 0 || progress >= 1) return;
+        const flash = (1 - progress) ** 2;
+        const spread = 1 - (1 - progress) ** 2;
+        ctx.save();
+        glow(ctx, x, y, 25 + 47 * spread, theme.glow, .63 * flash);
+        ctx.strokeStyle = `rgba(${theme.glow},${.70 * flash})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 9 + 59 * spread, 4 + 29 * spread, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 20; i++) {
+            const angle = -Math.PI * (.14 + ((i * 17) % 23) / 25);
+            const distance = (28 + (i * 19) % 76) * spread;
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance + 28 * progress ** 2;
+            ctx.globalAlpha = (1 - progress) * (.50 + (i % 3) * .15);
+            line(ctx, x + dx * .86, y + dy * .86, x + dx, y + dy, i % 4 === 0 ? '#fff4cf' : theme.rim, i % 3 === 0 ? 2 : 1);
+        }
+        ctx.restore();
+    }
+
+    function paint(canvas, type, now, open = 0, leagueTheme = null, elapsed = null) {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         const theme = leagueTheme || themes[type] || themes.bronze;
         const time = now / 1000;
         ctx.setTransform(canvas.width / 240, 0, 0, canvas.height / 200, 0, 0);
         ctx.clearRect(0, 0, 240, 200);
+        if (canvas === flow) drawOpeningFloor(ctx, theme, open);
         if (type === 'mechParts') glow(ctx, 120, 102, 100, theme.glow, 0.18);
         for (let i = 0; i < 7; i++) {
             const phase = time * (0.35 + i * 0.04) + i * 1.8;
             const x = 42 + ((i * 31 + Math.sin(phase) * 12 + 200) % 156);
             const y = 53 + ((i * 27 - time * (5 + i) + 4000) % 95);
             star(ctx, x, y, 2.2, theme.rim, 0.27 + 0.3 * Math.sin(phase) ** 2);
+        }
+        ctx.save();
+        if (elapsed !== null && !reduceMotion) {
+            const tension = Math.sin(Math.PI * clamp(elapsed / 260));
+            const release = clamp((elapsed - 240) / 560);
+            const recoil = Math.sin(release * Math.PI * 2) * (1 - release);
+            ctx.translate(120 + Math.sin(elapsed / 19) * tension * 1.5, 164 + 3 * tension - 10 * recoil);
+            ctx.rotate(.024 * recoil);
+            ctx.scale(1 + .024 * tension, 1 - .044 * tension + .017 * recoil);
+            ctx.translate(-120, -164);
         }
         if (type === 'mechParts') drawCrate(ctx, type, theme, time, open);
         else {
@@ -721,6 +782,8 @@
             drawCargoContainer(ctx, type, theme, time, open);
             ctx.restore();
         }
+        ctx.restore();
+        if (elapsed !== null && !reduceMotion) drawOpeningRelease(ctx, type, theme, elapsed);
         if (type === 'glitch') {
             ctx.save();
             ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 9);
@@ -739,10 +802,12 @@
             for (const canvas of visibleCards) paint(canvas, canvas.dataset.containerArt, now);
         }
         if (flowActive) {
+            const elapsed = flowStage === 'open' ? now - openedAt : null;
+            const slide = clamp((elapsed - 215) / 405);
             const open = flowStage === 'open'
-                ? (reduceMotion ? 1 : Math.min(1, Math.max(0, (now - openedAt) / 750)))
+                ? (reduceMotion ? 1 : 1 - (1 - slide) ** 3)
                 : 0;
-            paint(flow, flowType, now, open, flowLeagueTheme);
+            paint(flow, flowType, now, open, flowLeagueTheme, elapsed);
         }
     }
 
@@ -806,7 +871,7 @@
         flowActive = true;
         flowType = themes[type] ? type : 'bronze';
         flowLeagueTheme = null;
-        if (/^#[0-9a-f]{6}$/i.test(leagueColor || '')) {
+        if (flowType !== 'mini' && /^#[0-9a-f]{6}$/i.test(leagueColor || '')) {
             const rgb = [1, 3, 5].map(start => parseInt(leagueColor.slice(start, start + 2), 16));
             const shade = factor => '#' + rgb.map(channel => Math.round(channel * factor).toString(16).padStart(2, '0')).join('');
             flowLeagueTheme = { ...themes[flowType], base: shade(.48), light: shade(.85), dark: shade(.22), rim: leagueColor, glow: rgb.join(',') };
@@ -831,5 +896,5 @@
         }
     });
 
-    window.ContainerArt = { showShop, hideShop, setFlowStage, showFlow, hideFlow };
+    window.ContainerArt = { showShop, hideShop, setFlowStage, showFlow, hideFlow, openingDuration };
 })();

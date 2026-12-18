@@ -1,4 +1,4 @@
-﻿/**
+/**
  * КЛАССИЧЕСКИЕ ТАНКИ С ПРОЦЕДУРНЫМИ СТЕНАМИ
  * Логика: Генерация длинных препятствий с проверкой путей
  */
@@ -475,7 +475,7 @@ const BATTLE_TROPHY_REWARDS = {
     bossfight: { win: 40, bonus: 10, loss: 15 }
 };
 const BOSS_BONUS_TOKENS = 35;
-const CONTAINER_TOKEN_PRICES = { mini: 10, bronze: 40, glitch: 300, legendary: 350, mythic: 600, omega: 1000, alpha: 3000, mechParts: 300 };
+const CONTAINER_TOKEN_PRICES = { mini: 10, bronze: 40, glitch: 180, legendary: 220, mythic: 380, omega: 650, alpha: 2000, mechParts: 180 };
 function awardVictoryTokens(mode, bonus = false) {
     tokens += bonus ? BOSS_BONUS_TOKENS : (VICTORY_TOKEN_REWARDS[mode] || 0);
 }
@@ -3284,33 +3284,24 @@ function animateContainerDrops(rewards, done) {
     if (hintEl) hintEl.style.display = 'none';
     
     const dropCount = Math.max(rewards.length, 1);
-    const intervalMs = 360;
-    let dropped = 0;
-
-    const spawn = () => {
-        if (!containerDropActive) return;
-        if (dropped >= dropCount) {
-            const finishTimer = setTimeout(() => {
-                if (!containerDropActive) return;
-                containerDropActive = false;
-                containerDropArea.classList.remove('active');
-                if (hintEl) hintEl.style.display = '';
-                done();
-            }, 1000);
-            containerDropTimers.push(finishTimer);
-            return;
-        }
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (let i = 0; i < dropCount; i++) {
         const item = document.createElement('div');
-        item.className = 'container-drop-item container-drop-item--mystery';
+        item.className = 'container-drop-item container-drop-item--mystery visible';
         item.textContent = '?';
         item.setAttribute('aria-label', 'Неизвестная награда');
+        item.style.setProperty('--drop-delay', `${430 + i * 39}ms`);
+        item.style.setProperty('--drop-sway', `${(i - (dropCount - 1) / 2) * -7}px`);
         containerDropArea.appendChild(item);
-        requestAnimationFrame(() => item.classList.add('visible'));
-        dropped += 1;
-        containerDropTimers.push(setTimeout(spawn, intervalMs));
+    }
+    const finish = () => {
+        if (!containerDropActive) return;
+        clearContainerDropTimers();
+        if (hintEl) hintEl.style.display = '';
+        done();
     };
-
-    spawn();
+    if (reducedMotion) finish();
+    else containerDropTimers.push(setTimeout(finish, window.ContainerArt?.openingDuration ?? 1140));
 }
 
 function showContainerFlow(type) {
@@ -3439,6 +3430,12 @@ function revealContainerStripReward(reward, index) {
     item.title = reward.desc || '';
 }
 
+function showContainerBackgroundPreview(icon, reward) {
+    if (!icon) return;
+    icon.classList.add('reward-background-preview');
+    icon.innerHTML = `<span class="profile-preview reward-background-scene profile-bg--${reward.background}" aria-hidden="true"></span>`;
+}
+
 function showContainerRewards(rewards, index = 0, revealReal = false) {
     if (!rewards || index >= rewards.length) {
         closeContainerFlow();
@@ -3488,7 +3485,7 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
                 icon.classList.add('cosmetic-reward-icon');
                 icon.innerHTML = profileAvatarMarkup(fake.avatar, 80);
             }
-            if (icon && fake.type === 'profileBackground') icon.innerHTML = '<span class="profile-background-option profile-bg--steel" style="display:inline-block;width:140px;height:80px"></span>';
+            if (fake.type === 'profileBackground') showContainerBackgroundPreview(icon, fake);
         }
         const fakeBox = document.querySelector('.reward-box');
         if (fakeBox) {
@@ -3547,7 +3544,7 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             icon.classList.add('cosmetic-reward-icon');
             icon.innerHTML = profileAvatarMarkup(reward.avatar, 80);
         }
-        if (icon && reward.type === 'profileBackground') icon.innerHTML = '<span class="profile-background-option profile-bg--' + reward.background + '" style="display:inline-block;width:140px;height:80px"></span>';
+        if (reward.type === 'profileBackground') showContainerBackgroundPreview(icon, reward);
         revealContainerStripReward(reward, index);
     } else {
         showReward(reward.type, reward.amount, reward.desc || '', null, { inline: true });
@@ -3561,11 +3558,14 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
         if (reward.jackpot && !reducedMotion && amount && desc) {
             const finalAmount = amount.textContent;
             const finalDesc = desc.textContent;
+            const pile = document.getElementById('rewardIcon')?.querySelector?.('.reward-pile');
+            pile?.classList.add('reward-pile--pending');
             amount.textContent = '???';
             desc.textContent = 'Раскрываем награду...';
             btn.disabled = true;
             window.rewardRevealTimer = setTimeout(() => {
                 window.rewardRevealTimer = null;
+                pile?.classList.remove('reward-pile--pending');
                 amount.textContent = finalAmount;
                 desc.textContent = finalDesc;
                 btn.disabled = false;
@@ -3966,13 +3966,15 @@ function showReward(type, amount, desc, tankType = null, options = {}) {
     if (type === 'coins') titleColor = '#f1c40f';
     else if (type === 'gems') titleColor = '#2ecc71';
     else if (type === 'parts') titleColor = '#95a5a6';
+    else if (type === 'tokens') titleColor = '#64c9ec';
     else if (type === 'tank' && rewardGradient) {
         // Use the second color of the gradient for text as it's usually solid
         titleColor = rewardGradient[1];
     }
     if (isChromaticRewardTank) titleColor = '#00ffcc';
 
-    const defaultTitle = type === 'coins' ? 'МОНЕТЫ!' : type === 'gems' ? 'ГЕМЫ!' : type === 'parts' ? 'ДЕТАЛИ!' : isMechReward ? 'НОВЫЙ МЕХ!' : 'НОВЫЙ ТАНК!';
+    const currencyTitles = { coins: 'МОНЕТЫ!', gems: 'ГЕМЫ!', parts: 'ДЕТАЛИ!', tokens: 'ЖЕТОНЫ!' };
+    const defaultTitle = currencyTitles[type] || (isMechReward ? 'НОВЫЙ МЕХ!' : 'НОВЫЙ ТАНК!');
     const iconTextFallback = type === 'coins' ? '💰' : type === 'gems' ? '💎' : type === 'parts' ? '🔧' : '🏆';
     const resolvedTitle = customTitle || defaultTitle;
     const resolvedIcon = customIcon || iconTextFallback;
@@ -3993,8 +3995,12 @@ function showReward(type, amount, desc, tankType = null, options = {}) {
     // Explicitly reset shadow to the CSS default (or clear inline 'none' from previous calls)
     title.style.textShadow = ''; 
 
-    const currencyKind = { coins: 'coin', gems: 'gem', parts: 'part', trophies: 'trophy' }[type];
-    if (currencyKind) {
+    const currencyKind = { coins: 'coin', gems: 'gem', parts: 'part', tokens: 'token', trophies: 'trophy' }[type];
+    const pile = window.rewardPileMarkup?.(currencyKind, amount);
+    if (pile) {
+        icon.classList.add('reward-icon--pile');
+        icon.innerHTML = pile;
+    } else if (currencyKind) {
         icon.classList.add('currency-reward', `currency-icon--${currencyKind}`);
         icon.setAttribute('role', 'img');
         icon.setAttribute('aria-label', resolvedTitle);
@@ -6394,20 +6400,20 @@ function claimTrophyReward(index) {
             break;
         case 'coins':
             coins += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} монет`, '<span class="currency-icon currency-icon--coin" style="width:120px;height:120px"></span>');
+            showTrophyRoadReward(reward, `+${reward.amount} монет`, window.rewardPileMarkup?.('coin', reward.amount));
             break;
         case 'gems':
             gems += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} гемов`, '<span class="currency-icon currency-icon--gem" style="width:120px;height:120px"></span>');
+            showTrophyRoadReward(reward, `+${reward.amount} гемов`, window.rewardPileMarkup?.('gem', reward.amount));
             break;
         case 'tokens':
             tokens += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} жетонов`, '<span class="currency-icon currency-icon--token" style="width:120px;height:120px"></span>');
+            showTrophyRoadReward(reward, `+${reward.amount} жетонов`, window.rewardPileMarkup?.('token', reward.amount));
             break;
         case 'avatar':
             if (_isAvatarUnlocked(reward.avatar)) {
                 gems += 50;
-                showTrophyRoadReward(reward, 'Иконка уже открыта · 50 гемов', '<span class="currency-icon currency-icon--gem" style="width:120px;height:120px"></span>');
+                showTrophyRoadReward(reward, 'Иконка уже открыта · 50 гемов', window.rewardPileMarkup?.('gem', 50));
             } else {
                 _unlockAvatar(reward.avatar);
                 showTrophyRoadReward(reward, reward.reward, profileAvatarMarkup(reward.avatar, 190));
@@ -6436,7 +6442,7 @@ function claimTrophyReward(index) {
             if (unlockedTanks.includes(reward.tank)) {
                 // Already has tank, give gems as compensation
                 gems += reward.compensation;
-                showTrophyRoadReward(reward, `Танк уже открыт · ${reward.compensation} гемов`, '<span class="currency-icon currency-icon--gem" style="width:120px;height:120px"></span>');
+                showTrophyRoadReward(reward, `Танк уже открыт · ${reward.compensation} гемов`, window.rewardPileMarkup?.('gem', reward.compensation));
             } else {
                 unlockedTanks.push(reward.tank);
                 // Show tank reward modal like in shop
@@ -7069,7 +7075,7 @@ window.confirmChoice = function() {
     // Process as a tank reward by default
     if (unlockedTanks.includes(chosenOption)) {
          gems += 50; // Compensation
-         showTrophyRoadReward(choiceRewardData, 'Танк уже открыт · 50 гемов', '<span class="currency-icon currency-icon--gem" style="width:120px;height:120px"></span>');
+         showTrophyRoadReward(choiceRewardData, 'Танк уже открыт · 50 гемов', window.rewardPileMarkup?.('gem', 50));
     } else {
          unlockedTanks.push(chosenOption);
          const tData = (window.tankDescriptions && window.tankDescriptions[chosenOption]) ? window.tankDescriptions[chosenOption] : {name: chosenOption};
@@ -7457,51 +7463,57 @@ const PROFILE_AVATAR_TIERS = {
     ]
 };
 
-// Small SVG effects animate independently above the illustrated icon.
-const ANIMATED_AVATAR_ART = {
-    'animated:flame': '<g class="avatar-embers" fill="#ffe59a"><path d="M13 19l2-5 2 5-2 3z"/><path d="M51 24l2-5 2 5-2 3z"/><circle cx="20" cy="11" r="1.5"/></g><g class="avatar-embers-late" fill="#ff9b46"><circle cx="12" cy="39" r="1.5"/><circle cx="51" cy="37" r="1.3"/></g>',
-    'animated:lightning': '<path class="avatar-electric" d="M10 29l4-2-2-3 5-4M50 38l4-2-2-3 4-4M45 10l2 3-3 2 2 3" fill="none" stroke="#c8faff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle class="avatar-pulse" cx="15" cy="44" r="1.4" fill="#fff"/>',
-    'animated:vortex': '<g class="avatar-orbit" fill="#f6e7ff"><path d="M32 5l1.4 3.6L37 10l-3.6 1.4L32 15l-1.4-3.6L27 10l3.6-1.4z"/><circle cx="51" cy="39" r="1.7"/><circle cx="13" cy="35" r="1"/></g>',
-    'animated:crystal': '<g class="avatar-crystal-spark" fill="#fff"><path d="M47 12l1.4 4.5L53 18l-4.6 1.5L47 24l-1.4-4.5L41 18l4.6-1.5z"/><path d="M17 39l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>',
-    'animated:robot': '<g class="avatar-robot-eyes" fill="#caffff"><ellipse cx="26" cy="31" rx="3" ry="2"/><ellipse cx="39" cy="31" rx="3" ry="2"/></g><circle class="avatar-pulse" cx="48" cy="16" r="2" fill="#ffd27c"/>',
-    'animated:comet': '<g class="avatar-comet-trail" fill="none" stroke="#a8f4ff" stroke-width="2" stroke-linecap="round"><path d="M8 42l9-6M9 51l8-5M14 57l5-3"/></g><g class="avatar-comet-spark" fill="#fff5bf"><path d="M13 15l1.4 4L18 20l-3.6 1.4L13 25l-1.4-3.6L8 20l3.6-1z"/><path d="M49 47l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>',
-    'animated:lion': '<g class="avatar-pulse" fill="#ffe899"><path d="M12 16l2-5 2 5-2 5zM51 20l2-4 2 4-2 4z"/></g><g class="avatar-embers-late" fill="#ffbf59"><circle cx="13" cy="42" r="1"/><circle cx="51" cy="39" r="1.3"/></g>',
-    'animated:ghost': '<g class="avatar-wisps" fill="none" stroke="#d4a8ff" stroke-width="1.5" stroke-linecap="round"><path d="M13 29c-3-3 3-5 0-8"/><path d="M51 45c3-3-3-5 0-8"/></g><circle class="avatar-pulse" cx="13" cy="17" r="1.3" fill="#ebd7ff"/>',
-    'animated:snowflake': '<g class="avatar-orbit" fill="#e1faff"><circle cx="12" cy="32" r="1.5"/><circle cx="52" cy="32" r="1.5"/><path d="M32 6l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g><g class="avatar-frost" fill="#d5faff"><circle cx="16" cy="12" r="1"/><circle cx="48" cy="50" r="1.4"/></g>',
-    'animated:toxic': '<g class="avatar-bubbles" fill="none" stroke="#caff70" stroke-width="1.5"><circle cx="13" cy="28" r="2"/><circle cx="51" cy="37" r="2.5"/></g><g class="avatar-bubbles-late" fill="#caff70"><circle cx="16" cy="39" r="1.3"/><circle cx="50" cy="25" r="1.5"/></g>',
-    'animated:dragon': '<g class="avatar-dragon-sparks" fill="#ffbc52"><path d="M48 45l3-5 1 4 4 1-4 2z"/><circle cx="53" cy="36" r="1.5"/><circle cx="46" cy="50" r="1"/></g>',
-    'animated:crown': '<g class="avatar-crystal-spark" fill="#fff4b3"><path d="M51 12l1.5 4.5L57 18l-4.5 1.5L51 24l-1.5-4.5L45 18l4.5-1.5z"/></g><g class="avatar-crown-glint" fill="#fff8d5"><path d="M12 22l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>'
+const AVATAR_PALETTES = {
+    flame: ['#fff28a','#ff7b27','#9e293d'], lightning: ['#ecffff','#7cd3ff','#3556b2'],
+    vortex: ['#eff4ff','#a972f7','#311b70'], crystal: ['#e9ffff','#53d8ef','#2445a4'],
+    robot: ['#e4fbff','#7fa9b5','#30475b'], comet: ['#ecffff','#62d6f6','#3e51b7'],
+    lion: ['#ffe3a1','#e29338','#79381f'], ghost: ['#fff6f8','#c6a5fa','#6450a1'],
+    snowflake: ['#f4ffff','#9ce4ff','#4f83bd'], toxic: ['#f4ffbd','#9bdf58','#437d46'],
+    dragon: ['#ffe16b','#df6556','#772d57'], crown: ['#fff3b1','#e4aa47','#9b542a'],
+    phoenix: ['#fff39c','#ff9441','#ae3949'], tiger: ['#ffe4af','#f3a14e','#9e4f35'],
+    owl: ['#d9f7ff','#81a9d3','#435d8b'], golem: ['#c9e1e8','#8298a5','#35495c'],
+    serpent: ['#d8ffe7','#79dba2','#24786d'], eye: ['#f8cbff','#a66aee','#492778']
 };
-const ANIMATED_AVATAR_OFFSETS = [[-4.6,-4.6], [0,-4.9], [4.8,-6.7], [-3.9,1], [0.4,2.6], [3.6,2], [-3.3,-1.2], [-0.3,-2.1], [3.3,-1], [-3.1,2.2], [0.3,2], [3.3,2.6]];
+let avatarArtSerial = 0;
+
+// Each illustration has its own silhouette, lighting, and moving parts.
+const AVATAR_MOTION_ART = {
+    flame: '<path fill="#682939" d="M33 59C13 59 5 46 10 30c2-8 10-12 10-20 5 4 8 9 8 15C40 12 34 6 39 3c3 14 17 21 18 34 1 13-9 22-24 22z"/><path fill="body" stroke="#f47743" stroke-width=".8" d="M31 56C16 56 10 46 13 33c2-7 9-10 9-17 5 5 6 10 5 15 11-7 15-17 13-22 7 9 15 17 14 28-1 12-9 19-23 19z"/><path class="av-flame" fill="#fff0a5" d="M32 53c-9 0-14-8-10-15 2-3 4-4 5-8 2 3 3 6 2 9 6-3 9-7 10-11 3 5 6 11 4 17-2 5-6 8-11 8z"/><circle class="av-rise" cx="48" cy="20" r="2.2" fill="#ffe79d"/>',
+    lightning: '<path fill="#1c2a63" stroke="#4f7ed0" stroke-width="1.2" d="M37 2 7 36h22l-7 26 37-41H36z"/><path fill="body" stroke="#dbf7ff" stroke-width=".8" d="M35 6 13 32h21l-7 23 26-30H33z"/><path fill="#fff9d9" class="av-zap" d="m35 6-15 22 15-1-6 16 17-18H33z"/><g class="av-zap" fill="none" stroke="#aef6ff" stroke-width="2" stroke-linecap="round"><path d="m50 7-5 5 8 4-3 6M13 39l-5 5 6 3-4 7"/><path d="m48 43 7-4-1 8 4 2"/></g>',
+    vortex: '<circle cx="32" cy="32" r="26" fill="#1f204e" stroke="#7157bf" stroke-width="1.3"/><circle cx="32" cy="32" r="21" fill="#302666"/><g class="av-spin" fill="none" stroke-linecap="round"><path d="M32 9C55 11 61 38 43 48 27 57 13 42 20 30c4-7 13-8 17-2" stroke="body" stroke-width="6"/><path d="M32 55C9 53 3 27 21 16c15-9 30 6 23 18-4 7-13 8-17 2" stroke="#60dfef" stroke-width="4"/><path d="M18 13 13 18m33 31 5-5" stroke="#f8f1ff" stroke-width="2"/></g><circle cx="32" cy="32" r="7" fill="#21194d"/><circle cx="32" cy="32" r="3.5" fill="#edfcff"/>',
+    crystal: '<path fill="#193a7b" stroke="#5caaed" stroke-width="1.4" d="M32 3 54 23l-6 27-16 12-16-12-6-27z"/><path fill="body" d="m32 5 20 18-20 7-20-7z"/><path fill="#4086d6" d="m12 23 20 7v29L18 48z"/><path fill="#2450aa" d="m52 23-20 7v29l14-11z"/><path fill="#b1f8ff" d="M32 5 40 23 32 30l-8-7z"/><path fill="#77dcf8" d="m24 23 8 7-4 23-8-8z"/><path d="M32 5 12 23m20 7v28m0-28 20-7" stroke="#b6edff" fill="none" stroke-width=".9"/><path class="av-sweep" d="m19 35 22-18 3 4-23 20z" fill="#fff"/>',
+    robot: '<path fill="#18283b" d="M11 23 18 14h27l8 9v26l-8 10H19L11 49z"/><path fill="body" stroke="#d4edf1" stroke-width=".8" d="M13 24 20 16h23l8 8v24l-7 9H20l-7-9z"/><path fill="#355269" d="M16 28h32v16l-5 4H21l-5-4z"/><rect x="19" y="30" width="26" height="14" rx="4" fill="#112b47"/><path d="M21 49h22m-19 3h16" stroke="#526b77" stroke-width="1.8"/><g class="av-blink" fill="#a5fff0"><rect x="23" y="34" width="6.5" height="5" rx="1.8"/><rect x="35" y="34" width="6.5" height="5" rx="1.8"/></g><path d="M31 16V9" stroke="#a5c8d6" stroke-width="3"/><circle cx="31" cy="8" r="4" fill="#d9e8ee"/><circle class="av-zap" cx="31" cy="8" r="2.5" fill="#ffdf73"/><path fill="#d5eced" d="M20 16h23l-2 4H22z"/>',
+    comet: '<path class="av-trail" fill="#5149aa" d="M4 57 20 28l17-13 11 18L12 58l10-14z"/><path class="av-trail" fill="#68c8ff" d="m6 55 27-36 12 12-27 19 5-9z"/><path class="av-trail" fill="#d2fbff" d="m16 48 20-25 6 7z"/><g class="av-flight"><circle cx="41" cy="21" r="14" fill="#3346a5"/><circle cx="41" cy="21" r="12.5" fill="body"/><path d="M32 20q0-8 9-10" stroke="#f2ffff" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="m46 23 4 1-1 4-5 1z" fill="#5289cf"/></g>',
+    lion: '<path fill="#43252a" d="m32 3 9 5 10-1 4 10 6 9-3 14-7 12-10 5-9 4-10-4-10-5-7-12-3-14 6-9 4-10 10 1z"/><path fill="body" d="m32 6 8 6 10-1 3 9 5 8-5 12-6 10-15 7-15-7-6-10-5-12 5-8 3-9 10 1z"/><path fill="#f6bd6b" stroke="#ba6c35" stroke-width="1.2" d="M17 22q-3-9 7-9l8 5 8-5q10 0 7 9l-2 22-13 12-13-12z"/><path fill="#fce1a4" d="M19 36q6-8 13-3 7-5 13 3v8l-13 8-13-8z"/><g class="av-blink" fill="#5b302c"><ellipse cx="24" cy="30" rx="3" ry="3.5"/><ellipse cx="40" cy="30" rx="3" ry="3.5"/></g><path fill="#6e3731" d="M27 37h10l-5 5z"/><path class="av-jaw" fill="#783d35" d="M24 43q8 6 16 0l-3 6H27z"/><path d="m26 20 6 4 6-4" stroke="#ffe6ac" fill="none" stroke-width="1.6"/>',
+    ghost: '<path fill="#53418e" d="M8 59V27a24 24 0 0 1 48 0v32l-8-7-8 7-8-7-8 7-8-7z"/><path fill="body" stroke="#e0ccff" stroke-width=".8" d="M10 55V27a22 22 0 0 1 44 0v28l-7-7-8 7-7-7-7 7-8-7z"/><path fill="#f1e5ff" d="M13 31q-1-17 17-23Q17 14 17 36z"/><g class="av-blink" fill="#39274f"><ellipse cx="24" cy="29" rx="4" ry="5"/><ellipse cx="40" cy="29" rx="4" ry="5"/></g><ellipse cx="32" cy="40" rx="4" ry="5" fill="#614875"/><circle cx="19" cy="38" r="2.5" fill="#e9abd9"/><circle cx="45" cy="38" r="2.5" fill="#e9abd9"/><path class="av-rise" stroke="#d4b9ff" fill="none" stroke-width="2" d="M6 45q-7-6 1-12m51 12q7-6-1-12"/>',
+    snowflake: '<g class="av-spin av-slow" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M32 4v56M8 18l48 28M8 46l48-28M25 10l7 8 7-8M25 54l7-8 7 8M10 29l10-3V15m34 20-10 3v11M10 35l10 3v11m34-20-10-3V15" stroke="#2d5d9c" stroke-width="6"/><path d="M32 5v54M9 18l46 28M9 46l46-28M25 11l7 8 7-8M25 53l7-8 7 8M11 28l9-2V16m33 20-9 2v10M11 36l9 2v10m33-20-9-2V16" stroke="body" stroke-width="3.8"/><path d="M32 7v10m0 30v10M10 18l9 5m26 15 9 6" stroke="#efffff" stroke-width="1.5"/></g><path fill="#daffff" d="m32 26 5 3v6l-5 3-5-3v-6z"/>',
+    toxic: '<path fill="#294e35" d="M32 7a22 22 0 0 1 16 37v11H16V44A22 22 0 0 1 32 7z"/><path fill="body" stroke="#d0eb79" stroke-width="1" d="M32 9a20 20 0 0 1 14 34v10H18V43A20 20 0 0 1 32 9z"/><path fill="#d7f383" d="M15 27q1-14 15-16L22 15l-4 13z"/><ellipse cx="24" cy="32" rx="5" ry="6" fill="#293c39"/><ellipse cx="40" cy="32" rx="5" ry="6" fill="#293c39"/><path fill="#293c39" d="m32 38 3.5 5h-7z"/><path d="M19 46h26m-19 0v7m6-7v7m6-7v7" fill="none" stroke="#55774d" stroke-width="2"/><g class="av-rise" fill="#a8ec6f" stroke="#e4ffb4" stroke-width=".9"><circle cx="51" cy="28" r="4"/><circle cx="11" cy="20" r="3"/></g>',
+    dragon: '<path fill="#472944" d="m9 10 15 9 5-14 9 14 9-4 9 11 3 12-16 7-11 13-18-8-7-13 6-14z"/><path fill="body" stroke="#ff9975" stroke-width=".8" d="m11 13 14 8 4-13 10 14 8-4 7 10 3 10-16 5-9 13-16-8-7-11 7-14z"/><path fill="#f09672" d="m38 36 19-3v7l-16 5-9 11-16-8 12-3z"/><path fill="#d34259" d="m15 23 10 7-7 6-8 1z"/><path fill="#fff09c" d="m34 25 12 2-5 5-7-2z"/><circle cx="40" cy="28" r="1.3" fill="#54263c"/><path fill="#ffe0aa" d="m46 40 3 4 2-5m-12 4 3 3 2-4z"/><path class="av-breath" fill="#fa7647" d="m55 33 9-5-1 7 2 5-10-1z"/><path class="av-breath" fill="#ffde73" d="m55 35 7-3-1 5z"/>',
+    crown: '<path fill="#693c2b" d="m8 14 15 12 9-20 9 20 15-12-7 39H15z"/><path fill="body" stroke="#f7d87a" stroke-width="1" d="m11 18 14 11 7-18 7 18 14-11-6 29H17z"/><path fill="#d38b35" d="M16 44h32v9H16z"/><path fill="#ffdb83" d="M17 45h30v3H17z"/><path fill="#ffe6ad" d="m32 11 7 18-7 7-7-7z"/><path fill="#a44584" stroke="#ffe0a0" stroke-width=".9" d="m32 31 6 7-6 7-6-7z"/><circle cx="12" cy="18" r="3" fill="#ffe69a"/><circle cx="52" cy="18" r="3" fill="#ffe69a"/><circle cx="32" cy="11" r="3" fill="#ffe69a"/><path class="av-sweep" stroke="#fff6d8" stroke-width="3" fill="none" d="m22 42 15-19"/>',
+    phoenix: '<path class="av-wing-left" fill="#963d4c" d="M31 35 6 28 1 9l25 10 8 11z"/><path class="av-wing-left" fill="body" d="M31 35 10 27 4 12l11 8-3-8 17 11 5 8z"/><path class="av-wing-right" fill="#963d4c" d="m33 35 25-7 5-19-25 10-8 11z"/><path class="av-wing-right" fill="body" d="m33 35 21-8 6-15-11 8 3-8-17 11-5 8z"/><path fill="#ae4541" d="m32 10 9 10-4 20 9 17-14-6-14 6 9-17-4-20z"/><path fill="#ffdc76" d="m32 12 7 9-5 19 6 12-8-5-8 5 6-12-5-19z"/><path fill="#fff1ac" d="m35 18 10 5-9 4z"/><circle cx="35" cy="21" r="1.6" fill="#69343d"/><circle class="av-rise" cx="18" cy="44" r="2.3" fill="#ffcd77"/>',
+    tiger: '<path fill="#713c36" d="M11 12 23 17l9-3 9 3 12-5 5 14-5 19-21 15-21-15-5-19z"/><path fill="body" d="M13 14 23 20l9-3 9 3 10-6 4 13-5 16-18 14-18-14-5-16z"/><path fill="#ffe1ad" d="M15 38q8-7 17-3 9-4 17 3v5L32 54 15 43z"/><path fill="#f4ae67" d="m14 18 8 5-8 5zm36 0-8 5 8 5z"/><g stroke="#643c3b" stroke-width="2.7" stroke-linecap="round"><path d="m17 25 9 4m21-4-9 4m-6-9v7m-14 6 5 2m23-2-5 2"/></g><g class="av-blink" fill="#60382e"><path d="M20 31h8v4h-8zm16 0h8v4h-8z"/></g><path d="m27 40 10 0-5 5z" fill="#713d3c"/><path class="av-jaw" fill="#844c40" d="M26 46h12l-6 6z"/>',
+    owl: '<path fill="#2e426a" d="m12 10 13 8h14l13-8 6 22-6 17-20 12-20-12-6-17z"/><path fill="body" d="m14 13 11 8h14l11-8 5 19-6 15-17 11-17-11-6-15z"/><path fill="#a6c9e6" d="M12 26q6-5 13 9l7 15 7-15q7-14 13-9v15L32 57 12 41z"/><g fill="#e8faff" stroke="#7095bb" stroke-width="1"><ellipse cx="24" cy="33" rx="11" ry="12"/><ellipse cx="40" cy="33" rx="11" ry="12"/></g><g class="av-blink" fill="#344965"><circle cx="24" cy="33" r="6"/><circle cx="40" cy="33" r="6"/><circle cx="22" cy="30" r="1.6" fill="#fff"/><circle cx="38" cy="30" r="1.6" fill="#fff"/></g><path fill="#df9f63" d="m27 41 10 0-5 7z"/><path d="m26 50 6 3 6-3" stroke="#d1e6f2" fill="none" stroke-width="1.5"/>',
+    golem: '<path fill="#263744" d="m11 14 22-10 21 12 9 25-16 17H17L2 39z"/><path fill="body" stroke="#a9c1c9" stroke-width=".8" d="m13 16 20-9 19 11 8 22-14 16H18L5 39z"/><path fill="#a9b9bd" d="m14 16 19-9 18 11-12 13-17-3z"/><path fill="#4d6070" d="m22 32 18 1 11 12-8 11H21L13 43z"/><path fill="#667a86" d="m5 39 8-16 9 9-9 11 8 13H18z"/><path class="av-cracks" stroke="#ff9b63" stroke-width="2.7" fill="none" stroke-linejoin="round" d="m33 9-6 12 7 9-4 10 8 9-2 6m-2-25 14-9"/><path fill="#21323f" d="m19 31 10 2v6h-11zm26 0 1 8H35v-6z"/><path fill="#ffb77a" d="m20 34 7 1v2h-7zm24 0v3h-7v-2z"/>',
+    serpent: '<path fill="none" stroke="#164d4c" stroke-width="14" stroke-linecap="round" d="M43 18C12 16 6 43 32 44c12 0 16 10-5 11"/><path fill="none" stroke="body" stroke-width="10" stroke-linecap="round" d="M43 18C12 16 6 43 32 44c12 0 16 10-5 11"/><path d="M18 28q-7 11 9 14m8 5 4 2" stroke="#b6f6cf" stroke-width="2" fill="none" stroke-linecap="round"/><path fill="#194b4c" d="m32 11 16-7 12 11-2 12-15 6-11-9z"/><path fill="body" stroke="#9de9bd" stroke-width=".9" d="m34 13 14-7 10 10-2 10-13 5-9-8z"/><path fill="#92ddb0" d="m39 23 8-4 9 3v4l-13 5z"/><path fill="#253f43" d="m44 15 8-1-4 5-3-1z"/><path class="av-tongue" stroke="#ff8c9c" stroke-width="2.3" fill="none" stroke-linecap="round" d="m57 24 6 4 1-3m-1 3 1 2"/>',
+    eye: '<circle cx="32" cy="32" r="27" fill="#211b49" stroke="#6e4da3" stroke-width="1.6"/><circle cx="32" cy="32" r="23" fill="body"/><circle cx="32" cy="32" r="24" fill="none" stroke="#c995f9" stroke-dasharray="1 5" stroke-width="1.4"/><path fill="#e2baff" stroke="#4e337f" stroke-width="1" d="M8 32Q32 10 56 32 32 54 8 32z"/><g class="av-look"><circle cx="32" cy="32" r="11" fill="#3c8ebc"/><circle cx="32" cy="32" r="9" fill="#6beae4"/><circle cx="32" cy="32" r="5.8" fill="#28365f"/><circle cx="35" cy="28" r="2.8" fill="#f8ffff"/><circle cx="29" cy="35" r="1.2" fill="#b6ffff"/></g><path class="av-lid" fill="#6d45b1" d="M8 32Q32 10 56 32V8H8z"/>'
+};
+
+
+const STATIC_AVATAR_EMOJI = {
+    'new-icon:common-wrench': '🔧', 'new-icon:common-target': '🎯', 'new-icon:common-star': '🌟', 'new-icon:common-gear': '⚙️', 'new-icon:common-shield': '🛡️', 'new-icon:common-bolt': '⚡',
+    'new-icon:rare-mask': '😷', 'new-icon:rare-helmet': '🪖', 'new-icon:rare-shells': '🧨', 'new-icon:rare-hawk': '🦅', 'new-icon:rare-radar': '📡', 'new-icon:rare-drone': '🛸',
+    'new-icon:unique-wolf': '🐺', 'new-icon:unique-samurai': '🎎', 'new-icon:unique-scorpion': '🦂', 'new-icon:unique-pirate': '🏴‍☠️', 'new-icon:unique-bear': '🐻', 'new-icon:unique-skull': '☠️',
+    'portrait:astronaut': '🧑‍🚀', 'portrait:pharaoh': '👑', 'portrait:samurai': '⚔️', 'portrait:gargoyle': '👹', 'portrait:knight': '🛡️',
+    'portrait:phoenix': '🐦‍🔥', 'portrait:cyclops': '👁️', 'portrait:boar': '🐗', 'portrait:yeti': '🦍', 'portrait:raven': '🐦‍⬛',
+    'portrait:armadillo': '🦔', 'portrait:dragon-skull': '🐲', 'portrait:crystal-skull': '💠', 'portrait:raven-pirate': '🦜', 'portrait:bat': '🦇',
+    'portrait:commander': '🎖️', 'portrait:laser-cannon': '🔫', 'portrait:warlord-crown': '👑', 'portrait:lantern': '🏮', 'portrait:treasure': '🪙'
+};
+
 const SPECIAL_AVATAR_NAMES = ['rome', 'time', 'imit', 'tank', 'red-egg', 'gre-egg', 'blu-egg', 'gold-egg', 'fire-egg', 'chik-egg', 'eas-rabbit', 'kulich', 'economy-veteran'];
 const SPECIAL_AVATAR_OFFSETS = [
     [-2.5,-9.6], [0.9,-7.7], [2.1,-8.3], [5.9,-9.9],
     [-2.1,-3.5], [0.8,-3.7], [1.9,-3.9], [4.4,-3.5],
     [-2.5,2.6], [0,3.5], [1.3,5.0], [4.1,3.2], [-1.1,7.7]
-];
-
-// Offsets center the visible artwork within each sprite cell.
-const PROFILE_AVATAR_OFFSETS = [
-    [-4.1,-11.4],[-2.1,-10.5],[0.5,-11.4],[2.8,-12.3],[2.3,-11.3],
-    [-6.6,-6.8],[-2.3,-6.0],[0.4,-6.8],[2.5,-8.0],[2.1,-7.5],
-    [-3.7,-1.8],[0.2,-1.8],[1.1,-0.4],[1.6,-0.7],[2.5,-1.2],
-    [-3.7,3.6],[-1.4,5.7],[0.5,4.1],[2.7,4.6],[-1.1,6.4],
-    [-17.3,-23.4],[-7.8,-22.7],[0.4,-22.9],[12.6,-21.8],[16.4,-21.8],
-    [-16.4,-8.0],[-7.8,-8.2],[1.8,-8.0],[10.9,-9.6],[17.0,-8.9],
-    [-15.9,5.7],[-7.8,6.2],[0.0,6.2],[9.4,7.5],[15.4,6.8],
-    [-16.4,17.5],[-7.8,18.2],[0.4,17.9],[9.3,18.0],[16.2,17.9],
-    [-9.1,-15.5],[-4.8,-15.5],[0.0,-17.0],[8.2,-17.3],[9.8,-17.3],
-    [-10.0,-5.2],[-4.6,-5.0],[1.3,-7.5],[6.0,-3.9],[8.2,-5.3],
-    [-8.9,9.1],[-5.5,8.9],[0.7,9.6],[6.2,9.4],[9.5,8.7],
-    [-10.4,21.1],[-5.0,20.4],[1.3,20.0],[8.9,20.9],[10.7,21.4],
-    [-12.0,-13.6],[-5.9,-12.7],[-1.2,-13.6],[4.6,-13.4],[10.5,-13.4],
-    [-12.0,-3.6],[-5.5,-2.8],[0.0,-3.4],[5.3,-4.4],[12.1,-3.6],
-    [-11.3,10.0],[-6.2,10.1],[-0.2,8.7],[6.2,9.8],[10.9,8.5],
-    [-11.1,21.6],[-4.6,20.7],[0.2,21.8],[6.4,21.8],[11.1,21.6],
-    [-4.6,-12.3],[-0.2,-11.6],[0.5,-11.8],[4.6,-12.5],[4.3,-11.4],
-    [-5.0,-3.4],[-1.6,-3.7],[-0.4,-3.2],[3.6,-3.6],[3.9,-3.2],
-    [-4.1,5.9],[-2.8,6.2],[1.1,5.3],[3.6,6.6],[3.4,5.9],
-    [-3.7,16.1],[-2.1,16.2],[-0.4,15.7],[4.1,17.7],[4.1,16.2]
 ];
 
 const NEW_PROFILE_AVATARS = {
@@ -7518,34 +7530,17 @@ for (const [tier, names] of Object.entries(NEW_PROFILE_AVATARS)) {
 function profileAvatarMarkup(av, size) {
     if (av && av.startsWith('league:') && window.leagueAvatarMarkup) return window.leagueAvatarMarkup(av, size);
     if (av && av.startsWith('tank-road:') && window.tankRoadAvatarMarkup) return window.tankRoadAvatarMarkup(av, size);
-    if (av && av.startsWith('new-icon:')) {
-        for (const [tier, names] of Object.entries(NEW_PROFILE_AVATARS)) {
-            const index = names.findIndex(name => av === 'new-icon:' + tier + '-' + name);
-            if (index < 0) continue;
-            const position = (index % 3) * 50 + '% ' + Math.floor(index / 3) * 100 + '%';
-            const animation = tier === 'animated' ? ' profile-avatar-animated profile-avatar-new--' + names[index] : '';
-            return '<span class="profile-avatar-art profile-avatar-sprite' + animation + '" role="img" aria-label="Иконка профиля" style="width:' + size + 'px;height:' + size + 'px"><span class="avatar-animation-motion"><span class="profile-avatar-new-image" style="background-image:url(pictures/png/icons-png/profile%20icons/profile-new-' + tier + '.png);background-position:' + position + '"></span></span></span>';
-        }
+
+    if (PROFILE_AVATAR_TIERS.animated.includes(av)) {
+        const name = av.replace(/^(?:animated:|new-icon:animated-)/, '');
+        const paintId = 'avatar-paint-' + (++avatarArtSerial);
+        const [light, middle, dark] = AVATAR_PALETTES[name];
+        const gradient = `<defs><linearGradient id="${paintId}" x1="12%" y1="0%" x2="83%" y2="94%"><stop stop-color="${light}"/><stop offset=".38" stop-color="${middle}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>`;
+        const artwork = AVATAR_MOTION_ART[name].replace(/(fill|stroke)="body"/g, `$1="url(#${paintId})"`);
+        return '<span class="profile-avatar-art profile-avatar-animated" role="img" aria-label="Анимированная иконка профиля" style="width:' + size + 'px;height:' + size + 'px"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">' + gradient + artwork + '</svg></span>';
     }
-    if (Object.prototype.hasOwnProperty.call(ANIMATED_AVATAR_ART, av)) {
-        const index = PROFILE_AVATAR_TIERS.animated.indexOf(av);
-        const [dx, dy] = ANIMATED_AVATAR_OFFSETS[index];
-        const cell = index % 6;
-        const x = (cell % 3) * 50;
-        const y = Math.floor(cell / 3) * 100;
-        const sheet = index < 6 ? 'pictures/png/icons-png/profile%20icons/profile-animated-icons.png' : 'pictures/png/icons-png/profile%20icons/profile-animated-icons-2.png';
-        const scale = index < 6 ? 1.6 : 1.8;
-        return '<span class="profile-avatar-art profile-avatar-animated profile-avatar-animated--' + av.slice(9) + '" role="img" aria-label="Анимированная иконка профиля" style="width:' + size + 'px;height:' + size + 'px"><span class="avatar-animation-motion"><span class="avatar-animation-image" style="background-image:url(' + sheet + ');background-position:' + x + '% ' + y + '%;transform:scale(' + scale + ') translate(' + dx + '%,' + dy + '%)"></span></span><svg class="avatar-animation-effects" viewBox="0 0 64 64" aria-hidden="true">' + ANIMATED_AVATAR_ART[av] + '</svg></span>';
-    }
-    const index = [...PROFILE_AVATAR_TIERS.common, ...PROFILE_AVATAR_TIERS.rare, ...PROFILE_AVATAR_TIERS.unique].filter(id => !id.startsWith('new-icon:')).indexOf(av);
-    if (index >= 0) {
-        const sheet = Math.floor(index / 20) + 1;
-        const cell = index % 20;
-        const x = (cell % 5) * 25;
-        const y = Math.floor(cell / 5) * 100 / 3;
-        const [dx, dy] = PROFILE_AVATAR_OFFSETS[index];
-        const scale = sheet === 1 ? 1.3 : 1.6;
-        return '<span class="profile-avatar-art profile-avatar-sprite" role="img" aria-label="Иконка профиля" style="width:' + size + 'px;height:' + size + 'px"><span class="profile-avatar-sprite-image" aria-hidden="true" style="background-image:url(pictures/png/icons-png/profile%20icons/profile-icons-' + sheet + '.png);background-position:' + x + '% ' + y + '%;transform:scale(' + scale + ') translate(' + dx + '%,' + dy + '%)"></span></span>';
+    if (PROFILE_AVATAR_TIERS.common.includes(av) || PROFILE_AVATAR_TIERS.rare.includes(av) || PROFILE_AVATAR_TIERS.unique.includes(av)) {
+        return '<span class="profile-avatar-art profile-avatar-emoji" data-keep-emoji role="img" aria-label="Иконка профиля" style="width:' + size + 'px;height:' + size + 'px;font-size:' + size * .76 + 'px">' + (STATIC_AVATAR_EMOJI[av] || av) + '</span>';
     }
     if (av && av.startsWith('img:')) {
         const name = av.slice(4);
@@ -7650,7 +7645,7 @@ function renderProfilesList() {
         info.innerHTML = '<div class="profile-card-name" data-keep-emoji>' + escapeHtml(p.name) + '</div>' +
             (p.active ? '<span class="profile-active-label">АКТИВНЫЙ</span>' : '') +
             '<div class="profile-card-stats">' +
-            (titleLabel ? '<span style="color:' + titleColor + ';font-size:11px;font-weight:700;text-shadow:0 0 6px ' + titleColor + '88;">' + escapeHtml(titleLabel) + '</span>&nbsp;·&nbsp;' : '') +
+            (titleLabel ? '<span style="color:' + titleColor + ';font-size:11px;font-weight:700;text-shadow:0 0 6px ' + titleColor + '88;">' + (window.titleBadgeMarkup?.(titleId, 20) || '') + escapeHtml(titleLabel) + '</span>&nbsp;·&nbsp;' : '') +
             '🏆 ' + p.trophies + ' трофеев</div>';
         row.appendChild(info);
 
@@ -7824,53 +7819,30 @@ function _buildAvatarGrid() {
         grid.appendChild(row);
     });
 
-    const tankRoadIcons = _profileEditIdx !== -1 && typeof _getAvatarUnlocks === 'function' ? _getAvatarUnlocks().filter(av => av.startsWith('tank-road:') || av.startsWith('league:')) : [];
-    if (tankRoadIcons.length) {
+    if (_profileEditIdx !== -1) {
+        const specialIcons = [
+            ..._getAvatarUnlocks().filter(av => av.startsWith('tank-road:') || av.startsWith('league:')),
+            ..._getUnlockedSpecialIcons().map(name => 'img:' + name)
+        ];
+        if (!specialIcons.length) return;
         const heading = document.createElement('div');
         heading.className = 'tank-road-avatar-heading';
-        heading.textContent = 'Уникальные · лиги и мастерство техники';
+        heading.textContent = 'Уникальные';
         grid.appendChild(heading);
         const row = document.createElement('div');
         row.className = 'tank-road-avatar-grid';
-        tankRoadIcons.forEach(av => {
+        for (const av of new Set(specialIcons)) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'profile-avatar-opt tank-road-avatar-option';
             button.dataset.av = av;
+            if (av === 'img:economy-veteran') button.title = 'Ветеран экономики';
             button.innerHTML = profileAvatarMarkup(av, 40);
             button.style.outline = av === _profileEditAvatar ? '3px solid #2ecc71' : 'none';
             button.onclick = () => _updateEditAvatarPreview(av);
             row.appendChild(button);
-        });
-        grid.appendChild(row);
-    }
-
-    // Special (unique) icons — unlocked via achievements or promo codes
-    // Only show for existing profiles (not for new ones)
-    if (_profileEditIdx !== -1) {
-        const specialIcons = _getUnlockedSpecialIcons();
-        if (specialIcons.length > 0) {
-            const shdr = document.createElement('div');
-            shdr.style.cssText = 'width:100%;font-size:11px;color:#f1c40f;text-align:left;padding:2px 2px 4px;letter-spacing:0.03em;font-weight:600;';
-            shdr.textContent = '⭐ Уникальные · достижения';
-            grid.appendChild(shdr);
-
-            const srow = document.createElement('div');
-            srow.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:8px;';
-            specialIcons.forEach(name => {
-            const av = 'img:' + name;
-            const isSelected = (av === _profileEditAvatar);
-            const btn = document.createElement('button');
-            btn.className = 'profile-avatar-opt';
-            btn.dataset.av = av;
-            if (name === 'economy-veteran') btn.title = 'Ветеран экономики';
-            btn.style.cssText = 'position:relative;box-sizing:border-box;padding:0;width:40px;height:40px;background:linear-gradient(135deg,rgba(241,196,15,0.2),rgba(243,156,18,0.2));border:1px solid rgba(241,196,15,0.55);border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.15s;overflow:hidden;outline:' + (isSelected ? '3px solid #2ecc71' : 'none') + ';';
-            btn.innerHTML = profileAvatarMarkup(av, 36);
-            btn.onclick = () => _updateEditAvatarPreview(av);
-            srow.appendChild(btn);
-        });
-        grid.appendChild(srow);
         }
+        grid.appendChild(row);
     }
 }
 
@@ -7944,9 +7916,13 @@ function _buildTitleSelect() {
         const isSelected = (current === tt);
         const opt = document.createElement('div');
         opt.dataset.titleId = tt;
+        opt.className = 'profile-title-option';
         opt.style.cssText = 'padding:8px 12px;border-radius:8px;border:2px solid ' + (isSelected ? titleColor : 'rgba(255,255,255,0.12)') + ';cursor:pointer;margin-bottom:6px;background:' + (isSelected ? titleColor + '22' : 'rgba(255,255,255,0.03)') + ';transition:all 0.15s;';
-        opt.innerHTML = '<div style="font-size:14px;font-weight:700;color:' + (isSelected ? titleColor : '#fff') + ';text-shadow:' + (isSelected ? '0 0 8px ' + titleColor + '88' : 'none') + ';">«' + titleName + '»</div>' +
-            '<div style="font-size:11px;color:#888;margin-top:2px;">' + (COSMETIC_SHOP_TITLES[tt] ? 'Косметический магазин' : 'Получено за 8000 🏆 на «' + escapeHtml(tankDisplayName) + '»') + '</div>';
+        const titleSource = COSMETIC_SHOP_TITLES[tt] ? 'Косметический магазин'
+            : roadTitle ? 'Дорога мастерства · «' + escapeHtml(tankDisplayName) + '»'
+                : 'Получено за 8000 🏆 на «' + escapeHtml(tankDisplayName) + '»';
+        opt.innerHTML = (window.titleBadgeMarkup?.(tt, 42) || '') + '<div><div class="profile-title-name" style="font-size:14px;font-weight:700;color:' + (isSelected ? titleColor : '#fff') + ';text-shadow:' + (isSelected ? '0 0 8px ' + titleColor + '88' : 'none') + ';">«' + escapeHtml(titleName) + '»</div>' +
+            '<div style="font-size:11px;color:#888;margin-top:2px;">' + titleSource + '</div></div>';
         opt.onclick = () => _selectTitle(tt);
         body.appendChild(opt);
     });
@@ -7969,7 +7945,7 @@ function _selectTitle(titleId) {
         if (elId === 'none') {
             el.style.color = selected ? '#f1c40f' : '#888';
         } else {
-            const titleDiv = el.querySelector('div');
+            const titleDiv = el.querySelector('.profile-title-name');
             if (titleDiv) {
                 titleDiv.style.color = selected ? titleColor : '#fff';
                 titleDiv.style.textShadow = selected ? '0 0 8px ' + titleColor + '88' : 'none';

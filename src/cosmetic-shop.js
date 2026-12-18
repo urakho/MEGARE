@@ -160,7 +160,7 @@
     function preview(offer, size) {
         if (offer.type.endsWith('Icon')) return profileAvatarMarkup(offer.id, size);
         if (offer.type.endsWith('Background')) return '<span class="cosmetic-shop-background profile-background-option profile-bg--' + offer.id + '"></span>';
-        return '<span class="cosmetic-shop-title-art">★</span>';
+        return window.titleBadgeMarkup?.(offer.id, size) || '';
     }
     function purchase(index) {
         const previous = state && state.offers[index];

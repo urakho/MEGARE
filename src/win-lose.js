@@ -701,7 +701,11 @@ function syncResultOverlay(state = gameState) {
             let tokenReward = VICTORY_TOKEN_REWARDS[currentMode];
             if (currentMode === 'bossfight' && specialVictory) tokenReward += BOSS_BONUS_TOKENS;
             rewardText += `, +${tokenReward} жетонов`;
-            if (resultReward) resultReward.textContent = rewardText;
+            if (resultReward) {
+                resultReward.textContent = rewardText;
+                const pile = window.rewardPileMarkup?.('token', tokenReward);
+                if (pile) resultReward.insertAdjacentHTML('afterbegin', pile);
+            }
         }
 
         // Track battle wins for achievements (excluding trial and custom map modes)

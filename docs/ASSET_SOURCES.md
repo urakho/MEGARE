@@ -26,9 +26,10 @@ Suno titles, profile name, and source URLs come from the embedded MP3 tags. The 
 
 The repository does not document the original source or license of the legacy raster menu icons in `pictures/png/icons-png/menu-icons/`, profile icons in `pictures/png/icons-png/profile icons/`, or profile backgrounds in `pictures/png/rare-backgrounds/` and `pictures/png/profile-bg-*.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
 
+
 ## Retired materials
 
-The former ImageGen league insignia and background atlases remain in the repository. The game uses original Canvas emblems and CSS backgrounds in their place.
+The former ImageGen league insignia and background atlases remain in the repository. The game uses original Canvas emblems and CSS backgrounds in their place. Vehicle mastery insignia use the original ImageGen PNG atlases listed above.
 
 | Former file | Source | Site | Author | License or terms |
 | --- | --- | --- | --- | --- |

@@ -126,16 +126,11 @@ test('tank titles are restored from trophies and saved for the active profile', 
 test('profile avatar artwork resolves saved presets and special icons without changing their identifiers', () => {
     const ctx = vm.createContext({ escapeHtml: value => value });
     vm.runInContext(section(main, 'function _isSmallEgg(av)', '// Get the tier of a preset avatar'), ctx);
-    const avatars = vm.runInContext('[...PROFILE_AVATAR_TIERS.common, ...PROFILE_AVATAR_TIERS.rare, ...PROFILE_AVATAR_TIERS.unique].filter(id => !id.startsWith("new-icon:"))', ctx);
-    assert.equal(avatars.length, 100);
-    avatars.forEach((avatar, index) => {
-        const markup = ctx.profileAvatarMarkup(avatar, 36);
-        const sheet = Math.floor(index / 20) + 1;
-        const cell = index % 20;
-        assert.ok(markup.includes(`profile-icons-${sheet}.png`));
-        assert.ok(markup.includes(`background-position:${cell % 5 * 25}% ${Math.floor(cell / 5) * 100 / 3}%`));
-        assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'png', 'icons-png', 'profile icons', `profile-icons-${sheet}.png`)));
-    });
+    const emojiAvatars = vm.runInContext('[...PROFILE_AVATAR_TIERS.common, ...PROFILE_AVATAR_TIERS.rare, ...PROFILE_AVATAR_TIERS.unique]', ctx);
+    assert.equal(emojiAvatars.length, 118);
+    for (const id of emojiAvatars) {
+        assert.match(ctx.profileAvatarMarkup(id, 36), /profile-avatar-emoji[^>]*>\p{Extended_Pictographic}/u, id);
+    }
     const special = ['rome', 'time', 'imit', 'tank', 'red-egg', 'gre-egg', 'blu-egg', 'gold-egg', 'fire-egg', 'chik-egg', 'eas-rabbit', 'kulich', 'economy-veteran'];
     special.forEach((name, index) => {
         const markup = ctx.profileAvatarMarkup('img:' + name, 36);
@@ -144,20 +139,14 @@ test('profile avatar artwork resolves saved presets and special icons without ch
     });
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'png', 'icons-png', 'profile icons', 'profile-special-icons.png')));
     assert.ok(ctx.profileAvatarMarkup('img:legacy', 36).includes('png/icon-png/legacy.png'));
-    const animated = vm.runInContext('PROFILE_AVATAR_TIERS.animated.filter(id => !id.startsWith("new-icon:"))', ctx);
-    assert.equal(animated.length, 12);
-    for (const [index, avatar] of animated.entries()) {
-        assert.ok(ctx.profileAvatarMarkup(avatar, 36).includes('profile-avatar-animated'));
-        assert.ok(ctx.profileAvatarMarkup(avatar, 36).includes('<svg'));
-        assert.ok(ctx.profileAvatarMarkup(avatar, 36).includes('profile-avatar-animated--' + avatar.slice(9)));
-        assert.ok(ctx.profileAvatarMarkup(avatar, 36).includes(index < 6 ? 'profile-animated-icons.png' : 'profile-animated-icons-2.png'));
-    }
-    assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'png', 'icons-png', 'profile icons', 'profile-animated-icons-2.png')));
-    for (const tier of ['common', 'rare', 'unique', 'animated']) {
-        const ids = vm.runInContext(`PROFILE_AVATAR_TIERS.${tier}.filter(id => id.startsWith('new-icon:'))`, ctx);
-        assert.equal(ids.length, 6);
-        for (const id of ids) assert.ok(ctx.profileAvatarMarkup(id, 36).includes(`profile-new-${tier}.png`));
-        assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'png', 'icons-png', 'profile icons', `profile-new-${tier}.png`)));
+    const animated = vm.runInContext('PROFILE_AVATAR_TIERS.animated', ctx);
+    assert.equal(animated.length, 18);
+    const art = animated.map(id => ctx.profileAvatarMarkup(id, 36));
+    assert.equal(new Set(art).size, 18);
+    for (const markup of art) {
+        assert.ok(markup.includes('profile-avatar-animated'));
+        assert.ok(markup.includes('<svg'));
+        assert.ok(!markup.includes('undefined'));
     }
 });
 
@@ -292,12 +281,19 @@ test('avatar picker shows only owned icons and omits empty tiers', () => {
     const makeNode = () => ({ style: {}, dataset: {}, children: [], appendChild(child) { this.children.push(child); } });
     const ctx = vm.createContext({ _profileEditIdx: 0, _profileEditAvatar: 'common',
         PROFILE_AVATAR_TIERS: { common: ['common'], rare: ['rare'], unique: ['epic'], animated: ['animated'] },
-        _isAvatarUnlocked: av => av === 'rare', _getUnlockedSpecialIcons: () => [], profileAvatarMarkup: av => av,
+        _isAvatarUnlocked: av => av === 'rare', _getAvatarUnlocks: () => [], _getUnlockedSpecialIcons: () => [], profileAvatarMarkup: av => av,
         document: { getElementById: () => grid, createElement: makeNode } });
     vm.runInContext(section(main, 'function _buildAvatarGrid()', '// Build the title selection section'), ctx);
     ctx._buildAvatarGrid();
     assert.deepEqual(grid.children.filter(child => child.textContent).map(child => child.textContent), ['Обычные · бесплатно', 'Редкие · из ящиков']);
     assert.deepEqual(grid.children.filter(child => child.children.length).map(row => row.children[0].dataset.av), ['common', 'rare']);
+    grid.children = [];
+    ctx._getAvatarUnlocks = () => ['tank-road:ice:750', 'league:1'];
+    ctx._getUnlockedSpecialIcons = () => ['tank'];
+    ctx._buildAvatarGrid();
+    assert.equal(grid.children.filter(child => child.className === 'tank-road-avatar-heading').length, 1);
+    const specialRow = grid.children.find(child => child.className === 'tank-road-avatar-grid');
+    assert.deepEqual(specialRow.children.map(child => child.dataset.av), ['tank-road:ice:750', 'league:1', 'img:tank']);
     grid.children = [];
     ctx._profileEditIdx = -1;
     ctx._buildAvatarGrid();
@@ -393,7 +389,7 @@ test('switching profiles keeps token balances and promo history separate', () =>
 });
 
 test('every paid container checks tokens at opening and confirmation', () => {
-    for (const [type, price] of Object.entries({ mini: 10, bronze: 40, legendary: 350, glitch: 300, mythic: 600, omega: 1000, alpha: 3000, mechParts: 300 })) {
+    for (const [type, price] of Object.entries({ mini: 10, bronze: 40, legendary: 220, glitch: 180, mythic: 380, omega: 650, alpha: 2000, mechParts: 180 })) {
         const localStorage = storage();
         localStorage.setItem('tankTokens', String(price - 1));
         const ctx = containerContext(localStorage);
@@ -416,7 +412,7 @@ test('every paid container checks tokens at opening and confirmation', () => {
 test('paid and free glitch openings use their reward generator', () => {
     for (const isFree of [false, true]) {
         const localStorage = storage();
-        localStorage.setItem('tankTokens', '300');
+        localStorage.setItem('tankTokens', '180');
         const ctx = containerContext(localStorage);
         let calls = 0;
         ctx.openGlitchRewards = () => { calls++; return Array.from({ length: 10 }, () => ({ type: 'coins', amount: 1 })); };
@@ -424,7 +420,7 @@ test('paid and free glitch openings use their reward generator', () => {
         else vm.runInContext("showContainerFlow('glitch'); handleContainerConfirm()", ctx);
         assert.equal(calls, 1);
         assert.equal(ctx.containerFlowModal.dataset.glitchBurst, 'strong');
-        assert.equal(vm.runInContext('tokens', ctx), isFree ? 300 : 0);
+        assert.equal(vm.runInContext('tokens', ctx), isFree ? 180 : 0);
     }
 });
 

@@ -105,9 +105,9 @@
         if (iconSteps.includes(step)) items.push({ title: 'НОВЫЙ ЗНАЧОК', label: step >= 5000 ? 'Значок мастерства' : 'Значок техники', art: avatarMarkup(`tank-road:${type}:${step}`, 190) });
         else {
             const kind = step % 1000 === 0 ? 'gem' : step % 500 === 0 ? 'part' : 'coin';
-            items.push({ title: 'НАГРАДА ПОЛУЧЕНА', label: kind === 'gem' ? '20 гемов' : kind === 'part' ? '100 деталей' : '100 монет', art: `<span class="currency-icon currency-icon--${kind}" style="width:120px;height:120px"></span>` });
+            items.push({ title: 'НАГРАДА ПОЛУЧЕНА', label: kind === 'gem' ? '20 гемов' : kind === 'part' ? '100 деталей' : '100 монет', art: window.rewardPileMarkup?.(kind, kind === 'gem' ? 20 : 100) });
         }
-        if (thresholds.includes(step)) items.push({ title: 'НОВОЕ ЗВАНИЕ', label: titles[type][thresholds.indexOf(step)], art: '<span class="currency-icon currency-icon--trophy" style="width:120px;height:120px"></span>' });
+        if (thresholds.includes(step)) items.push({ title: 'НОВОЕ ЗВАНИЕ', label: titles[type][thresholds.indexOf(step)], art: window.titleBadgeMarkup?.(titleId(type, step), 136) || '' });
         showRewards(items);
     }
     function showRewards(items, index = 0, onComplete) {
@@ -158,7 +158,7 @@
             const label = isIcon ? (step >= 5000 ? 'Значок мастерства' : 'Значок техники') : step % 1000 === 0 ? '20 гемов' : step % 500 === 0 ? '100 деталей' : '100 монет';
             const resource = step % 1000 === 0 ? 'gem' : step % 500 === 0 ? 'part' : 'coin';
             const icon = isIcon ? avatarMarkup(`tank-road:${type}:${step}`, 86) : `<span class="currency-icon currency-icon--${resource}" aria-hidden="true"></span>`;
-            const title = isTitle ? `<small>Звание «${titles[type][thresholds.indexOf(step)]}»</small>` : '';
+            const title = isTitle ? `<small>${window.titleBadgeMarkup?.(titleId(type, step), 22) || ''} Звание «${titles[type][thresholds.indexOf(step)]}»</small>` : '';
             row.innerHTML = `<div class="tank-road-reward-text"><strong>${step} 🏆</strong></div><div class="tank-road-reward-icon">${icon}</div><div class="tank-road-reward-text"><span>${label}</span>${title}</div><button type="button" class="btn btn-gold" ${!unlocked || claimed ? 'disabled' : ''}>${claimed ? 'Получено' : unlocked ? 'Получить' : 'Закрыто'}</button>`;
             row.querySelector('button').onclick = () => claim(type, step);
             list.appendChild(row);
