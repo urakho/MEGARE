@@ -1348,10 +1348,41 @@ setTankHP(tankType);
 setTankSpeed(tankType);
 
 // Слушатели событий
+const adminShortcutKeys = ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'];
+let adminShortcutIndex = 0;
+let adminTitleTaps = 0;
+let lastAdminTitleTap = 0;
+function canOpenAdminCommands() {
+    return gameState === 'menu' && mainMenu && getComputedStyle(mainMenu).display !== 'none' &&
+        typeof ADMIN_ENABLED !== 'undefined' && ADMIN_ENABLED === 'on' &&
+        !Array.from(document.querySelectorAll('.modal-overlay')).some(modal =>
+            modal !== mainMenu && getComputedStyle(modal).display !== 'none');
+}
+function openAdminCommands() {
+    if (!commandModal || !commandInput) return;
+    commandModal.style.display = 'flex';
+    commandInput.value = '/';
+    commandInput.focus();
+}
+const adminTitle = document.querySelector('#mainMenu .megare-title');
+if (adminTitle) adminTitle.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'touch' || !canOpenAdminCommands()) {
+        adminTitleTaps = 0;
+        return;
+    }
+    const now = Date.now();
+    adminTitleTaps = now - lastAdminTitleTap <= 2000 ? adminTitleTaps + 1 : 1;
+    lastAdminTitleTap = now;
+    if (adminTitleTaps === 5) {
+        adminTitleTaps = 0;
+        openAdminCommands();
+    }
+});
 window.onkeydown = (e) => {
     // Не регистрировать клавишу если зажаты модификаторы (Ctrl, Cmd) или если фокус на командном вводе
     const commandModalVisible = !!commandModal && getComputedStyle(commandModal).display !== 'none';
     if (e.ctrlKey || e.metaKey || (document.activeElement === commandInput && commandModalVisible)) {
+        adminShortcutIndex = 0;
         return;
     }
     keys[e.code] = true;
@@ -1363,15 +1394,16 @@ window.onkeydown = (e) => {
             versionModal.style.display = 'flex';
         }
     }
-    // Command input toggle with / (only when admin console is enabled)
-    if (e.code === 'Slash' && !e.shiftKey && gameState === 'menu' && typeof ADMIN_ENABLED !== 'undefined' && ADMIN_ENABLED === 'on') {
-        e.preventDefault();
-        const commandModal = document.getElementById('commandModal');
-        if (commandModal) {
-            commandModal.style.display = 'flex';
-            commandInput.value = '/';
-            commandInput.focus();
+    if (canOpenAdminCommands()) {
+        if (!e.repeat) {
+            adminShortcutIndex = e.code === adminShortcutKeys[adminShortcutIndex] ? adminShortcutIndex + 1 : (e.code === 'KeyA' ? 1 : 0);
         }
+        if (adminShortcutIndex === adminShortcutKeys.length && commandModal && commandInput) {
+            adminShortcutIndex = 0;
+            openAdminCommands();
+        }
+    } else {
+        adminShortcutIndex = 0;
     }
     // F5 to return to main menu
     if (e.code === 'F5') {
@@ -1383,6 +1415,7 @@ window.onkeyup = (e) => {
     keys[e.code] = false;
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
 };
+window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps = 0; });
 
 // ========================
 // SETTINGS
@@ -1405,7 +1438,6 @@ window.offlineMode = localStorage.getItem('settingOffline') === 'true';
 
 (function initSettings() {
     const btn   = document.getElementById('settingsBtn');
-    const cmdBtn = document.getElementById('cmdBtn');
 
     const mapEditorMobileBtn = document.getElementById('mapEditorMobileBtn');
     const mapEditorBtn = document.getElementById('mapEditorBtn');
@@ -1414,29 +1446,15 @@ window.offlineMode = localStorage.getItem('settingOffline') === 'true';
     function updateCmdBtnVisibility() {
         // Use setProperty with !important to override display:flex !important from .btn-settings class
         if (window.deviceModeMobile) {
-            // Mobile mode: hide command button (accessible via settings), show mobile editor button
-            cmdBtn?.style.setProperty('display', 'none', 'important');
             mapEditorMobileBtn?.style.setProperty('display', 'flex', 'important');
             mapEditorBtn?.style.setProperty('display', 'none', 'important');
         } else {
-            cmdBtn?.style.setProperty('display', 'none', 'important');
             mapEditorMobileBtn?.style.setProperty('display', 'none', 'important');
             mapEditorBtn?.style.removeProperty('display');
         }
     }
     updateCmdBtnVisibility();
 
-    // Open command modal on tap
-    if (cmdBtn) {
-        cmdBtn.addEventListener('click', () => {
-            const commandModal = document.getElementById('commandModal');
-            if (commandModal) {
-                commandModal.style.display = 'flex';
-                const ci = document.getElementById('commandInput');
-                if (ci) { ci.value = '/'; ci.focus(); }
-            }
-        });
-    }
     const modal = document.getElementById('settingsModal');
     const closeBtn = document.getElementById('settingsClose');
     const cancelBtn = document.getElementById('settingsCancel');
@@ -1478,20 +1496,6 @@ window.offlineMode = localStorage.getItem('settingOffline') === 'true';
         modal.style.display = 'none';
     }
     if (cancelBtn) cancelBtn.addEventListener('click', cancelSettings);
-
-    // Commands button inside settings modal (only when admin console is enabled)
-    const settingsCommandBtn = document.getElementById('settingsCommandBtn');
-    if (settingsCommandBtn && (typeof ADMIN_ENABLED === 'undefined' || ADMIN_ENABLED === 'on')) {
-        settingsCommandBtn.addEventListener('click', () => {
-            cancelSettings();
-            const commandModal = document.getElementById('commandModal');
-            if (commandModal) {
-                commandModal.style.display = 'flex';
-                const ci = document.getElementById('commandInput');
-                if (ci) { ci.value = '/'; ci.focus(); }
-            }
-        });
-    }
 
     closeBtn.addEventListener('click', () => {
         window.effectsEnabled   = chkEffects.checked;
@@ -7338,7 +7342,7 @@ function buildAchievementCard(a, wins, claimed, completed, activeWinsStep) {
     if (isClaimed) {
         actionHtml = `<div class="achievement-status claimed">✔ Получено</div>`;
     } else if (isCompleted && !isLocked) {
-        actionHtml = `<button class="achievement-claim-btn" onclick="claimAchievement('${a.id}')">Получить</button>`;
+        actionHtml = `<button class="btn btn-achievements achievement-claim-btn" onclick="claimAchievement('${a.id}')">Получить</button>`;
     } else if (isLocked) {
         actionHtml = `<div class="achievement-status locked">🔒</div>`;
     } else {

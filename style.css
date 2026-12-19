@@ -88,6 +88,19 @@ b { color: #ffcc00; }
     text-shadow: 0.125rem 0.125rem 0 #000;
 }
 .modal-box img { border-radius: 0; box-shadow: none; }
+
+.modal-overlay:not(#mainMenu):not(#mapEditorModal) > :is(.modal-box, .container-flow-box, .pause-panel) {
+    animation: menu-appear 220ms ease-out;
+}
+@keyframes menu-appear {
+    from { opacity: 0; transform: translateY(12px) scale(.97); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .modal-overlay:not(#mainMenu):not(#mapEditorModal) > :is(.modal-box, .container-flow-box, .pause-panel) {
+        animation: none;
+    }
+}
 /* Modal close button (X) — shown only on mobile */
 .modal-close-btn {
     position: absolute;
@@ -1066,7 +1079,8 @@ b { color: #ffcc00; }
 }
 #gameInfoCloseBtn { width: 100%; flex-shrink: 0; }
 #achievementsModal .modal-box {
-    background: #1a1200;
+    background: #1e2a38;
+    align-items: stretch;
 }
 #achievementsList, #meMapsList {
     display: flex;
@@ -1346,6 +1360,64 @@ b { color: #ffcc00; }
     flex-shrink: 0;
     box-sizing: border-box;
 }
+#mainMenu .megare-title {
+    width: fit-content;
+    touch-action: manipulation;
+    user-select: none;
+    max-width: 100%;
+    margin: 0 0 1rem;
+    padding: 0 .1em .12em;
+    font-family: Impact, 'Arial Black', sans-serif;
+    font-size: clamp(2.5rem, 5vw, 4.25rem);
+    font-style: normal;
+    line-height: 1;
+    letter-spacing: .08em;
+    color: #e4d8a3;
+    text-shadow: none;
+    filter: drop-shadow(0 3px 0 #303521) drop-shadow(0 5px 8px rgba(0,0,0,.8));
+    animation: none;
+}
+#mainMenu .megare-title span {
+    display: inline-block;
+    background: linear-gradient(180deg, #fff6c9 5%, #d8cc8a 40%, #a49452 66%, #6b693e 100%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-text-stroke: 1px #66613f;
+    filter: drop-shadow(0 0 5px rgba(255, 215, 120, .7));
+    animation: title-lamp-on .35s steps(1, end) backwards;
+}
+#mainMenu .megare-title span:nth-child(2) { animation-delay: .16s; }
+#mainMenu .megare-title span:nth-child(3) { animation: title-lamp-on .35s steps(1, end) .32s backwards, title-lamp-flicker 13s steps(1, end) 6s infinite; }
+#mainMenu .megare-title span:nth-child(4) { animation-delay: .48s; }
+#mainMenu .megare-title span:nth-child(5) { animation: title-lamp-on .35s steps(1, end) .64s backwards, title-lamp-flicker 7s steps(1, end) 2s infinite; }
+#mainMenu .megare-title span:nth-child(6) { animation: title-lamp-on .35s steps(1, end) .8s backwards, title-lamp-flicker 9s steps(1, end) 4s infinite; }
+@keyframes title-lamp-on {
+    0%, 35%, 65% { filter: brightness(.3); }
+    20%, 50%, 100% { filter: drop-shadow(0 0 5px rgba(255, 215, 120, .7)); }
+}
+@keyframes title-lamp-flicker {
+    0%, 72%, 75%, 78%, 95%, 97%, 100% { filter: drop-shadow(0 0 5px rgba(255, 215, 120, .7)); transform: none; }
+    73% { filter: brightness(.45); transform: translateX(1px); }
+    76% { filter: brightness(.65); transform: translateX(-1px); }
+    79%, 96%, 98% { filter: brightness(.3); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #mainMenu .megare-title span { animation: none; }
+}
+#mainMenu .megare-title::before {
+    content: '';
+    top: auto;
+    bottom: 0;
+    left: 12%;
+    right: 12%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #f6b34b 20%, #ffe0a0 50%, #f6b34b 80%, transparent);
+    clip-path: none;
+    opacity: .85;
+    animation: none;
+}
+#mainMenu .megare-title::after { content: none; }
 #activeProfileName { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; margin-top: 5px; color: #e3e9ed; font-size: 18px; font-weight: 700; cursor: pointer; user-select: none; }
 #activeProfileName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-currency {
@@ -2800,8 +2872,7 @@ canvas.tank-display {
         margin: 0;
         font-size: clamp(1.25rem, 6vw, 1.85rem);
         letter-spacing: .12em;
-        text-shadow: 0 2px #301809, 0 0 12px #ffb54b69;
-        animation: none;
+        text-shadow: none;
     }
     #mainMenu .megare-title::before, #mainMenu .megare-title::after { content: none; }
     #mainMenu #activeProfileName {
@@ -2912,30 +2983,31 @@ canvas.tank-display {
     margin-bottom: 0.125rem;
     padding-bottom: 0.25rem;
     border-bottom: 1px solid rgba(243,156,18,0.25);
+    text-align: left;
 }
 .achievement-card {
     display: flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem 0.88rem;
-    border-radius: 0.75rem;
-    border: 2px solid #2d3e52;
-    background: linear-gradient(135deg, #1e2d3d, #18232f);
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.15);
+    background: rgba(0,0,0,.22);
+    text-align: left;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 .achievement-card.achievement-ready {
     border-color: #f1c40f;
-    box-shadow: 0 0 1rem rgba(241,196,15,0.28);
-    background: linear-gradient(135deg, #2b2000, #3a2c00);
+    box-shadow: inset 3px 0 #f1c40f;
+    background: rgba(241,196,15,.08);
 }
 .achievement-card.achievement-claimed {
-    opacity: 0.52;
-    border-color: #304050;
+    border-color: rgba(46,204,113,.3);
 }
 .achievement-card.achievement-locked {
-    opacity: 0.35;
-    filter: grayscale(60%);
+    border-color: rgba(255,255,255,.08);
 }
+.achievement-locked .achievement-icon { opacity: .65; }
 .achievement-icon {
     font-size: 1.75rem;
     flex-shrink: 0;
@@ -2989,24 +3061,10 @@ canvas.tank-display {
 }
 .achievement-claim-btn {
     padding: 0.5rem 1rem;
-    background: linear-gradient(180deg, #f9d06a, #e6a817);
-    color: #1a1000;
-    border: none;
-    border-radius: 0.5rem;
+    min-height: 40px;
+    margin: 0;
     font-size: 0.81rem;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 0.25rem 0 rgba(140,70,0,0.7);
-    transition: filter 0.15s, transform 0.1s;
     white-space: nowrap;
-}
-.achievement-claim-btn:hover {
-    filter: brightness(1.1);
-    transform: translateY(-0.06rem);
-}
-.achievement-claim-btn:active {
-    transform: translateY(0.125rem);
-    box-shadow: 0 0.125rem 0 rgba(140,70,0,0.7);
 }
 .achievement-status {
     font-size: 0.75rem;
@@ -3545,8 +3603,6 @@ canvas.tank-display {
 
     #achievementsModal > .modal-box { height: 100%; }
     #achievementsList .achievement-card { padding: 10px; gap: 8px; text-align: left; }
-    #achievementsList .achievement-locked { opacity: 1; filter: none; background: #17202a; }
-    #achievementsList .achievement-locked .achievement-icon { opacity: .65; }
     #achievementsList .achievement-desc { font-size: 13px; }
     #achievementsList .achievement-claim-btn { min-height: 40px; }
 

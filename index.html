@@ -73,7 +73,7 @@
 
         <!-- Top header: MEGARE title + currencies, spanning full width -->
         <div class="menu-header">
-            <h1 class="megare-title">MEGARE</h1>
+            <h1 class="megare-title" aria-label="MEGARE"><span aria-hidden="true">M</span><span aria-hidden="true">E</span><span aria-hidden="true">G</span><span aria-hidden="true">A</span><span aria-hidden="true">R</span><span aria-hidden="true">E</span></h1>
             <div class="menu-currency">
                 <span class="currency-total" style="color:#f1c40f" aria-label="Монеты"><span class="currency-icon currency-icon--coin" aria-hidden="true"></span><span class="currency-coin">0</span></span>
                 <span class="currency-total" style="color:#64c9ec" aria-label="Жетоны"><span class="currency-icon currency-icon--token" aria-hidden="true"></span><span class="currency-token">0</span></span>
@@ -113,7 +113,6 @@
                 </button>
 
                 <div class="menu-sidebar-spacer" style="flex:1;"></div>
-                <button id="cmdBtn" class="btn btn-sidebar" title="Командная строка" style="margin:0;">/</button>
             </div>
 
         </div><!-- /menu-body -->
@@ -826,7 +825,6 @@
             </section>
         </div>
         <div class="settings-actions">
-            <button id="settingsCommandBtn" class="btn btn-secondary" style="display:none;">💬 Команды</button>
             <button id="settingsClose" class="btn btn-primary">Сохранить</button>
             <button id="settingsCancel" class="btn btn-secondary" data-dialog-close>Отмена</button>
         </div>

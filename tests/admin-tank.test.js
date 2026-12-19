@@ -4,6 +4,50 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+test('admin shortcut accepts sequential keys in the unobstructed main menu', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+    const handler = source.slice(source.indexOf('const adminShortcutKeys = ['), source.indexOf('// SETTINGS', source.indexOf('const adminShortcutKeys = [')));
+    const title = { addEventListener(name, callback) { this[name] = callback; } };
+    const mainMenu = { style: { display: 'flex' }, querySelector: () => title };
+    const commandModal = { style: { display: 'none' } };
+    const otherModal = { style: { display: 'none' } };
+    const commandInput = { value: '', focus() { this.focused = true; } };
+    const context = {
+        window: { addEventListener(name, callback) { this[name] = callback; } },
+        document: { activeElement: null, querySelector: () => title, querySelectorAll: () => [mainMenu, commandModal, otherModal] },
+        getComputedStyle: element => element.style,
+        mainMenu, commandModal, commandInput, keys: {}, gameState: 'menu', ADMIN_ENABLED: 'on'
+    };
+    vm.runInNewContext(handler, context);
+    const down = code => context.window.onkeydown({ code });
+    const up = code => context.window.onkeyup({ code });
+    ['KeyA', 'KeyD', 'KeyM', 'KeyN'].forEach(code => { down(code); up(code); });
+    assert.equal(commandModal.style.display, 'none');
+    ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(code => { down(code); up(code); });
+    assert.equal(commandModal.style.display, 'flex');
+    assert.equal(commandInput.value, '/');
+    assert.equal(commandInput.focused, true);
+    commandModal.style.display = 'none';
+    for (let i = 0; i < 4; i++) title.pointerup({ pointerType: 'touch' });
+    assert.equal(commandModal.style.display, 'none');
+    title.pointerup({ pointerType: 'touch' });
+    assert.equal(commandModal.style.display, 'flex');
+    commandModal.style.display = 'none';
+    otherModal.style.display = 'flex';
+    for (let i = 0; i < 5; i++) title.pointerup({ pointerType: 'touch' });
+    assert.equal(commandModal.style.display, 'none');
+    ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);
+    assert.equal(commandModal.style.display, 'none');
+    otherModal.style.display = 'none';
+    context.gameState = 'playing';
+    ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN', 'Slash'].forEach(down);
+    assert.equal(commandModal.style.display, 'none');
+    context.gameState = 'menu';
+    context.ADMIN_ENABLED = 'off';
+    ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);
+    assert.equal(commandModal.style.display, 'none');
+});
+
 test('tank command unlocks one valid tank or mech, saves it, and rejects invalid names', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
     const helpContent = { textContent: '' }, helpModal = { style: {}, addEventListener() {} };

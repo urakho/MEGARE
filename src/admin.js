@@ -2,8 +2,8 @@
 // admin.js — Developer console
 //
 // TOGGLE: change ADMIN_ENABLED below.
-//   'on'  → console works immediately, button/shortcut are available in-game
-//   'off' → console is fully hidden; button/shortcut do nothing
+//   'on'  → console shortcut is available in the main menu
+//   'off' → console is hidden and the shortcut does nothing
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ADMIN_ENABLED = 'on'; // ← set to 'off' to completely hide the console
@@ -13,17 +13,9 @@ if (ADMIN_ENABLED !== 'on') {
     window.processDevCommand = function() {};
     window.devCommandsUnlocked = false;
 
-    // Hide command button, settings command button, and the modal immediately
-    // (DOMContentLoaded has already fired by the time scripts at end of body run)
-    const _hideEl = document.getElementById('cmdBtn');
-    if (_hideEl) _hideEl.style.setProperty('display', 'none', 'important');
     const _hideEl3 = document.getElementById('commandModal');
     if (_hideEl3) _hideEl3.style.setProperty('display', 'none', 'important');
 } else {
-    // ── Admin is ENABLED — show the command button (hidden by default in HTML) ──
-    const _showCmdBtn = document.getElementById('settingsCommandBtn');
-    if (_showCmdBtn) _showCmdBtn.style.removeProperty('display');
-
     let devCommandsUnlocked = true;
     window.devCommandsUnlocked = true;
 
