@@ -67,8 +67,8 @@ Move result side effects before replacing the dialog. For example, the current s
 **First working slice** — a production build of the existing game with the news dialog owned by Vue. It tests packaging, component state, event ownership, styling and disposal without changing battle rules or saves.
 
 1. Add a pinned Node/npm toolchain, lockfile, Vite and its Vue plugin on a migration branch. Keep existing CommonJS tests working. For example, use a module-format Vite config and avoid changing the package-wide module type until the `require`-based tests are handled. Ignore the generated `dist/` directory in Git; `node_modules/` is already ignored.
-2. Preserve the existing document and classic deferred script order for the first build. Explicitly copy the 24 classic scripts that [the entry page](../index.html) loads and the dynamically addressed assets into the output with matching paths. Vite cannot infer all of them from module imports. Keep one source of each file. Never copy the repository root into the published directory.
-3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, remove the old dialog handlers, and connect the existing badge once. Preserve formatting of trusted release notes. Render imported map and profile text as text.
+2. Use the 24 deferred scripts in [the current entry page](../index.html) as the baseline. Preserve their relative order. Copy only the classic scripts still referenced by the pilot and the dynamically addressed assets they need. Keep one source of each file. Exclude the unused `profile-avatar-art.js` and avoid copying the repository root into the output.
+3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, drop the classic `news.js` tag from the pilot and connect the existing badge once. Check that the build no longer runs the [legacy dialog handlers](../src/news.js). Preserve formatting of trusted release notes. Render imported map and profile text as text.
 4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. Keep the current Pages entry deployable throughout the pilot.
 5. Move the next screen only after its legacy listeners, cached DOM references and direct writes have an explicit replacement. Remove temporary globals as each last caller moves. Finish with one Vue root and one game startup path.
 
@@ -84,7 +84,9 @@ Simply changing script tags to `type="module"` changes scope and strictness. Top
 
 ### Developer tools in the built game
 
-The public page loads `src/admin.js` with `ADMIN_ENABLED = 'on'`. The console opens from gestures implemented in [src/main.js](../src/main.js) (A, D, M, I, N and five taps on the title), and its `/meg on` command wipes every `localStorage` key on the origin. Do not reuse that wipe for save recovery. Decide deliberately whether the console, its gestures and its commands ship in the published Vue build, and remove the old gesture listeners together with the dialog they open.
+The public page loads [admin.js](../src/admin.js) with `ADMIN_ENABLED = 'on'`. In the unobstructed main menu, [main.js](../src/main.js) accepts either the A, D, M, I, N key sequence or five touch taps on the title, at most two seconds apart. The `/meg on` command opens a warning. Confirming it calls `localStorage.clear()`, writes a fresh profile and reloads. Never reuse that operation for save recovery.
+
+Decide whether to ship the console. Setting the flag to `'off'` disables the entry points but leaves the command code in the file. For a build that excludes developer tools, omit the script, dialog and shortcut logic together. Preserve normal controls in the shared keyboard handler. Check both the published files and the behavior covered by [admin-tank.test.js](../tests/admin-tank.test.js).
 
 ## Save continuity before any public move
 
@@ -100,7 +102,14 @@ Installation adds a second boundary. [WebKit documents](https://webkit.org/blog/
 4. Rebuild in-memory state and cached views from the selected slot. Test switching A → B → A without reloading, identical balances across different profiles, old saves, one-time compensation and a repeated import. Keep settings and `me_maps` independent of profile changes.
 5. Keep the old site and transfer instructions reachable through the transition. Test export in Safari and in the installed app, including whether a backup file downloads from a Home Screen app, and import in both. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
 
-Keep the existing storage format initially. Consider IndexedDB only if measured save size, write latency or recovery requirements justify it. Common `localStorage` quotas are only a few megabytes per origin, so keep export sizes and failed writes in mind. [Storage pressure and eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can affect progress as well as cached files. Never use an origin-wide wipe to repair an update.
+### Restore checks
+
+- **Profile isolation.** `PROFILE_SAVE_KEYS` includes `tankDevUnlocked`. Filter each profile's nested `data` on export and import. Classify the separate `trophyChoice_*` and legacy `tankChromatic_*` keys explicitly before promising a complete transfer. They have no slot identifier. Never assign them to every profile by default.
+- **Two tabs.** Start with profile A open in one tab. Switch to B or restore a backup in another, then attempt a save from the first tab. The older tab must not overwrite the newer state. Detect stale state before writing. The browser's [storage event](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) can notify other tabs of changes.
+- **Maps.** Preserve empty editor drafts as well as playable maps. Reuse the validation and legacy cleanup in [mapeditor.js](../src/mapeditor.js) without calling `importMeg` for each entry. That interactive path immediately saves each map and renames duplicates, which can leave a partial restore.
+- **Storage limits.** Test a nearly full destination. Allow space for profile snapshots, active flat keys and recovery data. If the old data cannot be recovered, stop before replacing it. [Web Storage quotas](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria#web_storage) and [storage eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can affect saves even when offline assets fit.
+
+Keep the existing storage format initially. Consider IndexedDB only if measured save size, write latency or recovery requirements justify it. Never use an origin-wide wipe to repair an update.
 
 ## Build and hosting
 
@@ -136,7 +145,7 @@ Offer platform instructions when no install event is available. Only show a prog
 
 **Suggested first promise** — After one successful online preparation and an explicit ready indication, cold launch to the menu, play a solo battle and training, return to the menu and retain local progress in airplane mode. Missing optional music and art should degrade gracefully. Agree on other modes, custom maps, shop, editor and offline music before expanding the promise. Installation alone does not establish readiness.
 
-The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether the migrated interface keeps that stored value, renames the control or replaces it with an explicit offline readiness state, so players do not mistake it for a managed download.
+The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether to keep, rename or retire the control. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
 Tracked sizes at `d28406e` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
 
