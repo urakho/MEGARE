@@ -37,7 +37,7 @@ Trial, training, and custom maps provide no normal battle rewards or trophy-loss
 2. Run `npm run dev` and open the local URL printed by Vite.
 3. Select a vehicle and a battle mode. Training is a useful place to learn the controls and try vehicles.
 
-For a local build, run `npm run build`, then `npm run preview`. See [Development](docs/DEVELOPMENT.md) for the commands and [stage 0 evidence](plans/STAGE_0_BASELINE.md) for verification limits. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
+For a local build, run `npm run build`, then `npm run preview`. Both local servers disable HTTP caching. See [Development](docs/DEVELOPMENT.md) for the commands and [stage 0 evidence](plans/STAGE_0_BASELINE.md) for verification limits. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
 
 ## Controls and saves
 

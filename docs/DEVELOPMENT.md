@@ -21,6 +21,10 @@ The page directly loads classic scripts in a fixed order. See [ARCHITECTURE.md](
 
 Keep a consistent scheme, host and port for local progress. Dev and preview normally have separate localStorage areas. Use an isolated browser profile for fixtures. Browser music may require a click. See the [stage 0 baseline](../plans/STAGE_0_BASELINE.md) for target devices and verification limits.
 
+Both local servers use Vite's default ports and `Cache-Control: no-store`. Ordinary dev and preview must never register a service worker or populate Cache Storage, including after PWA support is added. HTTP headers alone cannot disable a previously registered service worker. If an old app appears, inspect its registration and remove only the unwanted worker from that origin. Projects served successively at the same origin share browser storage, so use an isolated browser profile when testing saved data.
+
+Production PWA registration will require a release build running on `https://megare.epicvales.online`. Use a dedicated test origin and isolated browser profile for explicitly enabled offline release tests. Keep production cache headers independent of the Vite local server settings.
+
 ## Publish updates
 
 GitHub Pages publishes only the original game from `main` under `/MEGARE/`. Pushing to that branch triggers publication. Keep this migration branch separate.

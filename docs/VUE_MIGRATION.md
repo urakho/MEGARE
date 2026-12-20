@@ -131,6 +131,8 @@ See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The a
 
 ## Mobile installation and offline play
 
+Ordinary Vite dev and preview use the default ports with `Cache-Control: no-store`. Register a service worker only in a release build on the exact production HTTPS origin. Explicit offline tests may enable it on a dedicated test origin with an isolated browser profile. Never register solely because a build has production mode, since local preview also serves production builds. Do not remove other applications' workers or caches. See [local development](DEVELOPMENT.md#run-the-game).
+
 ### Installation
 
 Serve over HTTPS. Link a web manifest with a stable `id`, `name`, `short_name`, `start_url`, `scope`, `display: "standalone"`, theme/background colors, 192×192 and 512×512 PNG icons and a maskable variant. Supply an Apple touch icon. Use stable branded images independent of the random favicon. Align launch URL, manifest scope and [service worker registration](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register) with the deployment base. The approved deployment is a root origin at `https://megare.epicvales.online`, so the worker lives at `/sw.js` and controls `/`.

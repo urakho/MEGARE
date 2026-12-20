@@ -5,6 +5,12 @@ import vue from '@vitejs/plugin-vue';
 
 export default defineConfig({
     base: '/',
+    server: {
+        headers: { 'Cache-Control': 'no-store' }
+    },
+    preview: {
+        headers: { 'Cache-Control': 'no-store' }
+    },
     plugins: [
         vue(),
         {
