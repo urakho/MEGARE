@@ -1,8 +1,31 @@
 # Current architecture
 
+This describes the running game. See [Vue migration](VUE_MIGRATION.md) for proposed boundaries and [Roadmap](ROADMAP.md) for the order in which to test them.
+
 ## Hosting and distribution
 
 GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from the repository's `main` branch. Updates pushed to `main` are published automatically without a separate manual deployment step; see [DEVELOPMENT.md](DEVELOPMENT.md). The page, scripts, and assets load under the `/MEGARE/` path using relative URLs. Hosting delivers files only: simulation, input, rendering, and localStorage persistence execute in the player's browser.
+
+## How modular is the game?
+
+MEGARE is one browser application with a single HTML document. Most screen changes already happen in place. Its files divide responsibilities, but the running game is one shared program. A function in a different file can read or replace the same arrays, call UI code and change the active profile without declaring those dependencies.
+
+The inventory at `d28406e` counts physical lines including comments and blanks in [index.html](../index.html) and the files it loads.
+
+| Surface | Size | Consequence |
+| --- | ---: | --- |
+| Deferred classic scripts | 24 files, 41,533 lines | No import graph or isolated module scope. Load order and the time of the first call both matter. |
+| Five largest scripts | 32,600 lines, about 78% | `tanks.js` (11,331), `main.js` (8,176), `physics.js` (5,274), `bot.js` (3,965), `terrain.js` (3,854). UI and simulation meet in several of these files. |
+| HTML and CSS | 1,220 and 3,890 lines | 49 static canvas elements include previews, editor tools and the battlefield. Five inline choice handlers and additional generated handlers expect browser globals. |
+| Persistence | 8 scripts reference `localStorage` directly | Replacing `saveProgress` alone leaves other writers active. |
+
+The files fall into three groups by how much state they share.
+
+- **Local state with an explicit entry point.** `GameLoading`, `ContainerArt` and the editor use closures. Their public methods are visible on `window`. They still expect specific DOM elements and, for the editor, shared drawing and battle functions.
+- **Reusable logic with implicit inputs.** Navigation, physics and map generation have few direct DOM dependencies. They read world arrays, clocks, vehicle tables and functions from other scripts. Terrain combines gameplay queries and Canvas caches in the same closure.
+- **Shared orchestration.** `main.js` owns input, profiles, progression, audio and the loop. `tanks.js` renders and handles upgrades. `win-lose.js` both presents and grants rewards. These files cannot be turned into independent components by renaming them.
+
+The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), is absent from the entry page. At this revision `node --check` reports an unexpected end of input in that file. All 24 loaded scripts parse individually. Use the actual entry list when packaging. Treat the unused file as a separate maintenance question.
 
 ## Loading and initialization
 
@@ -13,7 +36,7 @@ GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.
 3. `src/mode-map.js`
 4. `src/admin.js`
 5. `src/container-art.js`
-6. `src/emblem-art.js` and `src/league-background-art.js`, then `src/progression-art.js`
+6. `src/profile-background-art.js`, `src/title-art.js`, `src/emblem-art.js`, `src/league-background-art.js`, then `src/progression-art.js`
 7. `src/main.js`
 8. `src/cosmetic-shop.js`
 9. `src/mechs.js`
@@ -27,7 +50,7 @@ GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.
 17. `src/win-lose.js`
 18. `src/mapeditor.js`
 
-An inline script chooses a random tank, mech, or drone favicon and controls the game information dialog. `src/ui-icons.js` loads last. These are classic scripts, without `type="module"`, imports, or a bundler. Order matters: some earlier scripts declare functions that use state or functions defined by later scripts when eventually called.
+An inline script runs during parsing, before the deferred scripts execute. It chooses a random tank, mech, or drone favicon and binds the information dialog. `src/ui-icons.js` executes last among deferred scripts. These are classic scripts, without `type="module"`, imports, or a bundler. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
 
 [src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, restores local profile data, initializes progression and settings, and binds UI/input. Its `DOMContentLoaded` handler calls `draw()` and starts `gameLoop` after the deferred scripts execute. The loop initializes the menu exhibition on the first simulation step. Standard and custom battles prepare the map and navigation grid while the loading screen is visible. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`. The existing frame loop renders the first battle frame before dismissing the loading screen.
 
@@ -39,7 +62,9 @@ An inline script chooses a random tank, mech, or drone favicon and controls the 
 
 Roman banners and soldiers share the existing `playerDrones` and `enemyDrones` arrays, distinguished by `romanSummon` (`banner` or `legionary`). Team and owner fields control allegiance; a soldier's `commander` identifies the tank it escorts. `castRomanBanner`, spawning, combat, and expiry run in `physics.js`; `drawRomanSummon` and `drawRomanRemnant` are in `tanks.js`. There is no separate legion script. Banner damage immunity and soldier targeting are handled by the shared combat paths as well as legion-specific helpers.
 
-`gameLoop(now)` schedules itself with `requestAnimationFrame`. During unpaused play, an accumulator advances simulation in `1000 / 60` millisecond steps, with time and step limits on catch-up. It increments `window.frameCount` before each `update()`. It then renders one frame and updates the mobile HUD. Paused/non-playing paths still call `update()`, which updates music and returns before normal combat. A visibility-change handler resets the accumulator.
+`gameLoop(now)` schedules itself with `requestAnimationFrame`. During unpaused play, an accumulator advances simulation in `1000 / 60` millisecond steps. It caps backlog at 1,000 ms and runs at most 12 steps per frame, breaking after a step if elapsed work reaches 8 ms. It increments `window.frameCount` before each `update()`, then renders once and checks the mobile HUD. These limits do not guarantee 60 displayed frames per second.
+
+During arena preparation the loop clears its backlog and reschedules without drawing. The visible menu runs `updateMenuBattle` with a separate four-step backlog cap. Other paused or inactive paths call `update()` for music and state guards. A visibility change resets timing. The handler does not implement a full suspend/resume policy for held input, audio and battles.
 
 The game canvas follows viewport resize events, including phone rotation, while world dimensions remain unchanged. Screen-space overlays and camera bounds use the resized canvas dimensions.
 
@@ -72,6 +97,8 @@ The arrows show main control paths; the scripts also read and mutate shared stat
 
 | Source | Current responsibilities and useful symbols |
 | --- | --- |
+| [src/game-loading.js](../src/game-loading.js), [src/main.js](../src/main.js) | `GameLoading.run` allows a paint before synchronous setup. `loadBattle` prepares difficulty, battle and grid. `gameLoop` signals `frameRendered`. Main also owns the menu exhibition, input, settings, profiles, rewards, containers and audio. |
+| [src/profile-background-art.js](../src/profile-background-art.js), [src/title-art.js](../src/title-art.js), [src/emblem-art.js](../src/emblem-art.js), [src/league-background-art.js](../src/league-background-art.js) | Generate profile styles and expose `titleBadgeMarkup`, `gameEmblemImage` and `leagueBackgroundImage`. Some styles are injected into the document head during startup. |
 | [src/mode-map.js](../src/mode-map.js) | `generateMap`, dedicated boss/training maps, mode spawning, `updateBossFight`; uses globals initialized in `main.js` and helpers from other scripts. |
 | [src/physics.js](../src/physics.js) | `shoot`, `updatePhysics`, `updateSpecialProjectiles`, rectangle/segment/radius collision helpers, terrain collision indexing, damage, explosions, status effects, summons, and outcome transitions. Calls progression and result UI directly. |
 | [src/bot.js](../src/bot.js) | Navigation grid and A*, bot perception and search, movement goals and squad positions, weapon and ability decisions, enemy and ally updates, and continuous beam/waterjet processing. |
@@ -87,7 +114,7 @@ The arrows show main control paths; the scripts also read and mutate shared stat
 | [src/admin.js](../src/admin.js) | Local developer console and commands controlled by `ADMIN_ENABLED`; directly changes game/progress state. It is not server-side administration. |
 | [src/container-art.js](../src/container-art.js) | `window.ContainerArt` for container shop and opening artwork; reward generation remains in `main.js`. |
 | [src/cosmetic-shop.js](../src/cosmetic-shop.js) | Per-profile daily cosmetic offers, 08:00 UTC refresh, reveal UI, and purchases using existing progression state. |
-| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | Local news/version UI; currency text-to-icon conversion and observation of DOM changes. |
+| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | Local news data and dialog, reward pile markup and a document-wide observer that replaces currency text nodes. The separate version dialog is bound in `main.js`. |
 
 Normal and custom battle startup share `loadBattle`, which sets the bot difficulty and unlocks interception and peek tracking at 10000 global trophies. Both stay fixed until the next battle starts. Interception uses the bot's existing sighting and velocity estimate, checks the projected path for both hulls, and reserves one interceptor per battle at a time. Peek tracking stores recent reappearances at one wall per bot and adjusts the turret aim while the player is behind cover. The menu exhibition uses full bot tactics.
 
@@ -100,6 +127,20 @@ Navigation checks travel between waypoints against the vehicle's collision recta
 `updateEnemyAI` and `updateAllyAI` share combat perception, target memory, patrol, route following, firing checks and ability decisions in `bot.js`. The shared location check in `physics.js` applies terrain visibility, sand blindness, and burrowing to pursuit, scripted attackers, summons, and homing projectiles. Regular enemies can track the player around solid cover when that check passes. Recent visible target positions supply the velocity estimate for lead shots. A bot infers an opponent's brief reload window from a projectile seen near its source. Evasion compares possible sidesteps with the incoming projectile tracks and keeps a destination until it is reached, blocked or becomes unsafe. Per-bot state lives on the battle unit and resets when its team changes. In One Against All, the enemy roster carries the last shared player contact, approach anchor and role assignments through a weak map. Each bot retains its waypoint between pursuit and combat updates and checks its own sight before attacking. New ordinary and custom battles create new bot units and rosters.
 
 Burovoy stores a checked exit on the bot for the duration of a burrow. Plasma checks whether the walls a shot can remove would leave room for the hull, then fires through the normal projectile system. Wall destruction still updates navigation through the ordinary physics path.
+
+## Screen transitions and side effects
+
+Screen state is split between `gameState` (menu, playing, win, lose), `currentMode`, a private pause flag, editor state and DOM visibility. There is no URL router. For example, `menuBattleVisible()` checks the actual menu element and document visibility. Hiding only a parent of that element can leave the exhibition running.
+
+| Action | Current path | Dependency to preserve |
+| --- | --- | --- |
+| Start or restart | `startGame` → `prepareBattle` or wrapped `startCustomMapMode` → `prepareCustomBattle`, both via `loadBattle` | Increment `battleSessionId`, reset the correct state, preserve custom parameters for both restart buttons, rebuild navigation and wait for first paint. |
+| Resolve a battle | Combat paths in `physics.js` and `main.js` → `syncResultOverlay` in `win-lose.js`. Update and render also check the result. | Base rewards and loss guards live outside the dialog. The dialog can add bonuses, call `onBattleWin` and save. `lastResultState` suppresses repeated presentation. Immersion can delay defeat. |
+| Leave combat | Pause and result menu buttons normally use `goToMenuNoReload`. Training exit and Enter on results use `maybeReload`. | Restore the pre-trial vehicle, save progress, close overlays and resume the menu. `settingOffline` selects an in-page return instead of a reload in `maybeReload`. |
+| Change profiles | `switchProfile`, `createProfile` and `deleteProfile` restore flat keys and use `location.replace` with a timestamp query | Reload currently reconstructs globals, DOM caches, shop offers and profile-dependent initialization. A name/avatar edit alone stays in place. |
+| Open the editor | `openMapEditor` → editor or saved-map list, depending on touch mode | Separate editor canvas, input handlers, undo history, local drafts, import via `FileReader` and export via a Blob URL. |
+
+The existing **Оффлайн** switch does not download assets. The HTML has mobile capability meta tags, viewport settings and a random favicon. CSS uses dynamic viewport units, safe-area insets and touch rules. There is no linked web app manifest, service worker registration or managed offline cache.
 
 ## Rendering, input, UI, and audio
 
@@ -114,7 +155,9 @@ Existing optimizations preserve this architecture:
 - Character cards use visibility tracking and a shared preview animation loop; closing the character menu calls `stopCharacterPreviewAnimations`. The mech card preview functions draw a single frame rather than starting separate perpetual loops. Character and detail previews skip drawing while the vehicle mastery road covers them, then resume when it closes. Detail/reward previews have separate lifecycles and must also stop when dismissed or replaced.
 - The exhibition displays battlefield effects on the game canvas. `ContainerArt` animates visible shop cards or the active opening flow and stops scheduling when neither is visible or the page is hidden.
 
-Container shop/opening artwork is drawn through Canvas in `container-art.js`, rather than loaded from container PNGs. Currency artwork uses local SVG files referenced from CSS; `ui-icons.js` replaces currency symbols beside amounts. Common, rare, and epic avatars display native emoji. Animated avatars use original inline vector artwork with CSS animation on individual parts. Special avatars retain their existing artwork. The avatar assets also work when the game is opened as a local file. Additional avatars use separate sheets by rarity so existing saved avatar identifiers and sprite positions remain unchanged. Animated profile avatars use local illustration sheets, inline SVG effects where applicable, and CSS animations, with reduced-motion support. Ordinary profile artwork and the rare illustrated scenes are drawn once in `src/profile-background-art.js` and shared by profile, shop, and reward previews. CSS provides weather and light overlays. The title badge renderer in `src/title-art.js` caches separate Canvas artwork by title identifier for shop and progression views. Existing background identifiers remain unchanged. Saved avatar identifiers remain unchanged; unknown legacy image avatars retain their original image path. Other interface symbols remain emoji.
+Container shop and opening artwork is drawn through Canvas in `container-art.js`. CSS references local currency SVGs. At startup `emblem-art.js` overrides the currency artwork with cached Canvas data URLs. `ui-icons.js` replaces currency symbols beside amounts and watches the entire document body for added nodes.
+
+`profileAvatarMarkup` in `main.js` resolves saved IDs to emoji, inline animated SVG with reduced-motion CSS, special sprites, or league and vehicle insignia. Unknown legacy image avatars use `profileIconPath`. Ordinary profile backgrounds and rare illustrated scenes are drawn once in `profile-background-art.js` and shared by profile, shop and reward previews. CSS provides weather and light overlays. The title badge renderer in `title-art.js` caches Canvas artwork by title identifier.
 
 `main.js` stores keyboard state in `keys`, rotates the turret with arrow keys or wheel input, and maps touch controls to movement, aim, firing, and ability actions. Pause uses Escape in `pause-menu.js`. The editor has separate pointer/touch handlers. There is no independent input abstraction.
 
@@ -126,11 +169,13 @@ The free-container queue accepts legacy type strings and trophy-road entries con
 
 `saveProgress()` in `main.js` writes resources, including `tankTokens`, upgrades, trophies, claimed rewards and unlocked vehicles to flat localStorage keys, then snapshots the active profile. Missing token balances in older profiles load as zero. `PROFILE_SAVE_KEYS` defines the profile snapshot set, including avatar and background unlocks and the current cosmetic-shop offers; `megare_profiles` stores profile slots and selected backgrounds, and `megare_activeProfile` selects one. Initialization preserves a previously selected background as unlocked and migrates existing flat data or restores the active slot. Some systems write individual keys directly.
 
-`updateCoinDisplay()` compares coins, gems, trophies and parts with `_lastDisplayedResources` before updating the resource UI and calling `saveProgress()`. Repeated render-time calls with unchanged resources therefore avoid repeated storage writes. This guard is not a general dirty-state tracker: changes to unlocks, upgrades or other saved data still depend on their explicit save calls.
+`updateCoinDisplay()` compares coins, tokens, gems, trophies and parts with `_lastDisplayedResources` before updating cached DOM nodes and calling `saveProgress()`. Repeated render-time calls with unchanged resources therefore avoid repeated storage writes. Changes to unlocks, upgrades or other saved data still depend on their explicit save calls.
+
+Direct storage access also occurs in `tanks.js` (upgrade spending), `tank-road.js`, `league-rewards.js` (including one-time startup compensation), `cosmetic-shop.js`, `mapeditor.js`, `pause-menu.js` (maintenance) and `admin.js`. The developer wipe calls `localStorage.clear()`, which affects the entire origin, including other projects on the same host. It is unsuitable for migration or recovery.
 
 Settings use separate `setting...` keys. Custom maps use `me_maps` in `mapeditor.js` and can be transferred as version-1 `.meg` JSON files. Optional map fields include `terrainType` and `triggers`; bot markers may contain `id`, `tankType`, `health`, `customName`, `customLabel`, `allyTeam` (1-4), and an enemy `team` (1–4). `isCustomMapTankType` in `main.js` validates the playable-type boundary, excluding the dedicated boss. `validateCustomMapTriggers` checks rule structure, actions, marker references, the four-rule limit per bot, and unique optional slot numbers 2-5. Initial settings are stored on the marker; timed rules optionally store `slot` and `enabled`. The editor keeps drafts for five slots in the bot dialog and writes the candidate objects/rules to localStorage before committing an edit. A failed write leaves the draft open; undo snapshots flag saved bot/trigger edits so undo persists too. Legacy maps are cleaned on load, import, or launch: neutral markers and related trigger actions are removed while other objects and valid actions remain. Loading does not rewrite the saved map until it is saved. `startCustomMapMode` preserves all parameters for both restart paths and creates `_customMapTriggerState` with cloned rules, a simulation tick counter, fired-rule indices, and marker-ID-to-unit references. `updateCustomMapTriggers` runs in `updatePhysics` before victory checks, so a death-triggered side change can affect that same check. Custom allies use runtime teams -1 to -4, the player uses 0, enemies use positive IDs. `combatTeamsMatch` in `physics.js` makes all allied groups friendly to team 0 while keeping rival groups hostile. `isCombatTargetHostile` applies these team rules to AI targeting. The custom trigger state tracks whether the scenario has had opponents for victory checks. Disabled timers are skipped. Removed source units remain referenced for legacy death conditions; the new editor creates timed slots only, and ordinary battles clear the state. The editor and battle share `GameTerrain.drawWall`, the existing other obstacle renderers, and `drawCustomBotLabel` in `tanks.js`. Biome changes write the editor map immediately. Finishing map settings also saves empty drafts and reports storage failures. `customWinMsg` and `customLoseMsg` now store arrays of separate multiline variants; legacy newline-separated strings are normalized on load/import/launch. Saved-map play passes its settings explicitly and leaves the editor draft intact. These settings and maps are outside the profile snapshot list. There is no cloud persistence or server validation. Storage parsing/error handling differs between call sites; do not assume every saved value is validated uniformly.
 
-The main settings dialog saves changes only when confirmed. Music volume is previewed immediately and restored when changes are cancelled.
+The main settings dialog saves changes only when confirmed. Music volume is previewed immediately and restored when changes are cancelled. Save error handling varies. For example, `_profilesSave` silently catches write failures, while the editor can report failures to the player. A successful call alone cannot establish that a profile backup is current.
 
 ## Limitations and future direction
 
@@ -140,4 +185,4 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
 - Some explanatory UI text is stale: the boss description says two phases, while `updateBossFight` implements three. Verify behavior in code and tests.
 
-Desktop packaging, independent authoritative simulation, clearer boundaries, and potential multiplayer are confirmed goals only; see [ROADMAP.md](ROADMAP.md). No runtime, transport, module migration, or detailed redesign has been selected here.
+The [roadmap](ROADMAP.md) separates the planned Vue interface and mobile PWA from longer-term desktop and multiplayer work. The current runtime remains the classic browser game.

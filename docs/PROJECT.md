@@ -4,7 +4,7 @@ MEGARE is a top-down browser combat game built around player-controlled tanks an
 
 For a player-facing introduction, launch instructions, and basic controls, start with the root [README](../README.md).
 
-The latest player-facing release notes are for **3.82**. They are stored newest first in `newsData` in [src/news.js](../src/news.js), with older announcements available below them.
+The latest player-facing release notes are for **3.82**. They are stored newest first in `newsData` in [src/news.js](../src/news.js), with older announcements available below them. Individual asset URLs have different cache versions. Use the Git revision to identify the build when comparing behavior.
 
 ## Availability and distribution
 
@@ -16,7 +16,7 @@ Public web hosting serves the game files; combat simulation and saves still run 
 
 The core experience is learning different vehicles and using their strengths in combat. A battle combines movement, independent turret aiming, weapon timing, special abilities, and use of the surroundings. Players can work toward victory in standard matches, challenge a boss, practice unfamiliar equipment, or create their own scenarios.
 
-The usual progression loop is to select an owned vehicle, enter a battle, earn rewards, and use those rewards to expand or improve the collection. Standard victories grant coins and trophies; defeats can cost trophies. Trial and training let players explore vehicles before unlocking them, while custom maps offer a separate space for experimentation. Those three activities have no normal battle rewards or trophy-loss penalties.
+The usual progression loop is to select an owned vehicle, enter a battle, earn rewards, and use those rewards to expand or improve the collection. Standard victories grant tokens and trophies. Defeats can cost trophies. Trial and training let players explore vehicles before unlocking them, while custom maps offer a separate space for experimentation. Those three activities have no normal battle rewards or trophy-loss penalties.
 
 ### Vehicles and fighting styles
 
@@ -32,7 +32,7 @@ Solo, team, duel, and one-versus-all modes offer different arrangements of AI op
 
 ### Collection and local identity
 
-Coins, gems, parts, and trophies serve different progression roles. Containers and trophy-road rewards contribute currencies and vehicle unlocks, while parts fund vehicle upgrades. Ranks, achievements, avatars, and titles provide additional goals and ways to customize a local profile.
+Tokens pay for containers and coins pay for cosmetic shop items. Gems unlock vehicles and parts fund upgrades. Trophies unlock progression rewards. Ranks, achievements, avatars, and titles provide additional goals and ways to customize a local profile.
 
 Profiles keep separate local progression and identity data. They are browser-side profiles, with no online account or cloud synchronization. Settings and saved maps are stored separately from profile snapshots. Clearing browser storage can remove saved data, and changing the browser or origin/location can expose a different storage area.
 
@@ -47,6 +47,7 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Includes solo, team, duel, one-versus-all, boss, trial, and training play, plus a custom map editor and `.meg` map import/export.
 - Provides vehicle unlocks, upgrades, containers, currencies, trophies, ranks, achievements, avatars, titles, and local profiles.
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
+- Most navigation stays in the same document. Some exits and profile operations reload it. Touch controls and mobile display hints are present. The game has no managed offline download or full-profile transfer feature.
 
 The application loads classic scripts directly from [index.html](../index.html); there is no ES module or frontend framework setup. Runtime code and assets are local repository files. No package manifest, external JavaScript runtime dependency, build pipeline, desktop packaging, multiplayer transport, or separate game server is configured. Node.js is used for tests, not to run the game.
 
@@ -58,7 +59,7 @@ The application loads classic scripts directly from [index.html](../index.html);
 | [src/](../src/) | Shared state, gameplay, physics, AI, rendering, UI, persistence |
 | [tests/](../tests/) | Node.js regression tests and existing browser/image artifacts |
 | [music/](../music/) | Menu WAV and battle MP3s, listed in the [external asset register](ASSET_SOURCES.md) |
-| [pictures/](../pictures/) | Raster artwork and vector assets, including profile and currency icons |
+| [pictures/](../pictures/) | Raster artwork, WebP mode covers and vector assets, including profile and currency icons |
 | [AGENTS.md](../AGENTS.md) | Shared Codex and Copilot working rules and knowledge entry point |
 | [docs/](./) | Current project knowledge and confirmed direction |
 | [.agents/skills/](../.agents/skills/), [plans/](../plans/) | Reusable development skills and space for concrete implementation plans |
@@ -67,6 +68,6 @@ The application loads classic scripts directly from [index.html](../index.html);
 
 This is an existing playable browser implementation with regression tests. Simulation, rendering, input, UI, and persistence remain coupled through global state. A release support matrix and a minimum browser version are not declared in the repository.
 
-The confirmed direction is a simple, self-contained desktop application, clearer subsystem boundaries, an independent authoritative simulation, and eventual possible multiplayer. These are goals, not implemented features or selected technologies. See [ROADMAP.md](ROADMAP.md).
+The next web direction is a Vue single-page interface around the existing Canvas game, followed by installation as a progressive web app on iOS and Android. Render is a hosting candidate. The [migration proposal](VUE_MIGRATION.md) explains how to preserve the game and saves. The [roadmap](ROADMAP.md) also retains longer-term desktop, independent simulation and possible multiplayer goals.
 
 Use [ARCHITECTURE.md](ARCHITECTURE.md) to locate behavior, [GAME_DESIGN.md](GAME_DESIGN.md) for game rules, and [DEVELOPMENT.md](DEVELOPMENT.md) for running and verification.

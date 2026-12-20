@@ -57,6 +57,8 @@ Progress, local profiles, settings, and saved maps use browser `localStorage`. K
 
 The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game.
 
+The current **Оффлайн** setting avoids page reloads on some returns to the menu. It does not prepare the game for a fresh launch without a connection. A `.meg` export contains one map. It does not back up your profiles or progression.
+
 ## Project and documentation
 
 MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS, Canvas 2D, DOM menus, and browser audio. Node.js is used for regression tests, not to run the game. No minimum browser version or tested platform support matrix is declared.
@@ -68,7 +70,8 @@ MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS,
 | [Game design](docs/GAME_DESIGN.md) | Implemented modes, combat, progression, and map rules |
 | [Development](docs/DEVELOPMENT.md) | Running the game, tests, and working conventions |
 | [External asset sources](docs/ASSET_SOURCES.md) | Music and artwork sources, authors, and licenses |
-| [Roadmap](docs/ROADMAP.md) | Confirmed direction and open decisions |
+| [Vue migration](docs/VUE_MIGRATION.md) | Proposed Vue and Canvas boundaries, save transfer, hosting and mobile installation |
+| [Roadmap](docs/ROADMAP.md) | Proposed milestones, acceptance checks and open decisions |
 | [Agent instructions](AGENTS.md) | Shared working rules for Codex and GitHub Copilot |
 
-A self-contained desktop application and possible future multiplayer are goals. Desktop packaging and multiplayer are not implemented; their technologies remain undecided. See the [roadmap](docs/ROADMAP.md).
+The planned web direction is a Vue single-page application and, later, an installable progressive web app for iOS and Android. Render is under consideration. GitHub Pages remains the public host. Desktop packaging and possible multiplayer are separate long-term goals.

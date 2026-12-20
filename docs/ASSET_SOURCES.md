@@ -26,10 +26,15 @@ Suno titles, profile name, and source URLs come from the embedded MP3 tags. The 
 
 The repository does not document the original source or license of the legacy raster menu icons in `pictures/png/icons-png/menu-icons/`, profile icons in `pictures/png/icons-png/profile icons/`, or profile backgrounds in `pictures/png/rare-backgrounds/` and `pictures/png/profile-bg-*.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
 
+## Distribution and offline assets
+
+The [mode picker covers](../pictures/webp/mode-covers/) are 55 WebP screenshots grouped by mode. No separate external source or license is recorded for them. The current favicon is selected from three menu JPEGs. No dedicated PWA icon set has been added.
+
+When preparing a [built or offline release](VUE_MIGRATION.md#build-and-hosting), carry required notices into the published files, including the Tabler notice for bundled Tabler artwork. Check outstanding attribution and usage terms before redistributing recordings or repurposing menu icons as install artwork. Record any new external icons, replacements or audio conversions here. Retired repository files do not belong in an automatic offline download.
 
 ## Retired materials
 
-The former ImageGen league insignia and background atlases remain in the repository. The game uses original Canvas emblems and CSS backgrounds in their place. Vehicle mastery insignia use the original ImageGen PNG atlases listed above.
+The former ImageGen league insignia and background atlases remain in the repository. The game uses Canvas-generated league emblems and backgrounds in their place. Vehicle mastery insignia use the original ImageGen PNG atlases listed above.
 
 | Former file | Source | Site | Author | License or terms |
 | --- | --- | --- | --- | --- |

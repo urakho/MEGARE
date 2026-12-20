@@ -8,7 +8,7 @@ Play the public version at [urakho.github.io/MEGARE](https://urakho.github.io/ME
 
 Open [index.html](../index.html) in a modern browser, keeping the repository directories together so relative script, stylesheet, audio and artwork paths resolve. No compilation, package installation or backend process is configured. A static web server may also serve the repository, but there is no project-specific server command.
 
-The page directly loads classic scripts in a fixed order. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup: `main.js` refers to functions supplied by later scripts and starts the frame loop on window load.
+The page directly loads classic scripts in a fixed order. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup. `main.js` refers to functions supplied by later scripts and starts the frame loop on `DOMContentLoaded`.
 
 Use a consistent browser and origin/location for local progress. Profiles, settings and maps use localStorage; serving from a different origin or switching between a local file and HTTP can expose a different storage area. Browser music playback may wait for user interaction. No minimum browser version or tested platform support matrix is declared.
 
@@ -18,9 +18,11 @@ GitHub Pages publishes this repository from the `main` branch. Pushing updates t
 
 Keep script, stylesheet, and asset URLs relative so they work under the `/MEGARE/` project path. GitHub Pages serves static files; it does not run the game simulation or store player progress. Saves in a local copy do not automatically transfer to the hosted version.
 
+The [Vue build and hosting proposal](VUE_MIGRATION.md#build-and-hosting) is for future work. No Vite scripts, Render service configuration, manifest or service worker are checked in. Test any pilot on a separate origin or in an isolated browser profile. A different path on the same host can still use the production save keys.
+
 ## Tests
 
-Tests require Node.js with the built-in `node:test`, `node:assert/strict`, `node:fs`, `node:path`, and `node:vm` facilities. Node.js v22.16.0 was used for the verified command below; this records an observed environment, not a declared minimum version.
+Tests use Node.js with the built-in `node:test`, `node:assert/strict`, `node:fs`, `node:path`, and `node:vm` facilities. There is no declared minimum version.
 
 From the repository root:
 
@@ -28,7 +30,9 @@ From the repository root:
 node --test tests/*.test.js
 ```
 
-This command was executed during the documentation assessment on 2026-10-29: all 200 tests in 22 test files passed. This is a historical verification result, not a guarantee about later changes.
+**Baseline at `d28406e`** — Node.js v25.2.1 on Windows discovered 409 tests in 28 files. The command above passed 294 and failed 115 with a CRLF checkout of [physics.js](../src/physics.js). All failures came from [combat-targets.test.js](../tests/combat-targets.test.js). Its `makeBattle` helper looks for a literal LF between a comment and the bullet loop. Check the working-tree line endings with `git ls-files --eol src/physics.js`.
+
+A diagnostic rerun normalized only CRLF in the string read from `physics.js` to LF in memory. All 409 tests passed under that condition. The normal command still has the line-ending dependency. Fix the helper or adopt a consistent checkout policy before using it as a migration gate. The diagnostic did not change any tracked source or test.
 
 For a focused check:
 
@@ -44,6 +48,9 @@ Use the relevant existing regression tests when changing these systems:
 
 | Area | Tests |
 | --- | --- |
+| Startup, script readiness and rotation | [startup.test.js](../tests/startup.test.js) |
+| Profile changes, legacy saves, settings, one-time battle rewards and pause | [critical-fixes.test.js](../tests/critical-fixes.test.js) |
+| Shops, containers and progression | [cosmetic-shop.test.js](../tests/cosmetic-shop.test.js), [container-rebalance.test.js](../tests/container-rebalance.test.js), [trophy-leagues.test.js](../tests/trophy-leagues.test.js), [league-rewards.test.js](../tests/league-rewards.test.js), [tank-road.test.js](../tests/tank-road.test.js) |
 | Paralysis, ice freeze, mech power depletion | [paralysis.test.js](../tests/paralysis.test.js), [combat-targets.test.js](../tests/combat-targets.test.js) |
 | Shared cooldowns, bursts, heat, reload bars, waterjet | [reload.test.js](../tests/reload.test.js) |
 | Directional box contact, parallel rows, speed penalties, stable movement | [box-push.test.js](../tests/box-push.test.js) |
@@ -75,7 +82,23 @@ When adding a regression test:
 
 For changes affecting browser behavior, check startup/console errors, the relevant menu or battle mode, input, pause/restart, and the affected save/load path as appropriate. Exercise touch mode or audio interactions when changed. Node tests do not establish Canvas appearance, real event behavior, audio playback or browser storage compatibility.
 
-The documentation task ran the Node suite but did not perform a complete browser smoke test. No automated end-to-end browser workflow is configured in the repository.
+No automated end-to-end browser workflow is configured in the repository. A successful HTTP response or matching HTML does not verify application startup or game behavior.
+
+## Migration verification
+
+Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the existing suite. Record build revision, base URL, browser/OS, device, viewport, input mode, starting save and network/cache state for each comparison. Keep real player data out of fixtures.
+
+| Area | Compare before and after each affected change |
+| --- | --- |
+| Bootstrap | Clean and returning profile, loading screen through first frame, menu exhibition, repeated open/close of previews and dialogs. Count active loops and listeners. Check for console errors and missing dynamic assets. |
+| Combat | Run each [supported mode](GAME_DESIGN.md#battle-modes-and-objectives). Compare standard and custom restarts from pause and results. Verify held input, release, hidden tab, trial restoration, training exit, valid target selection, time-based effects and absence of menu rewards. |
+| Economy | Compare full before/after balances for normal and bonus wins, defeat floors, repeated result display and no-reward modes. Exercise purchases, upgrades, daily offers, pending containers, achievement and road claims. |
+| Saves | Cover a legacy flat save, two profiles, equal balances with different selections, corrupt values, storage write failure, transfer to a fresh origin, a repeated import and rollback. Check `.meg` compatibility separately. |
+| Navigation and editor | Count document loads across profile and screen changes, including Enter on results. Exercise Escape/Back and text fields. Repeat the editor checks above, including an unsaved draft, import, restart and undo. |
+| Delivery | Serve production output under both bases. Test refresh and a missing asset. Inspect the published files, response types and cache headers. Test a real update from a previous build. |
+| Mobile and PWA | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
+
+At the baseline revision all 28 test files read files directly and 27 use `vm`. Module moves and changes in declaration order can break the harness. As logic becomes importable, port the corresponding assertions to call its public functions. Keep integration checks for the remaining classic entry point. Browser tests should exercise the built app as well as the development server.
 
 ## Performance diagnosis
 
@@ -99,7 +122,7 @@ Preserve the existing resource-change guard, navigation budget/indexing, cached 
 - Inspect Git status first and preserve existing tracked and untracked work. Existing browser profile directories, screenshots and an icon archive under `tests/` are artifacts, not the test runner or dependencies; do not clean them up as an unrelated task.
 - Keep existing script order and global naming conventions unless an intentional change requires otherwise. Inspect both standard and custom-map reset paths, and all player/enemy/ally paths when changing a shared mechanic.
 - Prefer small JavaScript/HTML/CSS changes. No formatter, linter, package manager, build configuration, CI workflow or desktop packaging procedure is configured.
-- [pictures/png/](../pictures/png/) contains raster artwork, including profile and menu icons. [pictures/svg/](../pictures/svg/) includes currency artwork referenced from [style.css](../style.css).
+- [pictures/png/](../pictures/png/) contains raster artwork, including profile and menu icons. [pictures/svg/](../pictures/svg/) includes currency artwork referenced from [style.css](../style.css). The mode picker also constructs paths to [WebP covers](../pictures/webp/mode-covers/) at runtime.
 - [music/](../music/) contains the menu WAV and the battle tracks under `mp3/`. Much of the game artwork is drawn procedurally in Canvas. Register imported assets in the [external asset register](ASSET_SOURCES.md) for future credits.
 - Developer commands are implemented in [src/admin.js](../src/admin.js), controlled by `ADMIN_ENABLED`. In the main menu, press A, D, M, I and N in order, or tap the MEGARE title five times with no more than two seconds between taps, to open the command dialog. Use `/chips N` to add tokens, or `/chips - N` and `/chips = N` to subtract or set the balance. `/icons rare`, `/icons epic`, `/icons animated`, and `/icons unique` unlock the selected profile icon category; `/icons all` unlocks all categories. Common icons are free. The original `/icons` continues to unlock epic and special icons. `/cosmetics` refreshes the current profile's cosmetic-shop offers and restarts their reveal. Optional maintenance behavior lives in [src/pause-menu.js](../src/pause-menu.js). These are browser-side controls, not a server or access-control architecture.
 
