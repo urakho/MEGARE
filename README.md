@@ -55,7 +55,7 @@ In the desktop map editor, left-click or drag to place objects, right/middle dra
 
 Progress, local profiles, settings, and saved maps use browser `localStorage`. Keep using the same browser and origin/location to access the same saves. Clearing browser storage can remove them; local profiles are not online accounts and have no cloud synchronization. Switching between opening the file directly and serving it over HTTP can expose different storage areas.
 
-The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game.
+The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game. Progress stays with the page it was saved on: the planned new address will start with fresh browser saves.
 
 The current **Оффлайн** setting avoids page reloads on some returns to the menu. It does not prepare the game for a fresh launch without a connection. A `.meg` export contains one map. It does not back up your profiles or progression.
 

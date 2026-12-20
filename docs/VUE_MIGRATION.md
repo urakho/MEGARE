@@ -54,7 +54,7 @@ The boxes describe ownership. They can start as functions in existing files. Int
 
 Introduce Vue Router with the first Vue mount in stage 1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-1); it owns screen state completely once the app shell exists in stage 4. Keep the underlying screen (menu, editor or battle) separate from the open dialog and the paused state. A battle belongs to a live session. A fresh launch without one should open the menu. Define the Back/Escape priority for dialogs, unsaved editor changes, pause and leaving the app before adding browser history.
 
-Route only stable screens; battles, results, pending purchases and drafts are not routes. [Memory or hash history](https://router.vuejs.org/guide/essentials/history-mode.html#hash-mode) needs no server rules and is the default. Clean history URLs require a [rewrite](https://render.com/docs/redirects-rewrites) on Render and explicit approval. A URL alone cannot reconstruct a running match, an uncommitted purchase or an unsaved editor draft.
+Route only stable screens; battles, results, pending purchases and drafts are not routes. [Memory or hash history](https://router.vuejs.org/guide/essentials/history-mode.html#hash-mode) needs no server rules and is the default; the reference Epic Eco app uses hash history. Clean history URLs require a [rewrite](https://render.com/docs/redirects-rewrites) on Render and explicit approval. A URL alone cannot reconstruct a running match, an uncommitted purchase or an unsaved editor draft.
 
 Move result side effects before replacing the dialog. For example, the current single-player victory grants 5 trophies and 10 tokens. A qualifying special victory adds 2 trophies. The new flow must produce **7 trophies and 10 tokens exactly once** for that special victory, including after closing and reopening the dialog.
 
@@ -90,17 +90,17 @@ Decision D4 puts the console, entry gestures, `godMode`, maintenance panel, perf
 
 ## Save continuity before any public move
 
-[Browser storage is scoped to the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage). Within one browser storage area, replacing the build at `https://urakho.github.io/MEGARE/` keeps the same origin. Changing the path alone does not isolate a test build. A Render preview, `https://megare.epicvales.online` and the current GitHub Pages host each have separate storage. Redirects cannot move the saves.
+[Browser storage is scoped to the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage). Within one browser storage area, replacing the build at `https://urakho.github.io/MEGARE/` keeps the same origin. Changing the path alone does not isolate a test build. A Render preview, `https://megare.epicvales.online` and the current GitHub Pages host each have separate storage. Redirects cannot move the saves. Existing saves at the GitHub Pages origin stay in players' browsers there and are not migrated; the new origin starts with fresh local saves.
 
 Installation adds a second boundary. [WebKit documents](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/) that copying cookies to a new Home Screen app does not copy local storage. Treat Safari, the installed app and another installation as potentially separate save locations. Test transfer on the target OS versions even if hosting never changes.
 
 **Recommended transfer without a backend**
 
-1. Release export on the current GitHub Pages site while players can still open it; the window is decided in stage 5 of the plan. Flush the active slot and verify the write. Export a versioned file containing `megare_profiles` with metadata and snapshot data, `megare_activeProfile`, supported `setting...` keys and `me_maps`. Preserve legacy flat saves through the existing profile migration. Keep `.meg` as the single-map format.
+1. Ship versioned export in the migrated app. The existing GitHub Pages game is not modified; its local saves are not migrated. Flush the active slot and verify the write. Export a versioned file containing `megare_profiles` with metadata and snapshot data, `megare_activeProfile`, supported `setting...` keys and `me_maps`. Preserve legacy flat saves through the existing profile migration. Keep `.meg` as the single-map format.
 2. Allowlist game data. Exclude maintenance, developer access flags and unrelated origin keys. Validate file size, schema version, value types, identifiers, references and maps before writing. Reuse map validation. Preserve saved reward indices and distinguish an unclaimed reward from an empty value.
 3. Show what will change, back up the destination and require confirmation before replacing non-empty data. Define a conflict policy for profiles and maps. Handle failed writes and interrupted imports with a recoverable previous copy. Multiple `localStorage` writes are not atomic.
 4. Rebuild in-memory state and cached views from the selected slot. Test switching A → B → A without reloading, identical balances across different profiles, old saves, one-time compensation and a repeated import. Keep settings and `me_maps` independent of profile changes.
-5. Keep the old site and transfer instructions reachable through the transition. Test export in Safari and in the installed app, including whether a backup file downloads from a Home Screen app, and import in both. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
+5. Keep the backup and restore instructions available on the new site and the old site reachable while players still use it. Test export in Safari and in the installed app, including whether a backup file downloads from a Home Screen app, and import in both. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
 
 ### Restore checks
 
@@ -127,7 +127,7 @@ Attribution: EpicVales Studio ([epicvales.online](https://epicvales.online)). A 
 - Set [cache headers](https://render.com/docs/static-site-headers) so the entry document, manifest, worker and stable-name assets can revalidate. Reserve long immutable caching for content-hashed URLs. Do not ship browser profiles, tests, plans, unused scripts or retired artwork. Inspect the output and preserve the [asset notices](ASSET_SOURCES.md).
 - Keep the last known-good artifact and a compatible save reader. Rehearse rollback before switching the public URL. A server rollback alone cannot immediately replace an installed worker. Use a new worker revision with a known-good asset set and verify upgrade from the faulty build.
 
-See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; old-origin saves need an approved transfer path before switching. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
+See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; old-origin saves are not migrated, so tell players that the new origin starts fresh. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
 
 ## Mobile installation and offline play
 
