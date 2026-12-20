@@ -1,0 +1,58 @@
+{
+  "fresh": {},
+  "legacy": {
+    "tankCoins": "731",
+    "tankTrophies": "100",
+    "tankTrophiesData": "{\"normal\":12}",
+    "tankSelected": "normal",
+    "tankUnlockedTanks": "[\"normal\",\"ice\"]",
+    "pendingFreeContainers": "[\"mini\"]",
+    "settingMusicVolume": "0"
+  },
+  "historical": {
+    "playerTitle": "ai",
+    "playerTitleUnlocks": "[\"ai\",\"shop-collector\"]",
+    "cosmeticShop": "{\"period\":42,\"offers\":[],\"revealed\":true}",
+    "trophyChoice_1000": "ice",
+    "tankChromatic_ice": "true"
+  },
+  "profiles": {
+    "megare_activeProfile": "0",
+    "settingMusicVolume": "0",
+    "megare_profiles": [
+      {
+        "name": "Alpha", "avatar": "🎮", "background": "forest",
+        "data": {
+          "tankCoins": "200", "tankTokens": "40", "tankTrophies": "400",
+          "tankTrophiesData": "{\"normal\":12}",
+          "tankSelected": "normal", "tankUnlockedTanks": "[\"normal\",\"ice\"]",
+          "tankClaimedRewards": "[0,1]",
+          "pendingFreeContainers": "[\"mini\",{\"type\":\"bronze\",\"leagueColor\":\"#9aaa81\"}]"
+        }
+      },
+      {
+        "name": "Beta", "avatar": "🎯", "background": "arctic",
+        "data": {
+          "tankCoins": "200", "tankTokens": "40", "tankTrophies": "400",
+          "tankTrophiesData": "{\"machinegun\":12}",
+          "tankSelected": "machinegun", "tankUnlockedTanks": "[\"normal\",\"machinegun\"]",
+          "tankClaimedRewards": "[]", "pendingFreeContainers": "[]"
+        }
+      }
+    ],
+    "me_maps": {
+      "Draft": {"v":1,"name":"Draft","worldW":900,"worldH":700,"terrainType":"snow","objects":[]}
+    }
+  },
+  "legacyMap": {
+    "v": 1, "name": "Legacy", "worldW": 900, "worldH": 700, "terrainType": "tropics",
+    "customWinMsg": "First\nSecond",
+    "objects": [
+      {"type":"player","x":50,"y":50,"w":50,"h":50},
+      {"type":"enemy","id":"bot","x":700,"y":500,"w":50,"h":50},
+      {"type":"neutral","id":"old","x":450,"y":200,"w":50,"h":50}
+    ],
+    "triggers": [{"when":"timer","seconds":2,"targets":["old"],"changes":{"health":10}}]
+  },
+  "invalidFiles": ["{", "{\"v\":99,\"objects\":[]}", "{\"v\":1,\"objects\":[],\"triggers\":[{\"when\":\"timer\",\"seconds\":1,\"targets\":[\"missing\"],\"changes\":{\"health\":1}}]}"]
+}

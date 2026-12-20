@@ -1,8 +1,8 @@
 # MEGARE technical specification for Vue 3, SPA and PWA
 
-**Status** — Decisions D1–D8 approved by the project owner. The target is a Vue 3 single-page application followed by an installable progressive web app for iOS and Android at `https://megare.epicvales.online`. Implementation has not started. This document defines acceptance. The [implementation plan](VUE_MIGRATION_PLAN.md) defines the work and rollback order.
+**Status** — Decisions D1–D8 approved by the project owner. The target is a Vue 3 single-page application followed by an installable progressive web app for iOS and Android at `https://megare.epicvales.online`. [Stage 0](STAGE_0_BASELINE.md) is in progress. This document defines acceptance. The [implementation plan](VUE_MIGRATION_PLAN.md) defines the work and rollback order.
 
-**Reference revision** — `0dcf409`. The runtime files still match `d28406e`, the revision measured in the [architecture inventory](../docs/ARCHITECTURE.md#how-modular-is-the-game). Recheck the baseline against the implementation branch before starting. Use the [project overview](../docs/PROJECT.md), [game rules](../docs/GAME_DESIGN.md), [migration rationale](../docs/VUE_MIGRATION.md) and [roadmap](../docs/ROADMAP.md) together with the current source and tests. Record and resolve any conflict before changing affected behavior.
+**Reference revision** — `0dcf409`. The runtime files still match `d28406e`, the revision measured in the [architecture inventory](../docs/ARCHITECTURE.md#how-modular-is-the-game). The stage 0 comparison at `b7a408f` found no runtime changes. Use the [project overview](../docs/PROJECT.md), [game rules](../docs/GAME_DESIGN.md), [migration rationale](../docs/VUE_MIGRATION.md) and [roadmap](../docs/ROADMAP.md) together with the current source and tests. Record and resolve any conflict before changing affected behavior.
 
 ## 1. Scope and release boundaries
 

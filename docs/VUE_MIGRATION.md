@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The [current architecture](ARCHITECTURE.md) still runs directly from HTML. The [roadmap](ROADMAP.md) records the direction and milestones. No implementation, hosting change or device certification is implied.
+**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). [Stage 0](../plans/STAGE_0_BASELINE.md) serves the [classic game](ARCHITECTURE.md) through Vite locally. The [roadmap](ROADMAP.md) covers the Vue pilot, hosting and device verification still ahead.
 
 ## What changes for the player?
 
@@ -66,7 +66,7 @@ Move result side effects before replacing the dialog. For example, the current s
 
 **First working slice** — a production build of the existing game with the news dialog owned by Vue. It tests packaging, component state, event ownership, styling and disposal without changing battle rules or saves.
 
-1. Add a pinned Node/npm toolchain, lockfile, Vite and its Vue plugin on a migration branch first, as task 0.1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-0). Keep existing CommonJS tests working. For example, use a module-format Vite config and avoid changing the package-wide module type until the `require`-based tests are handled. Ignore the generated `dist/` directory in Git; `node_modules/` is already ignored. Local runs use `npm run dev` and `npm run preview`; direct-file launch is retired.
+1. Stage 0 uses the pinned [npm dependencies](../package.json), a lockfile and a [module-format Vite config](../vite.config.mjs) with the Vue plugin. Keep CommonJS test loading intact. Git ignores `node_modules/` and `dist/`.
 2. Use the 24 deferred scripts in [the current entry page](../index.html) as the baseline. Preserve their relative order. Copy only the classic scripts still referenced by the pilot and the dynamically addressed assets they need. Keep one source of each file. Exclude the unused `profile-avatar-art.js` and avoid copying the repository root into the output.
 3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, drop the classic `news.js` tag from the pilot and connect the existing badge once. Check that the build no longer runs the [legacy dialog handlers](../src/news.js). Preserve formatting of trusted release notes. Render imported map and profile text as text.
 4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. The old game stays in `main` on GitHub Pages; this migration branch does not deploy to Pages.
@@ -113,7 +113,7 @@ Keep the existing storage format initially. Consider IndexedDB only if measured 
 
 ## Build and hosting
 
-**Approved configuration after introducing Vite.** The commands do not exist in the current project yet. With an npm lockfile, use `npm ci` and `npm run build`, then serve the generated `dist/` with `npm run preview` for testing. Local checks use `npm run dev` or `npm run preview`; direct-file launch is retired and no separate downloadable edition is planned (D2).
+**Local build available.** Run `npm ci` and `npm run build`, then serve `dist/` with `npm run preview`. Use `npm run dev` for source changes. Direct-file launch is retired (D2). The stage 0 output still includes the developer tools needed for comparison. Apply D4 in stage 1 before any release.
 
 | Target | Base and entry | Publication and navigation |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ Attribution: EpicVales Studio ([epicvales.online](https://epicvales.online)). A 
 - Set [cache headers](https://render.com/docs/static-site-headers) so the entry document, manifest, worker and stable-name assets can revalidate. Reserve long immutable caching for content-hashed URLs. Do not ship browser profiles, tests, plans, unused scripts or retired artwork. Inspect the output and preserve the [asset notices](ASSET_SOURCES.md).
 - Keep the last known-good artifact and a compatible save reader. Rehearse rollback before switching the public URL. A server rollback alone cannot immediately replace an installed worker. Use a new worker revision with a known-good asset set and verify upgrade from the faulty build.
 
-See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; old-origin saves are not migrated, so tell players that the new origin starts fresh. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
+See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; old-origin saves are not migrated, so tell players that the new origin starts fresh. See [Development](DEVELOPMENT.md) for current commands.
 
 ## Mobile installation and offline play
 

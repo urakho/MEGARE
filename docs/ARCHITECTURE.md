@@ -4,7 +4,9 @@ This describes the running game. See [Vue migration](VUE_MIGRATION.md) for propo
 
 ## Hosting and distribution
 
-GitHub Pages serves the static game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from the repository's `main` branch. Updates pushed to `main` are published automatically without a separate manual deployment step; see [DEVELOPMENT.md](DEVELOPMENT.md). The page, scripts, and assets load under the `/MEGARE/` path using relative URLs. Hosting delivers files only: simulation, input, rendering, and localStorage persistence execute in the player's browser.
+GitHub Pages serves the original game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from `main` under `/MEGARE/`. The migration branch uses [Vite](../vite.config.mjs) at the root path `/` for local development and preview. Vite processes HTML, CSS and linked assets. The build copies the classic scripts referenced by the entry plus `music/` and `pictures/` for runtime lookups. Stage 0 includes the original developer features and profiler. Vue and Vue Router are dependencies for stage 1 and have no mounted UI yet.
+
+Simulation, input, rendering and persistence run in the browser. See [Development](DEVELOPMENT.md) for local commands and the separate Render target.
 
 ## How modular is the game?
 
@@ -50,7 +52,7 @@ The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), 
 17. `src/win-lose.js`
 18. `src/mapeditor.js`
 
-An inline script runs during parsing, before the deferred scripts execute. It chooses a random tank, mech, or drone favicon and binds the information dialog. `src/ui-icons.js` executes last among deferred scripts. These are classic scripts, without `type="module"`, imports, or a bundler. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
+An inline script runs during parsing, before the deferred scripts execute. It chooses a random tank, mech, or drone favicon and binds the information dialog. `src/ui-icons.js` executes last among deferred scripts. Vite leaves the classic scripts unbundled. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
 
 [src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, restores local profile data, initializes progression and settings, and binds UI/input. Its `DOMContentLoaded` handler calls `draw()` and starts `gameLoop` after the deferred scripts execute. The loop initializes the menu exhibition on the first simulation step. Standard and custom battles prepare the map and navigation grid while the loading screen is visible. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`. The existing frame loop renders the first battle frame before dismissing the loading screen.
 

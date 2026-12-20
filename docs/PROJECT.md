@@ -8,7 +8,7 @@ The latest player-facing release notes are for **3.82**. They are stored newest 
 
 ## Availability and distribution
 
-The game is publicly available at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/). GitHub Pages publishes the static game files from the `main` branch of [urakho/MEGARE](https://github.com/urakho/MEGARE). Updates pushed to `main` are published automatically; no separate manual deployment, application installation, or game server is required. Local copies can also run directly in a browser.
+The game is publicly available at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/). GitHub Pages publishes the static game files from the `main` branch of [urakho/MEGARE](https://github.com/urakho/MEGARE). Updates pushed to `main` are published automatically; no separate manual deployment, application installation, or game server is required. Use the [local Vite commands](DEVELOPMENT.md#run-the-game) on this migration branch.
 
 Public web hosting serves the game files; combat simulation and saves still run in each player's browser. It does not provide multiplayer or shared progression. See [DEVELOPMENT.md](DEVELOPMENT.md) for the publishing workflow. The approved migration target is a separate Render Static Site at `https://megare.epicvales.online`, attributed to EpicVales Studio ([epicvales.online](https://epicvales.online)).
 
@@ -49,13 +49,14 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
 - Most navigation stays in the same document. Some exits and profile operations reload it. Touch controls and mobile display hints are present. The game has no managed offline download or full-profile transfer feature.
 
-The application loads classic scripts directly from [index.html](../index.html); there is no ES module or frontend framework setup. Runtime code and assets are local repository files. No package manifest, external JavaScript runtime dependency, build pipeline, desktop packaging, multiplayer transport, or separate game server is configured. Node.js is used for tests, not to run the game.
+The browser still loads classic scripts from [index.html](../index.html). Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router are installed for the first pilot. The game has no mounted Vue components, multiplayer transport, desktop packaging or separate game server.
 
 ## Repository layout
 
 | Location | Purpose |
 | --- | --- |
 | [index.html](../index.html), [style.css](../style.css) | Page structure, script loading, DOM UI, styling |
+| [package.json](../package.json), [vite.config.mjs](../vite.config.mjs) | Local tools, pinned dependencies and static build |
 | [src/](../src/) | Shared state, gameplay, physics, AI, rendering, UI, persistence |
 | [tests/](../tests/) | Node.js regression tests and existing browser/image artifacts |
 | [music/](../music/) | Menu WAV and battle MP3s, listed in the [external asset register](ASSET_SOURCES.md) |
@@ -66,7 +67,7 @@ The application loads classic scripts directly from [index.html](../index.html);
 
 ## Status and direction
 
-This is an existing playable browser implementation with regression tests. Simulation, rendering, input, UI, and persistence remain coupled through global state. A release support matrix and a minimum browser version are not declared in the repository.
+This is an existing playable browser implementation with regression tests. Simulation, rendering, input, UI, and persistence remain coupled through global state. The [stage 0 baseline](../plans/STAGE_0_BASELINE.md) separates measured results from proposed device support.
 
 The approved web direction is a Vue single-page interface around the existing Canvas game, followed by installation as a progressive web app on iOS and Android, hosted on a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio). Decisions D1–D8 are recorded in the [technical specification](../plans/VUE_MIGRATION_SPEC.md); the [migration proposal](VUE_MIGRATION.md) explains how to preserve the game and saves. The [roadmap](ROADMAP.md) also retains longer-term desktop, independent simulation and possible multiplayer goals.
 

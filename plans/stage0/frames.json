@@ -1,0 +1,194 @@
+[
+  {
+    "scene": "menu",
+    "run": 1,
+    "ms": 60002.79999999851,
+    "frames": 13720,
+    "p50": 4.19999999999709,
+    "p95": 5.19999999999709,
+    "over25": 7,
+    "missed": 45,
+    "ticks": 3570,
+    "state": "menu",
+    "enemy": 3,
+    "ally": 0,
+    "visible": true,
+    "phases": {
+      "render": {
+        "count": 13721,
+        "averageMs": 1.2634064572530759,
+        "maxMs": 147.90000000223517
+      }
+    }
+  },
+  {
+    "scene": "menu",
+    "run": 2,
+    "ms": 60001.3,
+    "frames": 13354,
+    "p50": 4.19999999999709,
+    "p95": 8.199999999999818,
+    "over25": 7,
+    "missed": 20,
+    "ticks": 3594,
+    "state": "menu",
+    "enemy": 3,
+    "ally": 0,
+    "visible": true,
+    "phases": {
+      "render": {
+        "count": 13354,
+        "averageMs": 1.7174030253260555,
+        "maxMs": 152.39999999850988
+      }
+    }
+  },
+  {
+    "scene": "menu",
+    "run": 3,
+    "ms": 60004.19999999851,
+    "frames": 13481,
+    "p50": 4.19999999999709,
+    "p95": 8.099999999998545,
+    "over25": 3,
+    "missed": 5,
+    "ticks": 3600,
+    "state": "menu",
+    "enemy": 4,
+    "ally": 0,
+    "visible": true,
+    "phases": {
+      "render": {
+        "count": 13481,
+        "averageMs": 1.5559973295657277,
+        "maxMs": 65.59999999776483
+      }
+    }
+  },
+  {
+    "scene": "custom",
+    "run": 1,
+    "ms": 60004.20000000224,
+    "frames": 14047,
+    "p50": 4.19999999999709,
+    "p95": 4.5,
+    "over25": 0,
+    "missed": 0,
+    "ticks": 3600,
+    "state": "playing",
+    "enemy": 12,
+    "ally": 12,
+    "visible": true,
+    "phases": {
+      "render": {
+        "count": 14047,
+        "averageMs": 1.4196483234703783,
+        "maxMs": 7.099999997764826
+      },
+      "enemyAI": {
+        "count": 3600,
+        "averageMs": 0.4760833333525807,
+        "maxMs": 2.300000000745058
+      },
+      "allyAI": {
+        "count": 3600,
+        "averageMs": 0.3670833333529946,
+        "maxMs": 3.199999999254942
+      },
+      "physics": {
+        "count": 3600,
+        "averageMs": 0.05591666663272513,
+        "maxMs": 0.8000000007450581
+      },
+      "update": {
+        "count": 3600,
+        "averageMs": 0.9744722222257406,
+        "maxMs": 4.899999998509884
+      }
+    }
+  },
+  {
+    "scene": "custom",
+    "run": 2,
+    "ms": 60002.59999999926,
+    "frames": 14184,
+    "p50": 4.19999999999709,
+    "p95": 4.30000000000291,
+    "over25": 0,
+    "missed": 0,
+    "ticks": 3601,
+    "state": "playing",
+    "enemy": 12,
+    "ally": 12,
+    "visible": true,
+    "phases": {
+      "enemyAI": {
+        "count": 3601,
+        "averageMs": 0.4117189669188643,
+        "maxMs": 3.600000001490116
+      },
+      "allyAI": {
+        "count": 3601,
+        "averageMs": 0.327270202736984,
+        "maxMs": 3.600000001490116
+      },
+      "physics": {
+        "count": 3601,
+        "averageMs": 0.047014718140265706,
+        "maxMs": 1.0999999977648258
+      },
+      "update": {
+        "count": 3601,
+        "averageMs": 0.8553457372759538,
+        "maxMs": 5.800000000745058
+      },
+      "render": {
+        "count": 14185,
+        "averageMs": 1.2097003877404546,
+        "maxMs": 12.699999999254942
+      }
+    }
+  },
+  {
+    "scene": "custom",
+    "run": 3,
+    "ms": 60001.69999999776,
+    "frames": 14178,
+    "p50": 4.19999999999709,
+    "p95": 4.400000000001455,
+    "over25": 0,
+    "missed": 0,
+    "ticks": 3600,
+    "state": "playing",
+    "enemy": 12,
+    "ally": 12,
+    "visible": true,
+    "phases": {
+      "enemyAI": {
+        "count": 3600,
+        "averageMs": 0.43663888891124064,
+        "maxMs": 2.600000001490116
+      },
+      "allyAI": {
+        "count": 3600,
+        "averageMs": 0.35197222221539254,
+        "maxMs": 9.200000002980232
+      },
+      "physics": {
+        "count": 3600,
+        "averageMs": 0.050944444462656974,
+        "maxMs": 1.3999999985098839
+      },
+      "update": {
+        "count": 3600,
+        "averageMs": 0.9135000000490496,
+        "maxMs": 10.399999998509884
+      },
+      "render": {
+        "count": 14178,
+        "averageMs": 1.0866412751955734,
+        "maxMs": 6.600000001490116
+      }
+    }
+  }
+]

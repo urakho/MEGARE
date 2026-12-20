@@ -33,11 +33,11 @@ Trial, training, and custom maps provide no normal battle rewards or trophy-loss
 
 ## Play locally
 
-1. Download or clone the repository, keeping its folders together.
-2. Open [index.html](index.html) in a modern browser.
+1. On this migration branch, use Node.js 24.24.0 and npm 11.21.1. Run `npm ci` in the repository root.
+2. Run `npm run dev` and open the local URL printed by Vite.
 3. Select a vehicle and a battle mode. Training is a useful place to learn the controls and try vehicles.
 
-No compilation, package installation, or backend process is needed. You can also serve the repository through a static web server. Browser music playback may require an initial click or other interaction. The planned Vue migration retires this direct-file launch in favour of `npm run dev` and `npm run preview`.
+For a local build, run `npm run build`, then `npm run preview`. See [Development](docs/DEVELOPMENT.md) for the commands and [stage 0 evidence](plans/STAGE_0_BASELINE.md) for verification limits. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
 
 ## Controls and saves
 
@@ -53,7 +53,7 @@ Movement and turret aiming are separate controls. A touch-control mode provides 
 
 In the desktop map editor, left-click or drag to place objects, right/middle drag to pan, and use the wheel or zoom buttons to change scale. **Вся карта** shows the whole map. Add a player and at least one bot before **Испытать**. Bots can be enemies or player allies (up to 50). Enemy and ally team settings are separate: rival allied groups fight each other, while every allied group stays friendly to the player. Teams use red, blue, yellow, and green labels. Each bot has five slots: its starting state and four optional timers, including changes of side/team. **Сохранить все слоты** immediately saves the map in the browser. **Выделить рамкой** (V) and the group selection buttons support batch edits; Ctrl/Shift-click adjusts selection and Ctrl/Cmd+Z undoes edits. Map settings include biomes, enemy grouping, and the trigger list. Biome selection saves immediately, including empty drafts. Map settings also provide separate victory/defeat message cards; Enter stays inside one message.
 
-Progress, local profiles, settings, and saved maps use browser `localStorage`. Keep using the same browser and origin/location to access the same saves. Clearing browser storage can remove them; local profiles are not online accounts and have no cloud synchronization. Switching between opening the file directly and serving it over HTTP can expose different storage areas.
+Progress, local profiles, settings, and saved maps use browser `localStorage`. Keep using the same browser and origin to access the same saves. Clearing browser storage can remove them. Development and preview normally use separate ports and therefore separate saves.
 
 The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game. Progress stays with the page it was saved on: the planned new address will start with fresh browser saves.
 
@@ -61,7 +61,7 @@ The current **Оффлайн** setting avoids page reloads on some returns to th
 
 ## Project and documentation
 
-MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS, Canvas 2D, DOM menus, and browser audio. Node.js is used for regression tests, not to run the game. No minimum browser version or tested platform support matrix is declared.
+MEGARE runs in the browser using classic JavaScript, HTML, CSS, Canvas 2D, DOM menus and browser audio. Vite serves and builds this branch. Vue 3 and Vue Router are installed for the first UI pilot in stage 1.
 
 | Document | Read it for |
 | --- | --- |

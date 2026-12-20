@@ -1,0 +1,122 @@
+[
+  {
+    "i": 0,
+    "cache": "cold",
+    "menu": 2673.800000000745,
+    "menuBytes": 737602,
+    "battle": 426.80000000074506,
+    "bytes": 11310528
+  },
+  {
+    "i": 0,
+    "cache": "warm",
+    "menu": 1224.800000000745,
+    "menuBytes": 8100,
+    "battle": 77.5,
+    "bytes": 10616038
+  },
+  {
+    "i": 1,
+    "cache": "cold",
+    "menu": 1021.8000000007451,
+    "menuBytes": 714501,
+    "battle": 21.299999997019768,
+    "bytes": 11283887
+  },
+  {
+    "i": 1,
+    "cache": "warm",
+    "menu": 374,
+    "menuBytes": 8100,
+    "battle": 18.899999998509884,
+    "bytes": 10552806
+  },
+  {
+    "i": 2,
+    "cache": "cold",
+    "menu": 363.30000000074506,
+    "menuBytes": 758763,
+    "battle": 24.099999997764826,
+    "bytes": 11339601
+  },
+  {
+    "i": 2,
+    "cache": "warm",
+    "menu": 306.70000000298023,
+    "menuBytes": 165183,
+    "battle": 18.199999999254942,
+    "bytes": 10732879
+  },
+  {
+    "i": 3,
+    "cache": "cold",
+    "menu": 370.1000000014901,
+    "menuBytes": 714501,
+    "battle": 20.5,
+    "bytes": 11315991
+  },
+  {
+    "i": 3,
+    "cache": "warm",
+    "menu": 315.4000000022352,
+    "menuBytes": 165183,
+    "battle": 22.899999998509884,
+    "bytes": 10762163
+  },
+  {
+    "i": 4,
+    "cache": "cold",
+    "menu": 507.69999999925494,
+    "menuBytes": 737602,
+    "battle": 28.699999999254942,
+    "bytes": 11328776
+  },
+  {
+    "i": 4,
+    "cache": "warm",
+    "menu": 661.6000000014901,
+    "menuBytes": 8100,
+    "battle": 44,
+    "bytes": 10606078
+  },
+  {
+    "n": 0,
+    "Documents": 6,
+    "JSEventListeners": 245,
+    "Nodes": 3227,
+    "JSHeapUsedSize": 5149188,
+    "pending": [
+      "gameLoop"
+    ]
+  },
+  {
+    "n": 1,
+    "Documents": 6,
+    "JSEventListeners": 258,
+    "Nodes": 3241,
+    "JSHeapUsedSize": 6964516,
+    "pending": [
+      "gameLoop"
+    ]
+  },
+  {
+    "n": 5,
+    "Documents": 6,
+    "JSEventListeners": 258,
+    "Nodes": 3261,
+    "JSHeapUsedSize": 7708816,
+    "pending": [
+      "gameLoop"
+    ]
+  },
+  {
+    "n": 10,
+    "Documents": 6,
+    "JSEventListeners": 258,
+    "Nodes": 3277,
+    "JSHeapUsedSize": 8719252,
+    "pending": [
+      "gameLoop"
+    ]
+  }
+]
