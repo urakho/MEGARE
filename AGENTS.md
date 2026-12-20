@@ -13,7 +13,7 @@
 
 MEGARE is a browser game about tank and mech combat against bots. It uses JavaScript, HTML, CSS, Canvas 2D, DOM UI, browser audio, and localStorage. Classic scripts share mutable state; there is no configured frontend build system, desktop package, or authoritative game server.
 
-The public game is hosted on [GitHub Pages](https://urakho.github.io/MEGARE/) from `main`; pushing updates to `main` publishes them without a separate manual deployment step. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for publishing details.
+The public game is hosted on [GitHub Pages](https://urakho.github.io/MEGARE/) from `main`; pushing updates to `main` publishes them without a separate manual deployment step. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for publishing details. The approved migration target is a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio); see the [Vue specification](plans/VUE_MIGRATION_SPEC.md) and [plan](plans/VUE_MIGRATION_PLAN.md).
 
 Read the relevant documents before substantial changes:
 
@@ -25,9 +25,9 @@ Read the relevant documents before substantial changes:
 | Running, testing, conventions, assets | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | External materials, authors, and licenses for credits | [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) |
 | Confirmed direction and open technical decisions | [docs/ROADMAP.md](docs/ROADMAP.md) |
-| Proposed Vue SPA and PWA migration, save transfer, hosting and installation | [docs/VUE_MIGRATION.md](docs/VUE_MIGRATION.md) |
+| Approved Vue SPA and PWA migration rationale, save transfer, hosting and installation | [docs/VUE_MIGRATION.md](docs/VUE_MIGRATION.md) |
 | Reusable project skills, when available | [.agents/skills/](.agents/skills/) |
-| Active concrete implementation plans, when available | [plans/](plans/) |
+| Active implementation plans: Vue 3 SPA and PWA migration | [spec](plans/VUE_MIGRATION_SPEC.md), [plan](plans/VUE_MIGRATION_PLAN.md) |
 
 Reusable development workflows are available in `.agents/skills/`; choose the relevant skill below. The `plans/` directory is reserved for concrete plans; a tracking placeholder is not an approved plan.
 

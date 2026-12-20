@@ -10,7 +10,7 @@ The latest player-facing release notes are for **3.82**. They are stored newest 
 
 The game is publicly available at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/). GitHub Pages publishes the static game files from the `main` branch of [urakho/MEGARE](https://github.com/urakho/MEGARE). Updates pushed to `main` are published automatically; no separate manual deployment, application installation, or game server is required. Local copies can also run directly in a browser.
 
-Public web hosting serves the game files; combat simulation and saves still run in each player's browser. It does not provide multiplayer or shared progression. See [DEVELOPMENT.md](DEVELOPMENT.md) for the publishing workflow.
+Public web hosting serves the game files; combat simulation and saves still run in each player's browser. It does not provide multiplayer or shared progression. See [DEVELOPMENT.md](DEVELOPMENT.md) for the publishing workflow. The approved migration target is a separate Render Static Site at `https://megare.epicvales.online`, attributed to EpicVales Studio ([epicvales.online](https://epicvales.online)).
 
 ## Game concept and player experience
 
@@ -62,12 +62,12 @@ The application loads classic scripts directly from [index.html](../index.html);
 | [pictures/](../pictures/) | Raster artwork, WebP mode covers and vector assets, including profile and currency icons |
 | [AGENTS.md](../AGENTS.md) | Shared Codex and Copilot working rules and knowledge entry point |
 | [docs/](./) | Current project knowledge and confirmed direction |
-| [.agents/skills/](../.agents/skills/), [plans/](../plans/) | Reusable development skills, the draft [Vue specification](../plans/VUE_MIGRATION_SPEC.md) and [migration plan](../plans/VUE_MIGRATION_PLAN.md) |
+| [.agents/skills/](../.agents/skills/), [plans/](../plans/) | Reusable development skills, the [Vue specification](../plans/VUE_MIGRATION_SPEC.md) and [migration plan](../plans/VUE_MIGRATION_PLAN.md) |
 
 ## Status and direction
 
 This is an existing playable browser implementation with regression tests. Simulation, rendering, input, UI, and persistence remain coupled through global state. A release support matrix and a minimum browser version are not declared in the repository.
 
-The next web direction is a Vue single-page interface around the existing Canvas game, followed by installation as a progressive web app on iOS and Android. Render is a hosting candidate. The [migration proposal](VUE_MIGRATION.md) explains how to preserve the game and saves. The [roadmap](ROADMAP.md) also retains longer-term desktop, independent simulation and possible multiplayer goals.
+The approved web direction is a Vue single-page interface around the existing Canvas game, followed by installation as a progressive web app on iOS and Android, hosted on a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio). Decisions D1–D8 are recorded in the [technical specification](../plans/VUE_MIGRATION_SPEC.md); the [migration proposal](VUE_MIGRATION.md) explains how to preserve the game and saves. The [roadmap](ROADMAP.md) also retains longer-term desktop, independent simulation and possible multiplayer goals.
 
 Use [ARCHITECTURE.md](ARCHITECTURE.md) to locate behavior, [GAME_DESIGN.md](GAME_DESIGN.md) for game rules, and [DEVELOPMENT.md](DEVELOPMENT.md) for running and verification.

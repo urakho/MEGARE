@@ -37,7 +37,7 @@ Trial, training, and custom maps provide no normal battle rewards or trophy-loss
 2. Open [index.html](index.html) in a modern browser.
 3. Select a vehicle and a battle mode. Training is a useful place to learn the controls and try vehicles.
 
-No compilation, package installation, or backend process is needed. You can also serve the repository through a static web server. Browser music playback may require an initial click or other interaction.
+No compilation, package installation, or backend process is needed. You can also serve the repository through a static web server. Browser music playback may require an initial click or other interaction. The planned Vue migration retires this direct-file launch in favour of `npm run dev` and `npm run preview`.
 
 ## Controls and saves
 
@@ -72,7 +72,7 @@ MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS,
 | [External asset sources](docs/ASSET_SOURCES.md) | Music and artwork sources, authors, and licenses |
 | [Vue migration](docs/VUE_MIGRATION.md) | Proposed Vue and Canvas boundaries, save transfer, hosting and mobile installation |
 | [Roadmap](docs/ROADMAP.md) | Proposed milestones, acceptance checks and open decisions |
-| [Technical specification](plans/VUE_MIGRATION_SPEC.md) and [implementation plan](plans/VUE_MIGRATION_PLAN.md) | Draft requirements, step-by-step Vue SPA and PWA migration, verification and rollback |
+| [Technical specification](plans/VUE_MIGRATION_SPEC.md) and [implementation plan](plans/VUE_MIGRATION_PLAN.md) | Approved decisions D1–D8, step-by-step Vue SPA and PWA migration, verification and rollback |
 | [Agent instructions](AGENTS.md) | Shared working rules for Codex and GitHub Copilot |
 
-The planned web direction is a Vue single-page application and, later, an installable progressive web app for iOS and Android. Render is under consideration. GitHub Pages remains the public host. Desktop packaging and possible multiplayer are separate long-term goals.
+The approved web direction is a Vue single-page application and, later, an installable progressive web app for iOS and Android at `https://megare.epicvales.online` (Render, EpicVales Studio — [epicvales.online](https://epicvales.online)). The current public game stays on GitHub Pages until that release. Desktop packaging and possible multiplayer are separate long-term goals.

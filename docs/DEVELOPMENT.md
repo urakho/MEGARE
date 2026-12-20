@@ -18,7 +18,7 @@ GitHub Pages publishes this repository from the `main` branch. Pushing updates t
 
 Keep script, stylesheet, and asset URLs relative so they work under the `/MEGARE/` project path. GitHub Pages serves static files; it does not run the game simulation or store player progress. Saves in a local copy do not automatically transfer to the hosted version.
 
-The [Vue build and hosting proposal](VUE_MIGRATION.md#build-and-hosting) is for future work. No Vite scripts, Render service configuration, manifest or service worker are checked in. Test any pilot on a separate origin or in an isolated browser profile. A different path on the same host can still use the production save keys.
+The [Vue build and hosting configuration](VUE_MIGRATION.md#build-and-hosting) is approved but not implemented. No Vite scripts, Render service configuration, manifest or service worker are checked in. The target is a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio); the [plan](../plans/VUE_MIGRATION_PLAN.md) also retires direct-file launch in favour of `npm run dev` and `npm run preview`. Test any pilot on a separate origin or in an isolated browser profile. A different path on the same host can still use the production save keys.
 
 ## Tests
 
@@ -141,4 +141,4 @@ Reusable workflows belong in [.agents/skills/](../.agents/skills/) after a repea
 
 Start with the defect or performance skill when that is the user's primary concern; consult subsystem references as needed. Each entry point links detailed scenarios without requiring the original development chat. Current source and tests remain authoritative for implementation and balance; historical examples are not new benchmark results or universal design requirements.
 
-The [Vue migration specification](../plans/VUE_MIGRATION_SPEC.md) and [implementation plan](../plans/VUE_MIGRATION_PLAN.md) are drafts. Their proposed build commands and release procedures apply only after the corresponding work is implemented.
+The [Vue migration specification](../plans/VUE_MIGRATION_SPEC.md) records the approved decisions D1–D8 and the [implementation plan](../plans/VUE_MIGRATION_PLAN.md) the tasks. Their build commands and release procedures apply only after the corresponding work is implemented.
