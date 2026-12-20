@@ -14,7 +14,7 @@ These are separate releases if useful. The Vue migration and the host change are
 
 ## Recommended architecture
 
-Use Vue 3 with JavaScript, Single-File Components and Vite for new UI. Keep game code in plain JavaScript and introduce ES modules as responsibilities move. The [Vue quick start](https://vuejs.org/guide/quick-start.html) describes this toolchain. The current game has no server data dependency that would justify server rendering, an API or a database. Defer TypeScript and Pinia until there is a specific need. Vue Router is approved from the app-shell task in stage 4 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
+Use Vue 3 with JavaScript, Single-File Components and Vite for new UI. Keep game code in plain JavaScript and introduce ES modules as responsibilities move. The [Vue quick start](https://vuejs.org/guide/quick-start.html) describes this toolchain. The current game has no server data dependency that would justify server rendering, an API or a database. Defer TypeScript and Pinia until there is a specific need. Vue Router is approved from the first Vue mount in stage 1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-1).
 
 ```mermaid
 flowchart LR
@@ -52,9 +52,9 @@ The boxes describe ownership. They can start as functions in existing files. Int
 
 ### Screen and result flow
 
-Start with in-memory navigation and introduce Vue Router with the app shell in stage 4 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-4). Keep the underlying screen (menu, editor or battle) separate from the open dialog and the paused state. A battle belongs to a live session. A fresh launch without one should open the menu. Define the Back/Escape priority for dialogs, unsaved editor changes, pause and leaving the app before adding browser history.
+Introduce Vue Router with the first Vue mount in stage 1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-1); it owns screen state completely once the app shell exists in stage 4. Keep the underlying screen (menu, editor or battle) separate from the open dialog and the paused state. A battle belongs to a live session. A fresh launch without one should open the menu. Define the Back/Escape priority for dialogs, unsaved editor changes, pause and leaving the app before adding browser history.
 
-Route only stable screens; battles, results, pending purchases and drafts are not routes. [Memory or hash history](https://router.vuejs.org/guide/essentials/history-mode.html#hash-mode) needs no server rules. Clean history URLs require a [rewrite](https://render.com/docs/redirects-rewrites) on Render and remain an open decision. A URL alone cannot reconstruct a running match, an uncommitted purchase or an unsaved editor draft.
+Route only stable screens; battles, results, pending purchases and drafts are not routes. [Memory or hash history](https://router.vuejs.org/guide/essentials/history-mode.html#hash-mode) needs no server rules and is the default. Clean history URLs require a [rewrite](https://render.com/docs/redirects-rewrites) on Render and explicit approval. A URL alone cannot reconstruct a running match, an uncommitted purchase or an unsaved editor draft.
 
 Move result side effects before replacing the dialog. For example, the current single-player victory grants 5 trophies and 10 tokens. A qualifying special victory adds 2 trophies. The new flow must produce **7 trophies and 10 tokens exactly once** for that special victory, including after closing and reopening the dialog.
 
@@ -69,7 +69,7 @@ Move result side effects before replacing the dialog. For example, the current s
 1. Add a pinned Node/npm toolchain, lockfile, Vite and its Vue plugin on a migration branch first, as task 0.1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-0). Keep existing CommonJS tests working. For example, use a module-format Vite config and avoid changing the package-wide module type until the `require`-based tests are handled. Ignore the generated `dist/` directory in Git; `node_modules/` is already ignored. Local runs use `npm run dev` and `npm run preview`; direct-file launch is retired.
 2. Use the 24 deferred scripts in [the current entry page](../index.html) as the baseline. Preserve their relative order. Copy only the classic scripts still referenced by the pilot and the dynamically addressed assets they need. Keep one source of each file. Exclude the unused `profile-avatar-art.js` and avoid copying the repository root into the output.
 3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, drop the classic `news.js` tag from the pilot and connect the existing badge once. Check that the build no longer runs the [legacy dialog handlers](../src/news.js). Preserve formatting of trusted release notes. Render imported map and profile text as text.
-4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. Keep the current GitHub Pages game unchanged during the pilot; no built Pages site is planned.
+4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. The old game stays in `main` on GitHub Pages; this migration branch does not deploy to Pages.
 5. Move the next screen only after its legacy listeners, cached DOM references and direct writes have an explicit replacement. Remove temporary globals as each last caller moves. Finish with one Vue root and one game startup path.
 
 Simply changing script tags to `type="module"` changes scope and strictness. Top-level `let` values such as `gameState` are already distinct from `window` properties. Inline choice buttons and generated reward buttons require global functions. A lazily loaded module can also miss `DOMContentLoaded`. Replace these dependencies with explicit imports, event bindings and initialization functions as each part moves. See [JavaScript modules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules).
@@ -86,7 +86,7 @@ Simply changing script tags to `type="module"` changes scope and strictness. Top
 
 The public page loads [admin.js](../src/admin.js) with `ADMIN_ENABLED = 'on'`. In the unobstructed main menu, [main.js](../src/main.js) accepts either the A, D, M, I, N key sequence or five touch taps on the title, at most two seconds apart. The `/meg on` command opens a warning. Confirming it calls `localStorage.clear()`, writes a fresh profile and reloads. Never reuse that operation for save recovery.
 
-Decision D4 keeps developer and test tooling in local builds behind a build-time flag and excludes it from `npm run build` output. Setting `ADMIN_ENABLED` to `'off'` disables the entry points but leaves the command code in the file, so a public build must omit the script, dialog and shortcut logic together. Preserve normal controls in the shared keyboard handler. Check both builds and the behavior covered by [admin-tank.test.js](../tests/admin-tank.test.js). The plan's [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry) lists the console, entry gestures, `godMode`, maintenance mode, performance profiler and the disabled AI debug path.
+Decision D4 puts the console, entry gestures, `godMode`, maintenance panel, performance profiler and the disabled AI debug path behind one development flag. A test/beta build may enable it; the clean `npm run build` release build has no flag and none of that code. Setting `ADMIN_ENABLED` to `'off'` disables the entry points but leaves the command code in the file, so the release build must omit the script, dialog and shortcut logic together. Preserve normal controls in the shared keyboard handler. Check both builds and the behavior covered by [admin-tank.test.js](../tests/admin-tank.test.js). The plan's [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry) lists each module.
 
 ## Save continuity before any public move
 
@@ -118,7 +118,7 @@ Keep the existing storage format initially. Consider IndexedDB only if measured 
 | Target | Base and entry | Publication and navigation |
 | --- | --- | --- |
 | Current GitHub Pages | `/MEGARE/`, repository HTML | Current public game only; a push to `main` still publishes there. No built Pages workflow is planned (D7). Its origin keeps separate saves. |
-| Approved target: Render Static Site | Vite `base: '/'` at the host root, `https://megare.epicvales.online` | Use a [Static Site](https://render.com/docs/static-sites) with the approved branch, build command and `dist` publish directory. HTTPS is provided. Keep previews isolated from production saves. |
+| Approved target: Render Static Site | Vite `base: '/'` at the host root, `https://megare.epicvales.online` | Use a [Static Site](https://render.com/docs/static-sites) built from the repository root with the approved branch, build command and `dist` publish directory. Deploys are manual from the EpicVales Studio Render account; the owner adds the CNAME once the build works. HTTPS is provided. Keep previews isolated from production saves. |
 
 Attribution: EpicVales Studio ([epicvales.online](https://epicvales.online)). A reference SPA with PWA support is [eco.epicvales.online](https://eco.epicvales.online).
 
@@ -127,7 +127,7 @@ Attribution: EpicVales Studio ([epicvales.online](https://epicvales.online)). A 
 - Set [cache headers](https://render.com/docs/static-site-headers) so the entry document, manifest, worker and stable-name assets can revalidate. Reserve long immutable caching for content-hashed URLs. Do not ship browser profiles, tests, plans, unused scripts or retired artwork. Inspect the output and preserve the [asset notices](ASSET_SOURCES.md).
 - Keep the last known-good artifact and a compatible save reader. Rehearse rollback before switching the public URL. A server rollback alone cannot immediately replace an installed worker. Use a new worker revision with a known-good asset set and verify upgrade from the faulty build.
 
-See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; decide the old-site exporter window before switching. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
+See [Vite deployment examples](https://vite.dev/guide/static-deploy.html). The approved origin is `https://megare.epicvales.online`; old-origin saves need an approved transfer path before switching. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
 
 ## Mobile installation and offline play
 
@@ -144,9 +144,9 @@ Offer platform instructions when no install event is available. Only show a prog
 
 ### Offline contract and update safety
 
-**Approved offline promise (D8)** — The installed PWA downloads the whole game asset set, including art and music, within the approved budget. After successful preparation and a clear ready state, a cold launch from the icon works without a network: all supported modes, rewards, shop, editor and local progress. The browser web version keeps ordinary browser caching and on-demand loading instead of a managed offline download. Installation alone does not establish readiness.
+**Approved offline promise (D8)** — The installed PWA includes the whole game asset set, including art and music, at install/first run. Once preparation finishes, a cold launch from the icon works without a network: all supported modes, rewards, shop, editor and local progress. In the ordinary browser an explicit control downloads the same set for offline use, with background top-up where the browser allows it; an honest readiness status replaces the legacy `Оффлайн` toggle. Installation alone does not establish readiness.
 
-WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; the game's assets total about 130 MiB. Verify quota and eviction on the target devices.
+WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; Android browsers are limited mainly by free device storage. The game's assets total about 130 MiB. Verify quota and eviction on the target devices.
 
 The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether to keep, rename or retire the control. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
@@ -155,8 +155,8 @@ Tracked sizes at `d28406e` are sums of file bytes divided by 1,048,576. They inc
 | Inventory | Size | Suggested policy |
 | --- | ---: | --- |
 | Entry HTML, CSS and 24 loaded JS files | about 2.48 MiB in this checkout | Precache the built entry and every static or lazy dependency. |
-| `pictures/` | 91.05 MiB | Include in the installed app's offline set. The 55 covers account for 1.45 MiB and five vehicle tier atlases for 14.50 MiB within this total. The browser web build loads them on demand. |
-| `music/` | 38.66 MiB | Include in the installed app's offline set; test full-file caching, seeking and [Range responses](https://developer.chrome.com/docs/workbox/serving-cached-audio-and-video). The web build streams on demand with a silent fallback. |
+| `pictures/` | 91.05 MiB | Include in the full offline set for the installed app and the browser download control. The 55 covers account for 1.45 MiB and five vehicle tier atlases for 14.50 MiB within this total. |
+| `music/` | 38.66 MiB | Include in the full offline set; test full-file caching, seeking and [Range responses](https://developer.chrome.com/docs/workbox/serving-cached-audio-and-video). Until the player downloads everything, the web build streams on demand with a silent fallback. |
 
 1. Generate a versioned asset list from the build. Verify all mandatory responses before reporting ready. An incomplete download or full quota should leave the previous working version available. Offer retry online.
 2. Keep the active build's entry and chunks together. Use a separate MEGARE cache per build, match only intended requests and serve navigation fallback only within scope. Keep saves out of Cache Storage. Handle absent optional assets without repeated requests in the frame loop.
