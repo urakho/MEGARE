@@ -561,6 +561,15 @@ b { color: #ffcc00; }
    GAME-STYLE BUTTONS
    ═══════════════════════════════════════ */
 
+.action-icon {
+    flex: none;
+    width: 1.8rem;
+    height: 1.8rem;
+    background: url('pictures/png/menu-action-icons.png?v=4') 0 0 / 200% 200% no-repeat;
+}
+.action-icon--shop { background-position: 100% 0; }
+.action-icon--vehicles { background-position: 0 100%; }
+
 /* START — glowing amber, pixel-chunky shadow */
 .btn-start {
     background: linear-gradient(180deg, #ffb347, #e67e22, #c0520a);
@@ -621,6 +630,30 @@ b { color: #ffcc00; }
     justify-content: center;
     transition: background 0.15s, transform 0.1s, box-shadow 0.1s;
 }
+.sidebar-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    background: url('pictures/png/sidebar-icons.png') 0 0 / 400% 200% no-repeat;
+}
+#achievementsBtn .sidebar-icon { background-position: 33.333% 0; }
+#newsBadge .sidebar-icon { background-position: 66.667% 0; }
+#trophyRoadBtn .sidebar-icon { background-position: 100% 0; }
+#mapEditorMobileBtn .sidebar-icon { background-position: 0 100%; }
+#mapEditorBtn .sidebar-icon { background-position: 33.333% 100%; }
+#profilesBtn .sidebar-icon { background-position: 66.667% 100%; }
+.menu-art {
+    display: inline-block;
+    width: 1.5em;
+    height: 1.5em;
+    vertical-align: -0.35em;
+    background: url('pictures/png/sidebar-icons.png') 0 0 / 400% 200% no-repeat;
+}
+.menu-art--achievement { background-position: 33.333% 0; }
+.menu-art--news { background-position: 66.667% 0; }
+.menu-art--trophy { background-position: 100% 0; }
+.menu-art--game { background-position: 100% 100%; }
+
 .btn-sidebar:hover {
     background: rgba(255,255,255,0.16);
     transform: translateY(-0.125rem);
@@ -1458,7 +1491,18 @@ b { color: #ffcc00; }
     gap: 1rem;
     min-width: 0;
 }
-.menu-actions .btn { margin: 0; }
+.menu-actions .btn {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3em;
+    box-sizing: border-box;
+    min-height: 4rem;
+    padding: 0.6rem;
+    font-size: 1.19rem;
+    letter-spacing: normal;
+}
 /* Utility sidebar */
 .menu-sidebar {
     width: 4.5rem;
@@ -2920,7 +2964,7 @@ canvas.tank-display {
     }
     #mainMenu .menu-actions {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 8px;
         width: min(100%, 28rem);
         justify-self: center;
@@ -2933,8 +2977,7 @@ canvas.tank-display {
         font-size: .875rem;
     }
     #mainMenu #startBtn {
-        grid-column: 1 / -1;
-        font-size: 1.1rem;
+        grid-column: auto;
         animation: none;
     }
     #mainMenu .menu-sidebar {

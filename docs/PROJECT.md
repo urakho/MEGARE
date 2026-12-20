@@ -4,7 +4,7 @@ MEGARE is a top-down browser combat game built around player-controlled tanks an
 
 For a player-facing introduction, launch instructions, and basic controls, start with the root [README](../README.md).
 
-The current release label is **3.0**. Player-facing release notes are stored newest first in `newsData` in [src/news.js](../src/news.js); the version dialog in [index.html](../index.html) displays the same release number. The 3.0 announcement groups the retained biome, combat, Roman escort, terrain interaction, artwork, interface, and reliability changes; older announcements remain available below it.
+The latest player-facing release notes are for **3.82**. They are stored newest first in `newsData` in [src/news.js](../src/news.js), with older announcements available below them.
 
 ## Availability and distribution
 
