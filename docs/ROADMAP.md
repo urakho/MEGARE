@@ -9,7 +9,7 @@
 | Recommended starting point | Vue 3, JavaScript, Vite, incremental ES modules and a persistent Canvas game loop. Pilot a Render Static Site while Pages stays available. See [Vue migration](VUE_MIGRATION.md) for trade-offs and technical details. |
 | Open | Production host and domain, supported devices, offline content, save transfer policy, URLs and Back behavior, performance budgets, direct file launch, developer tools in published builds, UI test tooling and release dates. |
 
-The sequence below is a proposal for writing a technical specification. It does not schedule releases, authorize a deployment or mark any migration stage complete.
+The [draft technical specification](../plans/VUE_MIGRATION_SPEC.md) defines acceptance for these milestones. The [implementation plan](../plans/VUE_MIGRATION_PLAN.md) breaks each one into ordered tasks, checks and rollback steps. No release dates or deployments have been approved.
 
 ## Proposed milestones
 
@@ -39,7 +39,7 @@ Stages 1 and 2 can be explored independently. Hosting previews can begin with th
 | Should local developer commands ship? | Decide whether `src/admin.js`, its menu gestures and its wipe command remain in a published build or only in a local development build. |
 | How will the Vue interface and the build be tested? | Keep `node:test` for game logic. Add a component or browser test runner only for migrated screens where automated checks earn their cost. Let CI run the build and the suite before publishing to Pages or Render. |
 
-For each stage, the eventual specification should name the affected screens and files, inputs and outputs, acceptance scenarios, exclusions, dependencies and rollback steps. Use the [verification matrix](DEVELOPMENT.md#migration-verification) and [game rules](GAME_DESIGN.md) as the starting point. Put concrete approved implementation plans in [plans/](../plans/).
+See the [decision register](../plans/VUE_MIGRATION_SPEC.md#2-decisions-to-record-before-implementation-or-release) for when each question needs an answer. Use the [verification matrix](DEVELOPMENT.md#migration-verification) and [game rules](GAME_DESIGN.md) when reviewing results.
 
 ## Continuing game and platform goals
 

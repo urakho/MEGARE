@@ -62,7 +62,7 @@ The application loads classic scripts directly from [index.html](../index.html);
 | [pictures/](../pictures/) | Raster artwork, WebP mode covers and vector assets, including profile and currency icons |
 | [AGENTS.md](../AGENTS.md) | Shared Codex and Copilot working rules and knowledge entry point |
 | [docs/](./) | Current project knowledge and confirmed direction |
-| [.agents/skills/](../.agents/skills/), [plans/](../plans/) | Reusable development skills and space for concrete implementation plans |
+| [.agents/skills/](../.agents/skills/), [plans/](../plans/) | Reusable development skills, the draft [Vue specification](../plans/VUE_MIGRATION_SPEC.md) and [migration plan](../plans/VUE_MIGRATION_PLAN.md) |
 
 ## Status and direction
 

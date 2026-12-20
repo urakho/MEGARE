@@ -72,6 +72,7 @@ MEGARE currently runs entirely in the browser using plain JavaScript, HTML, CSS,
 | [External asset sources](docs/ASSET_SOURCES.md) | Music and artwork sources, authors, and licenses |
 | [Vue migration](docs/VUE_MIGRATION.md) | Proposed Vue and Canvas boundaries, save transfer, hosting and mobile installation |
 | [Roadmap](docs/ROADMAP.md) | Proposed milestones, acceptance checks and open decisions |
+| [Technical specification](plans/VUE_MIGRATION_SPEC.md) and [implementation plan](plans/VUE_MIGRATION_PLAN.md) | Draft requirements, step-by-step Vue SPA and PWA migration, verification and rollback |
 | [Agent instructions](AGENTS.md) | Shared working rules for Codex and GitHub Copilot |
 
 The planned web direction is a Vue single-page application and, later, an installable progressive web app for iOS and Android. Render is under consideration. GitHub Pages remains the public host. Desktop packaging and possible multiplayer are separate long-term goals.

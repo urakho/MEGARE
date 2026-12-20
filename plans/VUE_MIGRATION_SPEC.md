@@ -1,0 +1,136 @@
+# MEGARE technical specification for Vue 3, SPA and PWA
+
+**Status** — Draft for review. The requested target is a Vue 3 single-page application followed by an installable progressive web app for iOS and Android. Implementation has not started. This document defines acceptance. The [implementation plan](VUE_MIGRATION_PLAN.md) defines the work and rollback order.
+
+**Reference revision** — `31677e1`. The game and tests match `d28406e`, the revision measured in the [architecture inventory](../docs/ARCHITECTURE.md#how-modular-is-the-game). Recheck the baseline against the implementation branch before starting. Use the [project overview](../docs/PROJECT.md), [game rules](../docs/GAME_DESIGN.md), [migration rationale](../docs/VUE_MIGRATION.md) and [roadmap](../docs/ROADMAP.md) together with the current source and tests. Record and resolve any conflict before changing affected behavior.
+
+## 1. Scope and release boundaries
+
+| Increment | Player-visible outcome | Required stages |
+| --- | --- | --- |
+| Internal pilot | The existing game boots from a reproducible static build. Vue owns the news dialog. | 0–1 |
+| Save transfer | The original game can export a backup for an isolated destination. Validate locally first and make export public before any origin change. | 0 and 2 for verification, 5 for release |
+| Web SPA | Normal navigation, profile changes, combat, rewards and map editing stay in one document. | 0–5 |
+| Installed app | A player can launch the game from the Home Screen and transfer saves on supported phones. | 6 after web acceptance |
+| Offline release | A prepared installation can cold-start, complete the agreed scenarios without a network and update safely. | 7 after installation acceptance |
+
+Preserve the Russian UI, existing assets, control scheme, combat balance, economy, AI, custom scenarios and local ownership of player data. Retain desktop browser play. Exclude visual redesign, new mechanics, multiplayer, accounts, cloud sync, a game server, desktop packaging, store distribution, native binaries, push notifications and restoration of a live battle after process termination. These can be specified separately.
+
+## 2. Decisions to record before implementation or release
+
+The middle column contains proposed defaults. The project owner decides product scope and public distribution. The implementer records technical choices and evidence in the relevant stage of the [plan](VUE_MIGRATION_PLAN.md). A pending decision blocks only the dependent work.
+
+| ID | Proposed default | Resolve by |
+| --- | --- | --- |
+| D1 | Use Vue 3 Single-File Components, Composition API, JavaScript, ES modules, Vite and npm. Keep `node:test`. Begin with in-memory screens and local component state. Add a router, Pinia or a UI test runner only for a demonstrated requirement. | Before the pilot, record supported Node/npm versions, dependency versions, automation and CI environment. |
+| D2 | Keep the existing direct-file edition available during migration. Serve the built app over HTTP(S). | Before replacing the current entry, decide whether a separately supported downloadable edition is required. |
+| D3 | Test desktop keyboard and mouse, iPhone Safari, Android Chrome and both installed mobile modes. Include a lower-end phone and both orientations. | Select minimum OS/browser versions and device models before measurement. Set limits from the reference results before leaving stage 0. Reconfirm before release. |
+| D4 | Exclude developer commands, gestures and wipe UI from public artifacts. Retain local development access. Preserve ordinary controls and promo codes. | Before selecting pilot output, decide public versus development behavior, including the optional maintenance overlay. |
+| D5 | Versioned local backup, explicit replacement after preview and recovery backup, no automatic merge. One active writer per storage area. | Before save changes, settle multi-tab coordination, conflict handling, legacy keys, size limits and recovery format. |
+| D6 | Use in-memory screen state, no shared battle URLs. Pause on backgrounding and resume by player action. | Before session work, settle Back behavior, deep links, draft recovery and interruption handling for the supported devices. |
+| D7 | Keep Pages live during development. Evaluate Render Static Site on a separate origin. Retaining built Pages is acceptable. | Before public cutover, choose host, stable domain, publication branch, rollback owner and duration of original-site export access. |
+| D8 | First offline scope covers menu, solo, training and local progress. Audio and optional art may be unavailable. Keep the previous version usable during download. | Before implementing cache policy, approve modes, asset budget, preparation UX, installation guidance, update policy and worker tooling. |
+
+## 3. Architecture and ownership
+
+| ID | Required behavior | Acceptance evidence |
+| --- | --- | --- |
+| A1 | Vue owns application screens, dialogs, HUD markup, focus and temporary edits. One owner writes each DOM subtree. Legacy observers, cached references and injected buttons must yield as each screen moves. | Open, close and remount each migrated view. One user action has one effect. No stale DOM writes or duplicate listeners. |
+| A2 | A single long-lived game session controls the battlefield canvas and main animation loop across menu, combat, pause and results. The editor and previews keep their own canvases. | Canvas identity persists across transitions. One main loop runs after repeated restarts. Hidden previews stop. Teardown releases listeners, observers, timers, audio and callbacks. |
+| A3 | Keep mutable units, arrays, projectiles, AI routes, world state, Canvas contexts and caches outside deep Vue reactivity. Publish only changed display values, at most once per rendered frame. Deliver discrete outcomes separately. | No full-world cloning or reactive traversal per tick. Idle UI and unchanged resources cause no repeated persistence. Catch-up steps cannot lose an outcome. |
+| A4 | Keep world stepping, drawing, input, music, progression and storage callable independently at their boundaries. New modules take explicit inputs. Temporary globals have named callers and a removal step. | Final startup has one Vue root and one explicit game initialization path. Ordinary UI actions require neither global inline handlers nor a document reload. |
+
+### Minimum interface contracts
+
+Names are illustrative. Prefer existing functions where they already meet the contract. No application-wide event bus is required.
+
+| Caller → owner | Input | Result and failure behavior |
+| --- | --- | --- |
+| App → session | Mounted canvas, current profile context, settings and UI callbacks | Initialize once, return teardown. A failed startup exposes a retry without leaving a live loop. |
+| UI → session | Mode and vehicle, or a validated custom scenario with dimensions, objects, spawns, teams, biome, messages and triggers | Capture restart parameters, issue a fresh session ID and signal ready after the first rendered frame. Reject duplicate starts while preparing. |
+| UI → session | Pause, resume, restart, exit or return to editor | Validate the current state, clear held input and return the resulting state. Ignore callbacks from obsolete sessions. |
+| Session → UI | Screen state, HP, energy where applicable, charge, cooldowns, currency totals and other visible HUD values | Publish a small read-only snapshot. Reinitialize profile-dependent displays even when totals match. |
+| Session → progression | Session ID, originating profile, mode, vehicle, outcome, elapsed time, starting and final HP and required battle metrics | Apply once. Return a result summary or a pending save error. Retry the write using the same computed result. |
+| UI → storage | Profile or settings operation, map, versioned backup or restore candidate | Validate before mutation and report success or a recoverable error. A failed write must not appear successful. |
+| App → offline manager | Build ID, deployment base and required asset list | Expose preparation, readiness, failure, retry and waiting-update states independently of the game loop. |
+
+### Session transitions
+
+These are logical states. Keep the dialog stack, active profile and offline status separate. Existing mode identifiers and save keys remain valid.
+
+| From | Action | Destination and invariant |
+| --- | --- | --- |
+| Startup | Restore data and mount canvas | Menu after first frame, or a recoverable startup error. Do not overwrite unreadable saves. |
+| Menu or editor | Launch standard mode or validated map | Preparing, then playing. Reject a second launch. Preserve the editor draft if preparation fails. |
+| Playing | Pause or interrupt | Paused. Freeze combat time and release held actions. Resume the same battle without replaying missed ticks. |
+| Playing | Resolve win or loss | Results after the applicable presentation delay. Training uses its recovery path. A pending save blocks switching profiles until resolved. |
+| Paused or results | Restart | Preparing with the same mode or saved scenario parameters and a fresh session ID. |
+| Battle or results | Exit through an available action | Menu or originating editor. Restore borrowed vehicle state, stop session callbacks and clear input. |
+| Menu | Change profile or restore backup | Remain in the document. Replace profile-derived state only after a verified save or restore. |
+
+## 4. Functional acceptance
+
+### SPA and controls
+
+| ID | Scenario and expected result |
+| --- | --- |
+| U1 | Cold launch with empty and populated storage. Show loading through preparation and first render, then the menu with the selected vehicle and four-bot exhibition. The hidden exhibition stops advancing and never grants rewards. Recover from a failed load with a visible action. |
+| U2 | Open news, information, version, mode picker, settings, profiles, collection, vehicle details, shops, claims, editor and results. Preserve opening, dismissal, scrolling, Russian text, previews and random covers. Cancel a volume preview to restore the previous value. Save zero volume and verify it after relaunch. |
+| U3 | Navigate menu → battle → pause → restart → result → menu, exit training, press Enter on a result and create, switch or delete a profile. Count one initial document load across ordinary transitions. Explicit retry after failure and accepted app updates may reload. Refresh starts safely in the menu with persisted data. |
+| U4 | Give the top dialog and focused form control priority over combat shortcuts. Preserve existing save/cancel behavior, including editor settings. Restore focus on close. Escape toggles combat pause. Where the app handles Back, dismiss the top UI first, protect dirty edits and avoid silent battle loss. At the root let platform navigation proceed. Test OS behavior separately. |
+| U5 | Verify WASD, arrows, wheel, Space, E, Escape, editor shortcuts and simultaneous touch movement, aim/fire and ability. Resize or rotate without changing world dimensions. Clear held inputs on cancellation, blur, pause and exit. Preserve safe areas, readable labels, accessible actions and reduced-motion behavior. |
+| U6 | Background active combat, wait and return. Resume only as agreed under D6, without catch-up damage, stuck actions or duplicate music. Preserve pause-adjusted clocks and autoplay recovery after a gesture. After OS termination restore committed saves and open the menu. |
+
+### Simulation, progression and editor
+
+| ID | Scenario and expected result |
+| --- | --- |
+| G1 | Exercise `single`, `team`, `duel`, `onevsall`, `bossfight`, `trial`, `training` and `custom`. Preserve [mode rules](../docs/GAME_DESIGN.md#battle-modes-and-objectives), vehicle and mech abilities, collision, terrain, bots and summons. Keep the `leaderhunt` alias and leave legacy `war` branches outside the public mode picker. |
+| G2 | Preserve the [frame sequence](../docs/ARCHITECTURE.md#state-and-frame-sequence), 60 Hz simulation step, catch-up bounds, navigation budgets, difficulty selection at launch and visibility-aware rendering. Exercise boss phases, timed effects, terrain changes and a custom trigger that changes the outcome on the same step. |
+| G3 | Restart standard and custom battles from both pause and results. Each restart gets fresh transient state. Custom maps keep their scenario and trigger definitions. Preserve trial vehicle restoration, training recovery and return to the correct editor draft. |
+| G4 | Settle a result once per battle. Check normal and special wins, simultaneous lethal effects, repeated completion, delayed defeat, reopening results and a failed save followed by retry. Compare global and vehicle trophies, tokens, loss floors and achievement counts to the [economy rules](../docs/GAME_DESIGN.md#progression-economy-and-rewards). A special solo victory grants 7 trophies and 10 tokens total. Trial, training, custom and exhibition grant no standard rewards or losses. |
+| G5 | Verify purchases, insufficient funds, upgrades, promo redemption, cosmetic offers across the 08:00 UTC boundary, container queues and opening, compensation, mastery, leagues, achievements and deferred choices. Double activation, remount and reload must not repeat an award or payment. Preserve claimed reward indices and saved IDs. |
+| G6 | Exercise desktop map creation, group editing, zoom, undo, biome autosave including empty drafts, four timed changes per bot, disabled slots, team changes and multiline messages. Verify existing limits and [map compatibility](../docs/GAME_DESIGN.md#custom-maps-and-local-progress). Touch mode retains saved-map selection and import. Keep invalid drafts editable without allowing invalid play or export. |
+
+## 5. Saves and transfer
+
+**S1 — Compatibility.** Use synthetic fixtures for an empty store, legacy flat keys, multiple profiles with equal balances and different inventories, old reward queues, incomplete data and valid custom maps. Preserve `megare_profiles`, active slot, profile metadata, selection, settings and `me_maps`. Keep per-profile and shared data separate. Legacy normalization and compensation must be repeatable without issuing duplicate rewards. Make write failures visible, including errors currently swallowed by `_profilesSave`.
+
+**S2 — Portable backup.** Proposed version 1 contains a MEGARE backup format identifier, schema version, source build, export time, profile array with filtered metadata and data, active slot index, supported settings and named maps. A single-map `.meg` v1 remains a separate format. Flush and verify the current slot before export. Preserve snapshot field encoding at the storage boundary. Derive active flat keys from the selected snapshot on restore.
+
+- Validate file size before parsing, then schema, types, value ranges, active index, item IDs, nested encoded fields and map structure. Reject unsupported versions and invalid input with actionable messages. Render user-controlled values as text.
+- Allowlist profile fields and settings. Exclude developer and maintenance flags, unrelated keys, cache contents and live combat state. Apply the [legacy key and map rules](../docs/VUE_MIGRATION.md#restore-checks). Never infer ownership of shared legacy choices.
+- Preview destination changes and require explicit confirmation before replacement. Preserve a recoverable previous copy. Validate all entries before the first write. Handle interruption between writes, recover before normal startup and verify the destination before reporting success. Cancel, invalid input, quota failure and repeated restore must preserve a coherent save. Never clear the origin.
+
+**S3 — Isolation.** Switch A → B → A, edit and delete a non-final slot, then restart the app. Verify offers, inventory, cosmetics, selected vehicle and balances independently. Open A in two tabs, switch or restore in one and save in the stale tab. Reject conflicting writes and offer recovery. A result from a previous session must never reach the newly selected slot.
+
+**S4 — Transfer paths.** Test old Pages → isolated preview, Safari → Home Screen, installed app → browser and a second installation using an actual exported file. Verify download, file selection, import, restart and re-export. Document that copies can diverge. Keep the old exporter reachable for the agreed migration window.
+
+## 6. Delivery, installation and offline behavior
+
+| ID | Requirement and acceptance |
+| --- | --- |
+| B1 | From a clean checkout, install from the lockfile, run tests and build separately for `/` and `/MEGARE/`. Serve the production output. Verify entry, scripts, styles, dynamic art, encoded paths, lazy chunks and eight music tracks. Missing assets must not return the SPA HTML as successful content. Exclude tests, browser profiles, unused scripts, plans and development-only tools according to D4. Preserve [required notices](../docs/ASSET_SOURCES.md). |
+| B2 | Use HTTPS, a stable build identifier, correct content types and the [host-specific base](../docs/VUE_MIGRATION.md#build-and-hosting). Verify refresh, any approved routes, old-save access and rollback on a preview. Keep immutable caching limited to content-addressed assets. Check effective response headers on the chosen host. |
+| P1 | Provide stable manifest identity, names, standalone display, colors, base-aware launch URL and scope, 192×192 and 512×512 icons, maskable artwork and an Apple touch icon. Install and relaunch on actual iOS and Android devices. Verify standalone behavior, touch, safe areas, rotation, audio, Back and saves. Continue normal browser play when installation is unavailable or declined. |
+| P2 | Provide an explicit offline preparation action or approved equivalent. Label unavailable, preparing, ready, failed and update-pending states accurately. Verify required assets for the active build. A manifest, worker registration or legacy `settingOffline` value alone cannot set readiness. Retain the old setting for compatibility until a migration policy is recorded. |
+| P3 | After successful preparation, close all clients, enable airplane mode and launch from the icon. Complete solo, verify rewards, train, return to menu and relaunch offline. Test missing optional art and music. No broken controls or continuous network retries. Clearly identify unavailable features. On a fresh unprepared device make no offline guarantee. |
+| P4 | Reject incomplete cache installs. Test interrupted download, quota exhaustion, missing mandatory assets, cache eviction and reconnect. Preserve usable prior assets where present, offer online recovery and leave saves intact. Cache only intended requests within the app scope. |
+| P5 | Deploy build B while A has a battle open and a second client has an editor draft. Keep A internally consistent. Repeat with a pending reward and restore operation. Wait for safe client closure, then launch B and verify the saved state. Exercise a corrective worker release using the previous good asset set. Remove only retired MEGARE caches. |
+
+## 7. Quality and sign-off
+
+**Q1 — Regression evidence.** Run the existing suite with LF and CRLF checkouts. Preserve behavioral coverage as source-slicing tests move to module imports. Record the exact command, runtime, counts and failure details. Use the [browser matrix](../docs/DEVELOPMENT.md#migration-verification) for real interactions. Node tests alone cannot establish visual or device acceptance.
+
+**Q2 — Comparable measurements.** Before migration, record build, hardware, OS, browser, viewport, input, scenario, settings, save fixture and network/cache conditions. Proposed protocol per target follows.
+
+| Measurement | Repeatable procedure | Release condition |
+| --- | --- | --- |
+| Startup and delivery | Five cold and five warm launches. Measure navigation to first usable menu frame and start command to first interactive battle frame. Record median timings and bytes transferred. | Both times and bytes fit the stage 0 limits for that device. |
+| Frame pacing | Three 60-second foreground runs on the same saved bot-heavy map and menu exhibition. Record p95 frame interval per run, missed frames and phase timings. | Compare median p95 against the baseline and approved allowance. No change to simulation step or budgets to conceal regressions. |
+| Resource lifetime | Repeat menu → battle → restart → menu and gallery open/close ten times. Compare settled memory where measurable, live callbacks and listener counts. | No extra game loops, accumulating previews or retained sessions. Memory fits the agreed budget. |
+| Offline footprint | Count downloaded bytes and cached bytes for first preparation and a two-version update on each phone. | Within D8 limits with room for saves and rollback. A failed preparation passes P4. |
+
+Record numeric baselines, allowed deltas and absolute limits before judging a build. They are not yet measured. If a platform lacks a metric, document an alternate observation and its limitation. The [built-in profiler](../docs/DEVELOPMENT.md#performance-diagnosis) covers selected JS phases only.
+
+**Q3 — Release evidence.** Each increment records requirement IDs, tested revision and artifact, command output, devices, before/after measurements, visual comparisons, unresolved defects, recovery rehearsal and decision. Mark unexecuted scenarios as unverified. Stop promotion for data loss, duplicate charges or awards, broken launch or input, a required scenario failure, exceeded budgets or an untested rollback. Publish only the capabilities verified for that increment.

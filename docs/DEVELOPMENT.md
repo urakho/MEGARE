@@ -141,4 +141,4 @@ Reusable workflows belong in [.agents/skills/](../.agents/skills/) after a repea
 
 Start with the defect or performance skill when that is the user's primary concern; consult subsystem references as needed. Each entry point links detailed scenarios without requiring the original development chat. Current source and tests remain authoritative for implementation and balance; historical examples are not new benchmark results or universal design requirements.
 
-Concrete approved task plans may live in [plans/](../plans/), which currently contains a tracking placeholder. The skills and plans directories are not a separate build framework or automatic task backlog.
+The [Vue migration specification](../plans/VUE_MIGRATION_SPEC.md) and [implementation plan](../plans/VUE_MIGRATION_PLAN.md) are drafts. Their proposed build commands and release procedures apply only after the corresponding work is implemented.

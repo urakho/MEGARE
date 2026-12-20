@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design proposal for a future specification. The [current architecture](ARCHITECTURE.md) still runs directly from HTML. The [roadmap](ROADMAP.md) records the requested direction and proposed milestones. No implementation, hosting change or device certification is implied.
+**Status** — Design rationale for the [draft technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md). The [current architecture](ARCHITECTURE.md) still runs directly from HTML. The [roadmap](ROADMAP.md) records the requested direction and proposed milestones. No implementation, hosting change or device certification is implied.
 
 ## What changes for the player?
 
