@@ -154,7 +154,7 @@ Wooden walls, boxes, and barrels use region-specific palettes and grain. Referen
 
 ## Boss encounter
 
-`bossfight` places the player against `boss_hell` in a dedicated lava arena. `spawnBossFightMode` creates the boss and `updateBossFight` controls it. HP thresholds advance through three phases, increasing movement/attack pressure. Attacks include direct fire, radial volleys in later phases, and telegraphed meteors. Landed meteors continue dealing local damage; the third phase also leaves a visual fire trail, with no separate trail-damage handler in the current source. Boss handling replaces ordinary enemy AI during this mode. The in-game information panel's reference to two phases is outdated.
+`bossfight` places the player against `boss_hell` in a dedicated lava arena. `spawnBossFightMode` creates the boss and `updateBossFight` controls it. HP thresholds advance through three phases, increasing movement/attack pressure. Attacks include direct fire, radial volleys in later phases, and telegraphed meteors. Landed meteors continue dealing local damage; the third phase also leaves a visual fire trail, with no separate trail-damage handler in the current source. Boss handling replaces ordinary enemy AI during this mode.
 
 ## Progression, economy, and rewards
 

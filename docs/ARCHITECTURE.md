@@ -12,13 +12,13 @@ Simulation, input, rendering and persistence run in the browser. See [Developmen
 
 MEGARE is one browser application with a single HTML document. Most screen changes already happen in place. Its files divide responsibilities, but the running game is one shared program. A function in a different file can read or replace the same arrays, call UI code and change the active profile without declaring those dependencies.
 
-The inventory at `d28406e` counts physical lines including comments and blanks in [index.html](../index.html) and the files it loads.
+The inventory at `cf7733c` counts physical lines including comments and blanks in [index.html](../index.html) and the files it loads.
 
 | Surface | Size | Consequence |
 | --- | ---: | --- |
-| Deferred classic scripts | 24 files, 41,533 lines | No import graph or isolated module scope. Load order and the time of the first call both matter. |
+| Deferred classic scripts | 24 files, 41,544 lines | No import graph or isolated module scope. Load order and the time of the first call both matter. |
 | Five largest scripts | 32,600 lines, about 78% | `tanks.js` (11,331), `main.js` (8,176), `physics.js` (5,274), `bot.js` (3,965), `terrain.js` (3,854). UI and simulation meet in several of these files. |
-| HTML and CSS | 1,220 and 3,890 lines | 49 static canvas elements include previews, editor tools and the battlefield. Five inline choice handlers and additional generated handlers expect browser globals. |
+| HTML and CSS | 1,210 and 3,933 lines | 49 static canvas elements include previews, editor tools and the battlefield. Five inline choice handlers and additional generated handlers expect browser globals. |
 | Persistence | 8 scripts reference `localStorage` directly | Replacing `saveProgress` alone leaves other writers active. |
 
 The files fall into three groups by how much state they share.
@@ -187,6 +187,5 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Trophy-road reward indices are persisted in profiles, so existing entries must retain their order when adding rewards. The global loss floor is the higher of the current league threshold and highest claimed milestone. Battle resets, type-specific behavior and reward paths are distributed. In particular, results UI awards bonuses in addition to base combat rewards.
 - Browser globals, timers and storage prevent running the full game as an independent Node.js simulation. Existing tests isolate functions or source fragments with mocks.
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
-- Some explanatory UI text is stale: the boss description says two phases, while `updateBossFight` implements three. Verify behavior in code and tests.
 
 The [roadmap](ROADMAP.md) separates the planned Vue interface and mobile PWA from longer-term desktop and multiplayer work. The current runtime remains the classic browser game.

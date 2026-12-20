@@ -4,6 +4,8 @@
 
 ## Reproduce the starting point
 
+The measurements and screenshots below describe the original stage 0 comparison before the rebase. The current runtime includes the changes from `cf7733c` (menu art, news and the information dialog). See the post-rebase verification at the end of this record.
+
 - On 2026-12-20 the working tree on `megration-vue` was clean at `b7a408f` before stage 0. `git diff --exit-code 0dcf409 b7a408f -- index.html style.css src music pictures tests` found no differences. The [inventory](../docs/ARCHITECTURE.md#how-modular-is-the-game) and [script order](../docs/ARCHITECTURE.md#loading-and-initialization) still apply. Git preserves the original entry, assets and tests at `b7a408f`. Use a separate checkout for the original test failure.
 - For the comparison build use this record's revision with the [package manifest](../package.json), [lockfile](../package-lock.json), [Vite config](../vite.config.mjs) and [test-only fix](../tests/combat-targets.test.js). No changes to the HTML, CSS, game scripts, music or pictures. No GitHub Pages or Render action.
 - Windows NT 10.0.26300 x64, Node 24.24.0, npm 11.21.1, Vite 8.4.4, @vitejs/plugin-vue 6.1.2, Vue 3.5.48 and Vue Router 5.7.6. The Vue mount and development flag belong to stage 1.
@@ -156,3 +158,14 @@ The following are **proposals for this desktop only**. The [specification](VUE_M
 2. Enable touch controls, set volume to zero and import [the map](../tests/fixtures/stage0.meg) through My Maps. Repeat the launch, frame and lifetime procedures above. Keep network, cache, power settings and orientation consistent within each comparison. Repeat touch, rotation and cancellation in both orientations.
 3. Record model, OS/browser build, viewport, DPR, input, network, orientation, revision and samples per device. Use remote inspection for timing and memory. If a counter is unavailable, mark it unavailable and check for repeated actions, growing preview work or extra callbacks. Do not substitute emulation for phone results.
 4. Set absolute limits and tolerances from each device's measurements, then record the owner's decision here before closing 0.7. Offline preparation and two-version storage usage require the stage 7 worker and remain unmeasured. No release or rollback has been attempted.
+
+## Post-rebase verification
+
+On 2026-12-20, the migration branch was rebased onto `cf7733c` (Update menu icons and game information). The nine migration commits were replayed. Conflicts in the architecture and project documentation were reconciled with the updated runtime. Git comparison confirmed that the entry, styles, game scripts, artwork and music now match `main` exactly. The toolchain, test harness, fixtures, existing captures and cache configuration match the earlier migration branch.
+
+- Node 24.24.0 local suite: 409 passed, zero failed. Vite build succeeded. All 24 script URLs retained their order and all 150 copied scripts and resources matched their originals byte for byte.
+- Chrome dev and preview: the new action and sidebar sprites, all three favicon files, information dialog, 3.82 news, Solo launch and return through pause passed without request or script errors.
+- The preview journeys repeated all eight modes, profile switching, container purchase, fast victory, defeat at the league floor, map imports, custom battle and emulated touch controls. The existing editor mouseleave `routeHover` error was reproduced.
+- HTTP headers remained `Cache-Control: no-store` on the entry, JavaScript, CSS and audio, including partial audio responses. Both default local ports stopped serving pages after shutdown. Epic Eco's existing build then opened successfully on port 4173 in the same isolated Chrome context. No service worker or Cache Storage entries were created by MEGARE.
+
+The historical screenshots and full performance measurements remain associated with the original stage 0 revision. The new menu has changed visually. Full performance runs and physical device checks remain part of the pending Q2 sign-off.

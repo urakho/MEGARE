@@ -28,7 +28,7 @@ The repository does not document the original source or license of the legacy ra
 
 ## Distribution and offline assets
 
-The [mode picker covers](../pictures/webp/mode-covers/) are 55 WebP screenshots grouped by mode. No separate external source or license is recorded for them. The current favicon is selected from three menu JPEGs. No dedicated PWA icon set has been added.
+The [mode picker covers](../pictures/webp/mode-covers/) are 55 WebP screenshots grouped by mode. No separate external source or license is recorded for them. The current favicon is selected from three PNGs in `pictures/png/icons-png/menu-icons/`. The new menu and sidebar sprite files are `pictures/png/menu-action-icons.png` and `pictures/png/sidebar-icons.png`. Their provenance and usage terms are unverified. No dedicated PWA icon set has been added.
 
 When preparing a [built or offline release](VUE_MIGRATION.md#build-and-hosting), carry required notices into the published files, including the Tabler notice for bundled Tabler artwork. Check outstanding attribution and usage terms before redistributing recordings or repurposing menu icons as install artwork. Record any new external icons, replacements or audio conversions here. Retired repository files do not belong in an automatic offline download.
 

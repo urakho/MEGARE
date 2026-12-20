@@ -152,12 +152,12 @@ WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-polic
 
 The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether to keep, rename or retire the control. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
-Tracked sizes at `d28406e` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
+Tracked sizes after the rebase onto `cf7733c` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
 
 | Inventory | Size | Suggested policy |
 | --- | ---: | --- |
 | Entry HTML, CSS and 24 loaded JS files | about 2.48 MiB in this checkout | Precache the built entry and every static or lazy dependency. |
-| `pictures/` | 91.05 MiB | Include in the full offline set for the installed app and the browser download control. The 55 covers account for 1.45 MiB and five vehicle tier atlases for 14.50 MiB within this total. |
+| `pictures/` | 92.03 MiB | Include in the full offline set for the installed app and the browser download control. The 55 covers account for 1.45 MiB and five vehicle tier atlases for 14.50 MiB within this total. |
 | `music/` | 38.66 MiB | Include in the full offline set; test full-file caching, seeking and [Range responses](https://developer.chrome.com/docs/workbox/serving-cached-audio-and-video). Until the player downloads everything, the web build streams on demand with a silent fallback. |
 
 1. Generate a versioned asset list from the build. Verify all mandatory responses before reporting ready. An incomplete download or full quota should leave the previous working version available. Offer retry online.
