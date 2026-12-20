@@ -25,6 +25,7 @@ Read the relevant documents before substantial changes:
 | Running, testing, conventions, assets | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | External materials, authors, and licenses for credits | [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) |
 | Confirmed direction and open technical decisions | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Proposed Vue SPA and PWA migration, save transfer, hosting and installation | [docs/VUE_MIGRATION.md](docs/VUE_MIGRATION.md) |
 | Reusable project skills, when available | [.agents/skills/](.agents/skills/) |
 | Active concrete implementation plans, when available | [plans/](plans/) |
 

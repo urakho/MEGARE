@@ -66,8 +66,8 @@ Move result side effects before replacing the dialog. For example, the current s
 
 **First working slice** — a production build of the existing game with the news dialog owned by Vue. It tests packaging, component state, event ownership, styling and disposal without changing battle rules or saves.
 
-1. Add a pinned Node/npm toolchain, lockfile, Vite and its Vue plugin on a migration branch. Keep existing CommonJS tests working. For example, use a module-format Vite config and avoid changing the package-wide module type until the `require`-based tests are handled.
-2. Preserve the existing document and classic deferred script order for the first build. Explicitly copy the required classic scripts and dynamically addressed assets into the output with matching paths. Vite cannot infer all of them from module imports. Keep one source of each file. Never copy the repository root into the published directory.
+1. Add a pinned Node/npm toolchain, lockfile, Vite and its Vue plugin on a migration branch. Keep existing CommonJS tests working. For example, use a module-format Vite config and avoid changing the package-wide module type until the `require`-based tests are handled. Ignore the generated `dist/` directory in Git; `node_modules/` is already ignored.
+2. Preserve the existing document and classic deferred script order for the first build. Explicitly copy the 24 classic scripts that [the entry page](../index.html) loads and the dynamically addressed assets into the output with matching paths. Vite cannot infer all of them from module imports. Keep one source of each file. Never copy the repository root into the published directory.
 3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, remove the old dialog handlers, and connect the existing badge once. Preserve formatting of trusted release notes. Render imported map and profile text as text.
 4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. Keep the current Pages entry deployable throughout the pilot.
 5. Move the next screen only after its legacy listeners, cached DOM references and direct writes have an explicit replacement. Remove temporary globals as each last caller moves. Finish with one Vue root and one game startup path.
@@ -82,6 +82,10 @@ Simply changing script tags to `type="module"` changes scope and strictness. Top
 | Battle HUD, pause and results | Session commands, input cleanup, result completion and resource notifications | Stale `_domCache`, repeated awards, lost touch release or changed timing |
 | Map editor | Keep the existing editor canvas and validation. Separate dialogs and file/storage operations incrementally. | Lost undo, triggers, draft or restarted scenario. Touch mode must retain the saved-map/import path. |
 
+### Developer tools in the built game
+
+The public page loads `src/admin.js` with `ADMIN_ENABLED = 'on'`. The console opens from gestures implemented in [src/main.js](../src/main.js) (A, D, M, I, N and five taps on the title), and its `/meg on` command wipes every `localStorage` key on the origin. Do not reuse that wipe for save recovery. Decide deliberately whether the console, its gestures and its commands ship in the published Vue build, and remove the old gesture listeners together with the dialog they open.
+
 ## Save continuity before any public move
 
 [Browser storage is scoped to the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage). Within one browser storage area, replacing the build at `https://urakho.github.io/MEGARE/` keeps the same origin. Changing the path alone does not isolate a test build. A Render preview, a new custom domain and the current Pages host each have separate storage. Redirects cannot move the saves.
@@ -94,9 +98,9 @@ Installation adds a second boundary. [WebKit documents](https://webkit.org/blog/
 2. Allowlist game data. Exclude maintenance, developer access flags and unrelated origin keys. Validate file size, schema version, value types, identifiers, references and maps before writing. Reuse map validation. Preserve saved reward indices and distinguish an unclaimed reward from an empty value.
 3. Show what will change, back up the destination and require confirmation before replacing non-empty data. Define a conflict policy for profiles and maps. Handle failed writes and interrupted imports with a recoverable previous copy. Multiple `localStorage` writes are not atomic.
 4. Rebuild in-memory state and cached views from the selected slot. Test switching A → B → A without reloading, identical balances across different profiles, old saves, one-time compensation and a repeated import. Keep settings and `me_maps` independent of profile changes.
-5. Keep the old site and transfer instructions reachable through the transition. Test export in Safari and import inside the installed app. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
+5. Keep the old site and transfer instructions reachable through the transition. Test export in Safari and in the installed app, including whether a backup file downloads from a Home Screen app, and import in both. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
 
-Keep the existing storage format initially. Consider IndexedDB only if measured save size, write latency or recovery requirements justify it. [Storage pressure and eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can affect progress as well as cached files. Never use an origin-wide wipe to repair an update.
+Keep the existing storage format initially. Consider IndexedDB only if measured save size, write latency or recovery requirements justify it. Common `localStorage` quotas are only a few megabytes per origin, so keep export sizes and failed writes in mind. [Storage pressure and eviction](https://webkit.org/blog/14403/updates-to-storage-policy/) can affect progress as well as cached files. Never use an origin-wide wipe to repair an update.
 
 ## Build and hosting
 
@@ -113,7 +117,7 @@ Keep the existing storage format initially. Consider IndexedDB only if measured 
 - Set [cache headers](https://render.com/docs/static-site-headers) so the entry document, manifest, worker and stable-name assets can revalidate. Reserve long immutable caching for content-hashed URLs. Do not ship browser profiles, tests, plans, unused scripts or retired artwork. Inspect the output and preserve the [asset notices](ASSET_SOURCES.md).
 - Keep the last known-good artifact and a compatible save reader. Rehearse rollback before switching the public URL. A server rollback alone cannot immediately replace an installed worker. Use a new worker revision with a known-good asset set and verify upgrade from the faulty build.
 
-See [Vite deployment examples](https://vite.dev/guide/static-deploy.html) for both hosts. Decide the long-lived public origin before encouraging installation to avoid a second transfer.
+See [Vite deployment examples](https://vite.dev/guide/static-deploy.html) for both hosts. Decide the long-lived public origin before encouraging installation to avoid a second transfer. When the toolchain becomes real, record its commands, ignored paths and hosting settings in [DEVELOPMENT.md](DEVELOPMENT.md) and [AGENTS.md](../AGENTS.md); until then this document remains a proposal.
 
 ## Mobile installation and offline play
 
@@ -123,7 +127,7 @@ Serve over HTTPS. Link a web manifest with a stable `id`, `name`, `short_name`, 
 
 | Platform | Player path to test | Important checks |
 | --- | --- | --- |
-| iPhone / Safari | Share → Add to Home Screen → Open as Web App where offered → Add. See [Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27). | Launch from the icon, confirm standalone display, import a save, rotate with a notch, suspend during multi-touch, resume audio after a gesture and relaunch. |
+| iPhone / Safari | Share → Add to Home Screen → Open as Web App where offered → Add. See [Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27). | Launch from the icon, confirm standalone display, import a save and export a backup, rotate with a notch, suspend during multi-touch, resume audio after a gesture and relaunch. |
 | Android / Chrome | Use the browser's install action. See [Chrome Help](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en). | Verify installation versus a shortcut, system Back, touch cancellation, orientation, app switching and a cold launch. |
 
 Offer platform instructions when no install event is available. Only show a programmatic prompt when supported and eligible. Keep the browser game usable without installation. Verify [installability criteria](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) separately from offline readiness.
@@ -131,6 +135,8 @@ Offer platform instructions when no install event is available. Only show a prog
 ### Offline contract and update safety
 
 **Suggested first promise** — After one successful online preparation and an explicit ready indication, cold launch to the menu, play a solo battle and training, return to the menu and retain local progress in airplane mode. Missing optional music and art should degrade gracefully. Agree on other modes, custom maps, shop, editor and offline music before expanding the promise. Installation alone does not establish readiness.
+
+The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether the migrated interface keeps that stored value, renames the control or replaces it with an explicit offline readiness state, so players do not mistake it for a managed download.
 
 Tracked sizes at `d28406e` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
 
