@@ -56,6 +56,42 @@ No gameplay code reads it; new profiles still write `'false'`, and the key trave
 
 A non-owner tab blocks startup and makes no writes, but the module bundle still downloads and runs before the lock check completes. Measure on low-end devices in 0.7 or stage 6 before adding lazy loading for non-critical Vue parts.
 
+### TD-8 — Startup timings are stale after stage 2 and repeat-menu overhead is unexplained
+
+`plans/VUE_MIGRATION_PLAN.md` (stage 1 verification table), `src/app.js`, `src/saves.js`, `vite.config.mjs`.
+
+Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms: the repeat menu was 76.6 ms (about 24 %) slower while the entry added 176 KB of Vue and Vue Router. Stage 2 then replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount, and the local release entry bundle now measures 198.40 kB (64.98 kB gzip), but stage 2 verification records no timings. The current startup cost and the cause of the repeat regression are unknown, and Q2 thresholds remain open in 0.7.
+
+Action: repeat the [stage 0 startup protocol](../plans/STAGE_0_BASELINE.md#startup-and-transfer) on the stage 2 release preview for cold and repeat menu and Solo, recording timings and transfer bytes. Profile whether module evaluation, lock and recovery, or dynamic script loading causes the overhead. Do this before stage 4 grows the Vue bundle and before approving limits in 0.7.
+
+### TD-9 — Alt+V does not open the version dialog while news is open
+
+`src/ui/NewsDialog.vue` (`handleKey`), `src/main.js` (`window.onkeydown`).
+
+The news dialog installs a capture keydown listener on `document` and stops propagation for every key except F5. The version shortcut is a bubble-phase `window.onkeydown` handler, so Alt+V does nothing while news is open, although it can open the version dialog over other overlays in the classic UI. Stage 1 verified Alt+V and F5 only outside news.
+
+Action: decide the intended behavior. Allow `Alt+V` explicitly in `handleKey` if the version dialog should stay reachable, or document the limitation. Revisit with the dialog stack in 4.1.
+
+### TD-10 — No automated coverage for Vue components and bootstrap DOM bindings
+
+`src/ui/NewsDialog.vue`, `src/backup-ui.js`, `src/app.js` (`block`), `tests/`, `package.json`.
+
+The Node suite covers classic scripts plus the storage, backup, map-validation and startup modules, but no test mounts Vue, imports a `.vue` file or exercises `bindBackup`, the startup error screen, retry focus or the news keyboard and focus behavior. Those flows rely on the manual browser checklist in [DEVELOPMENT.md](DEVELOPMENT.md#migration-verification), and the repository has no DOM harness dependency. Related: TD-4.
+
+Action: before 4.1 expands the Vue surface, choose a test approach: a small DOM harness on the existing `node:test` runner, or the browser checklist as the explicit acceptance method. If a harness is added, start with mount, Escape and Tab focus, and backup-dialog confirmation tests.
+
+## Stage 1 review items
+
+Checked against `7438767` after stage 2. Items not linked to open TDs are resolved.
+
+| # | Finding after stage 1 | Status |
+| --- | --- | --- |
+| 1 | Different mounting order in dev and build (module in head vs end of body) | Resolved by stage 2: the bootstrap loads the classic chain in both modes, mounts Vue after the scripts and before `megare-ready`, and the order is documented in ARCHITECTURE. |
+| 2 | Repeat menu +76.6 ms and unapproved performance limits | Open: TD-8; stage 2 changed startup again without new measurements. |
+| 3 | Alt+V ignored while news is open | Open, low priority: TD-9. |
+| 4 | Classic-script format for stage 2 modules during startup | Resolved: recovery and startup live in `src/app.js`; classic callers read `window.gameStorage`, `window.mapRules` and `window.removeNeutralMapData` provided before the chain loads, identically in dev and builds. |
+| 5 | No automated tests for the Vue dialog | Open: TD-10; the Node suite still has no Vue or DOM harness, and stage 2 added untested bootstrap and backup-dialog bindings. |
+
 ## Pre-stage-2 review items
 
 Checked against `7438767`. Items not linked to TD-1…TD-7 are resolved in code and tests.
