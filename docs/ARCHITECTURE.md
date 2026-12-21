@@ -212,4 +212,4 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Browser globals, timers and storage prevent running the full game as an independent Node.js simulation. Existing tests isolate functions or source fragments with mocks.
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
 
-The classic scripts still own the game session. The [roadmap](ROADMAP.md) tracks the remaining Vue screens, mobile PWA and longer-term desktop and multiplayer work.
+The classic scripts still own the game session. The [roadmap](ROADMAP.md) tracks the remaining Vue screens, mobile PWA and longer-term desktop and multiplayer work. Known non-blocking debt and verification follow-ups are collected in [TECH_DEBT.md](TECH_DEBT.md).
