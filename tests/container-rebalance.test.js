@@ -16,12 +16,12 @@ function setup() {
     const random = [];
     const math = Object.create(Math);
     math.random = () => random.length ? random.shift() : 0;
-    const localStorage = {
+    const gameStorage = {
         getItem: key => store.has(key) ? store.get(key) : null,
         setItem: (key, value) => store.set(key, String(value)),
         removeItem: key => store.delete(key)
     };
-    const ctx = vm.createContext({ Math: math, localStorage, window: {},
+    const ctx = vm.createContext({ Math: math, gameStorage, window: {},
         updateTankDetailButton() {}, escapeHtml: v => v,
         tankDescriptions: {}, getRandomInt: min => min });
     vm.runInContext("let coins=0, gems=0, parts=0, unlockedTanks=[];", ctx);
@@ -29,7 +29,7 @@ function setup() {
     vm.runInContext(section('function _isSmallEgg(av)', '// Get/set selected avatars per tank'), ctx);
     vm.runInContext(section('const PROFILE_BACKGROUNDS =', 'function renderProfilesList()'), ctx);
     vm.runInContext(section('const CONTAINER_REWARDS =', '// Open mini container'), ctx);
-    return { ctx, random, localStorage };
+    return { ctx, random, gameStorage };
 }
 
 test('container slot and cosmetic tables total 100 percent', () => {
@@ -245,17 +245,17 @@ test('mini and parts container reward boundaries', () => {
 });
 
 test('cosmetics exclude owned items, redistribute categories and persist', () => {
-    const { ctx, localStorage } = setup();
+    const { ctx, gameStorage } = setup();
     const rare = vm.runInContext('PROFILE_AVATAR_TIERS.rare', ctx);
-    localStorage.setItem('tankAvatarUnlocks', JSON.stringify(rare.slice(0, -1)));
+    gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(rare.slice(0, -1)));
     const icon = vm.runInContext("containerCosmeticReward('icon', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(icon.avatar, rare[rare.length - 1]);
-    assert.ok(JSON.parse(localStorage.getItem('tankAvatarUnlocks')).includes(icon.avatar));
+    assert.ok(JSON.parse(gameStorage.getItem('tankAvatarUnlocks')).includes(icon.avatar));
     const next = vm.runInContext("containerCosmeticReward('icon', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(vm.runInContext('_getAvatarTier', ctx)(next.avatar), 'unique');
     const background = vm.runInContext("containerCosmeticReward('background', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(background.background, 'steel');
-    assert.ok(JSON.parse(localStorage.getItem('tankBackgroundUnlocks')).includes('steel'));
+    assert.ok(JSON.parse(gameStorage.getItem('tankBackgroundUnlocks')).includes('steel'));
     assert.equal(ctx.profileBackgroundName('steel'), 'steel');
 });
 
@@ -479,16 +479,16 @@ test('tank strip previews use vehicle rarity backgrounds and fit inside circular
 });
 
 test('ordinary gems can drop repeatedly and exhausted cosmetics reroll without tanks', () => {
-    const { ctx, random, localStorage } = setup();
+    const { ctx, random, gameStorage } = setup();
     random.push(.81, .81);
     const opening = {};
     assert.equal(ctx.rollContainerSlot('bronze', opening).type, 'gems');
     assert.equal(ctx.rollContainerSlot('bronze', opening).type, 'gems');
     const avatars = vm.runInContext('[...PROFILE_AVATAR_TIERS.rare,...PROFILE_AVATAR_TIERS.unique,...PROFILE_AVATAR_TIERS.animated]', ctx);
-    localStorage.setItem('tankAvatarUnlocks', JSON.stringify(avatars));
+    gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(avatars));
     random.push(.80, 0);
     assert.equal(ctx.rollContainerSlot('legendary', {}).type, 'coins');
-    localStorage.setItem('tankBackgroundUnlocks', JSON.stringify(vm.runInContext('[...CONTAINER_ORDINARY_BACKGROUNDS,...CONTAINER_RARE_BACKGROUNDS]', ctx)));
+    gameStorage.setItem('tankBackgroundUnlocks', JSON.stringify(vm.runInContext('[...CONTAINER_ORDINARY_BACKGROUNDS,...CONTAINER_RARE_BACKGROUNDS]', ctx)));
     random.push(.9, 0);
     assert.equal(ctx.rollContainerSlot('legendary', {}).type, 'coins');
 });

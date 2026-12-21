@@ -7,7 +7,7 @@ const leagueCode = fs.readFileSync('src/league-rewards.js', 'utf8');
 function game(count, oldClaim = false) {
     const data = {};
     const context = vm.createContext({ trophies: count, claimedRewards: [], containerQueue: [], PROFILE_BACKGROUNDS: {},
-        localStorage: { getItem: key => data[key] ?? null, setItem: (key, value) => { data[key] = String(value); } },
+        gameStorage: { getItem: key => data[key] ?? null, setItem: (key, value) => { data[key] = String(value); } },
         document: { createElement: () => ({}), head: { appendChild() {} } },
         _getBackgroundUnlocks: () => JSON.parse(data.tankBackgroundUnlocks || '[]'),
         _unlockAvatar(id) { const list = JSON.parse(data.tankAvatarUnlocks || '[]'); if (!list.includes(id)) list.push(id); data.tankAvatarUnlocks = JSON.stringify(list); },

@@ -3931,3 +3931,21 @@ canvas.tank-display {
 @media (prefers-reduced-motion: reduce) {
     .game-loading-track::after { animation: none; margin-inline: auto; }
 }
+
+#backupDialog {
+    margin: auto;
+    padding: 20px;
+    width: min(480px, 92vw);
+    max-height: 88dvh;
+    overflow: auto;
+    box-sizing: border-box;
+    border: 1px solid #656e76;
+    border-radius: 14px;
+    background: #171c21;
+    color: #f4ead7;
+    text-align: center;
+}
+#backupDialog::backdrop { background: #000a; }
+#backupDialog .btn, #openBackup { margin: 4px auto; font-size: 15px; }
+#backupDialog [hidden] { display: none; }
+#backupDialog p { margin: 12px 0; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }

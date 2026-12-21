@@ -122,7 +122,7 @@ test('icons command unlocks unique icons without losing existing profile progres
         window: {}, document: { getElementById: () => null },
         achievementData: { claimed: { existing: true }, completed: { old: true } },
         PROFILE_AVATAR_TIERS: { unique: ['epic-one', 'epic-two'] },
-        localStorage: { setItem: (key, value) => data.set(key, value) },
+        gameStorage: { setItem: (key, value) => data.set(key, value) },
         _getAvatarUnlocks: () => JSON.parse(data.get('tankAvatarUnlocks')),
         saveAchievements() { savedAchievements = JSON.stringify(context.achievementData); },
         saveProgress() { savedProgress = data.get('tankAvatarUnlocks'); },
@@ -149,7 +149,7 @@ test('icons command unlocks only the requested category and rejects invalid argu
         window: {}, document: { getElementById: () => null },
         achievementData: { claimed: { existing: true } },
         PROFILE_AVATAR_TIERS: { rare: ['rare-one'], unique: ['epic-one'], animated: ['animated-one'] },
-        localStorage: { setItem: (key, value) => data.set(key, value) },
+        gameStorage: { setItem: (key, value) => data.set(key, value) },
         _getAvatarUnlocks: () => JSON.parse(data.get('tankAvatarUnlocks')),
         saveAchievements() {}, saveProgress() { saves++; },
         showNotification: message => notifications.push(message), console: { log() {} }

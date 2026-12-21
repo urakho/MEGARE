@@ -6,7 +6,7 @@ const source = fs.readFileSync('src/main.js', 'utf8');
 function section(from, to) { return source.slice(source.indexOf(from), source.indexOf(to)); }
 function createGame(count, claimed = []) {
     const ctx = vm.createContext({ trophies: count, claimedRewards: claimed, window: {}, console,
-        localStorage: { getItem: () => null }, tankType: 'normal', loseIndividualTankTrophies: () => false, saveProgress() {} });
+        gameStorage: { getItem: () => null }, tankType: 'normal', loseIndividualTankTrophies: () => false, saveProgress() {} });
     vm.runInContext(section('const trophyRoadRewards = [', '// Unlocked tanks list'), ctx);
     vm.runInContext(section('function getMinimumTrophyLevel()', '// Снятие трофеев с конкретного танка'), ctx);
     return ctx;
@@ -35,9 +35,9 @@ test('hidden leagues reveal and are reached at their own thresholds', () => {
     const ctx = createGame(10000);
     assert.equal(vm.runInContext('trophyRoadRewards.find(r => r.trophies === 10000 && r.level === "alpha").amount', ctx), 3);
     ctx.trophies = 19000;
-    ctx.localStorage.getItem = key => key === 'secretLeagueVisible' ? 'true' : null;
+    ctx.gameStorage.getItem = key => key === 'secretLeagueVisible' ? 'true' : null;
     assert.equal(vm.runInContext('getVisibleTrophyLeagues().filter(league => league.discoveryKey).length', ctx), 1);
-    ctx.localStorage.getItem = key => ['secretLeagueVisible', 'inhumanLeagueVisible'].includes(key) ? 'true' : null;
+    ctx.gameStorage.getItem = key => ['secretLeagueVisible', 'inhumanLeagueVisible'].includes(key) ? 'true' : null;
     assert.equal(vm.runInContext('getVisibleTrophyLeagues().filter(league => league.discoveryKey).length', ctx), 2);
 });
 test('late reward cards and progress use only the milestones visible to the profile', () => {
@@ -114,7 +114,7 @@ test('new vehicle choices can be postponed and claim exactly one option', () => 
                     width: 120, height: 120, getContext: () => ({ clearRect() {} }) };
             } };
             Object.assign(ctx, { unlockedTanks: [], gems: 0, showNotification() {}, updateCoinDisplay() {}, generateTrophyRoad() {} });
-            ctx.localStorage.setItem = () => {};
+            ctx.gameStorage.setItem = () => {};
             vm.runInContext(section('function showTrophyRoadReward(', '// Simple notification system'), ctx);
             vm.runInContext(section('let choiceRewardData = null;', '// ── ACHIEVEMENTS SYSTEM'), ctx);
             const index = vm.runInContext(`trophyRoadRewards.findIndex(r => r.type === 'choice' && r.trophies === ${threshold})`, ctx);
@@ -138,7 +138,7 @@ test('choosing an already unlocked vehicle grants compensation only once', () =>
     ctx.document = { getElementById: () => ({ style: {}, classList: { remove() {}, toggle() {} }, setAttribute() {},
         width: 120, height: 120, getContext: () => ({ clearRect() {} }) }) };
     Object.assign(ctx, { unlockedTanks: ['medical'], gems: 0, showNotification() {}, updateCoinDisplay() {}, generateTrophyRoad() {} });
-    ctx.localStorage.setItem = () => {};
+    ctx.gameStorage.setItem = () => {};
     vm.runInContext(section('function showTrophyRoadReward(', '// Simple notification system'), ctx);
     vm.runInContext(section('let choiceRewardData = null;', '// ── ACHIEVEMENTS SYSTEM'), ctx);
     const index = vm.runInContext('trophyRoadRewards.findIndex(r => r.type === "choice" && r.trophies === 2200)', ctx);
@@ -190,7 +190,7 @@ test('deferred free containers are saved before opening and remain queued', () =
     const saved = {}, queue = [];
     let opens = 0, saves = 0;
     const ctx = vm.createContext({ containerQueue: queue,
-        localStorage: { setItem: (key, value) => { saved[key] = value; } },
+        gameStorage: { setItem: (key, value) => { saved[key] = value; } },
         saveProgress: () => { saves++; }, processNextContainer: () => { opens++; } });
     vm.runInContext(section('function showFreeContainerFlow(', '// Free container confirm handler'), ctx);
     ctx.showFreeContainerFlow('alpha', 3, true);

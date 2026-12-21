@@ -49,11 +49,11 @@ test('settings cancel restores previewed music and discards edits; save persists
     const elements = Object.fromEntries(ids.map(id => [id, {
         style: {}, handlers: {}, addEventListener(event, handler) { this.handlers[event] = handler; }
     }]));
-    const localStorage = storage();
+    const gameStorage = storage();
     const window = { effectsEnabled: true, immersionEnabled: false, deviceModeMobile: false, offlineMode: false, musicVolume: 0.5, dispatchEvent() {} };
     const tracks = Object.fromEntries(['menuMusic', 'fightMusic', 'duelMusic', 'exfightMusic', 'teamMusic', 'tankMusic'].map(id => [id, { volume: 0.5 }]));
     let updates = 0;
-    const context = vm.createContext({ window, localStorage, document: { getElementById: id => elements[id] || null }, ...tracks, particles: [], updateMusic() { updates++; }, Event: class {} });
+    const context = vm.createContext({ window, gameStorage, document: { getElementById: id => elements[id] || null }, ...tracks, particles: [], updateMusic() { updates++; }, Event: class {} });
     vm.runInContext(section(main, '(function initSettings()', '    // --- Offline helpers:'), context);
     elements.settingsBtn.handlers.click();
     elements.settingEffects.checked = false;
@@ -65,7 +65,7 @@ test('settings cancel restores previewed music and discards edits; save persists
     assert.equal(window.musicVolume, 0.5);
     assert.equal(tracks.menuMusic.volume, 0.5);
     assert.equal(window.effectsEnabled, true);
-    assert.equal(localStorage.getItem('settingMobile'), null);
+    assert.equal(gameStorage.getItem('settingMobile'), null);
     assert.equal(elements.settingsModal.style.display, 'none');
     elements.settingsBtn.handlers.click();
     assert.equal(elements.settingEffects.checked, true);
@@ -74,8 +74,8 @@ test('settings cancel restores previewed music and discards edits; save persists
     elements.settingMobile.checked = true;
     elements.settingMusicVolume.value = '25';
     elements.settingsClose.handlers.click();
-    assert.equal(localStorage.getItem('settingMobile'), 'true');
-    assert.equal(localStorage.getItem('settingMusicVolume'), '0.25');
+    assert.equal(gameStorage.getItem('settingMobile'), 'true');
+    assert.equal(gameStorage.getItem('settingMusicVolume'), '0.25');
     assert.equal(window.musicVolume, 0.25);
     assert.ok(updates >= 2);
 });
@@ -94,9 +94,9 @@ test('cosmetic shop provides twenty unique titles without reusing tank titles', 
 });
 
 test('tank titles are restored from trophies and saved for the active profile', () => {
-    const localStorage = storage();
-    localStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 7999, fire: 8000 }));
-    localStorage.setItem('playerTitleUnlocks', JSON.stringify(['shop-steel-storm']));
+    const gameStorage = storage();
+    gameStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 7999, fire: 8000 }));
+    gameStorage.setItem('playerTitleUnlocks', JSON.stringify(['shop-steel-storm']));
     const snapshots = [];
     const elements = [];
     const document = {
@@ -104,18 +104,18 @@ test('tank titles are restored from trophies and saved for the active profile', 
         createElement: () => ({ style: {}, dataset: {}, children: [], appendChild(child) { this.children.push(child); } })
     };
     elements.push(document.createElement('div'));
-    const ctx = vm.createContext({ localStorage, document, window: { saveActiveProfile() {
-        snapshots.push(localStorage.getItem('playerTitleUnlocks'));
+    const ctx = vm.createContext({ gameStorage, document, window: { saveActiveProfile() {
+        snapshots.push(gameStorage.getItem('playerTitleUnlocks'));
     } }, console, escapeHtml: value => value, showNotification() {} });
     vm.runInContext(section(main, 'const COSMETIC_SHOP_TITLES =', 'function _profilesLoad()'), ctx);
     vm.runInContext(section(main, 'function _getUnlockedTitles()', 'function addIndividualTankTrophies('), ctx);
-    assert.deepEqual(JSON.parse(localStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire']);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire']);
     assert.deepEqual(JSON.parse(snapshots[0]), ['shop-steel-storm', 'fire']);
 
-    localStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 8000, fire: 8000 }));
+    gameStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 8000, fire: 8000 }));
     vm.runInContext(section(main, 'function _buildTitleSelect()', '// Handle title selection'), ctx);
     ctx._buildTitleSelect();
-    assert.deepEqual(JSON.parse(localStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire', 'normal']);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire', 'normal']);
     assert.deepEqual(JSON.parse(snapshots.at(-1)), ['shop-steel-storm', 'fire', 'normal']);
     const cards = elements[0].children[1].children;
     assert.ok(cards.some(card => card.dataset.titleId === 'normal' && card.innerHTML.includes('Выживший')));
@@ -150,14 +150,17 @@ test('profile avatar artwork resolves saved presets and special icons without ch
     }
 });
 
-function profileContext(localStorage) {
-    const context = vm.createContext({ localStorage, window: {}, console });
-    vm.runInContext(section(main, 'const PROFILE_SAVE_KEYS = [', '// Atmospheric titles'), context);
+function profileContext(store) {
+    const window = {};
+    const gameStorage = require('../src/saves.js').openSaves(store, {
+        reload: () => window.location.replace('/'), schedule: callback => callback()
+    });
+    const context = vm.createContext({ gameStorage, window, console });
     vm.runInContext(section(main, 'function _profilesLoad()', '/** Switch to profile'), context);
-    vm.runInContext(`let coins = Number(localStorage.getItem('tankCoins') ?? 100), tokens = Number(localStorage.getItem('tankTokens') ?? 0), gems = 0,
-        parts = Number(localStorage.getItem('tankParts') ?? 100), trophies = 0;
+    vm.runInContext(`let coins = Number(gameStorage.getItem('tankCoins') ?? 100), tokens = Number(gameStorage.getItem('tankTokens') ?? 0), gems = 0,
+        parts = Number(gameStorage.getItem('tankParts') ?? 100), trophies = 0;
         let claimedRewards = [], unlockedTanks = ['normal'],
-        tankUpgrades = JSON.parse(localStorage.getItem('tankUpgrades') || '{}');`, context);
+        tankUpgrades = JSON.parse(gameStorage.getItem('tankUpgrades') || '{}');`, context);
     vm.runInContext(section(main, 'const trophyRoadRewards = [', '// Unlocked tanks list'), context);
     vm.runInContext(section(main, 'function saveTankUpgrades()', '// Returns damage multiplier'), context);
     vm.runInContext(section(main, 'function saveProgress()', '// Camera follow flag'), context);
@@ -165,93 +168,93 @@ function profileContext(localStorage) {
 }
 
 test('profile reload preserves purchased upgrades and selected tank', () => {
-    const localStorage = storage();
-    const ctx = profileContext(localStorage);
+    const gameStorage = storage();
+    const ctx = profileContext(gameStorage);
     Object.assign(ctx, {
         document: { querySelectorAll: () => [], getElementById: () => null },
         tank: {}, setTankHP: () => {}, setTankSpeed: () => {}
     });
     vm.runInContext("let tankType = 'normal', tankColor = '';", ctx);
     vm.runInContext(section(main, 'window.setSelectedTank = function(selectedType)', '// Function to get current tank type'), ctx);
-    vm.runInContext(`parts -= 50; localStorage.setItem('tankParts', parts);
+    vm.runInContext(`parts -= 50; gameStorage.setItem('tankParts', parts);
         tankUpgrades.normal = { hp: 1 }; saveTankUpgrades();
         window.setSelectedTank('ice');`, ctx);
-    profileContext(localStorage);
-    assert.equal(localStorage.getItem('tankParts'), '50');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankUpgrades')), { normal: { hp: 1 } });
-    assert.equal(localStorage.getItem('tankSelected'), 'ice');
+    profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('tankParts'), '50');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankUpgrades')), { normal: { hp: 1 } });
+    assert.equal(gameStorage.getItem('tankSelected'), 'ice');
 });
 
 test('profile backgrounds stay with their profile across creation, edits and reloads', () => {
-    const localStorage = storage();
-    let ctx = profileContext(localStorage);
+    const gameStorage = storage();
+    let ctx = profileContext(gameStorage);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.createProfile =', '/** Get active profile index'), ctx);
     assert.equal(ctx.window.getProfileList()[0].background, 'default');
     ctx.window.editProfile(0, 'First', '🎮', 'forest');
     ctx.window.createProfile('Second', '🎮', 'arctic');
-    ctx = profileContext(localStorage);
+    ctx = profileContext(gameStorage);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     vm.runInContext(section(main, 'window.createProfile =', '/** Get active profile index'), ctx);
     assert.equal(ctx.window.getProfileList()[0].background, 'forest');
     assert.equal(ctx.window.getProfileList()[1].background, 'arctic');
     ctx.window.switchProfile(0);
-    ctx = profileContext(localStorage);
+    ctx = profileContext(gameStorage);
     vm.runInContext(section(main, 'window.createProfile =', '/** Get active profile index'), ctx);
     assert.equal(ctx.window.getProfileList()[0].background, 'forest');
     assert.equal(ctx.window.getProfileList()[1].background, 'arctic');
 });
 
 test('cosmetic offer state and purchased title stay with their profile across switches', () => {
-    const localStorage = storage();
-    localStorage.setItem('megare_profiles', JSON.stringify([
+    const gameStorage = storage();
+    gameStorage.setItem('megare_profiles', JSON.stringify([
         { name: 'First', data: { tankCoins: '731', cosmeticShop: '{"period":42,"offers":[],"revealed":true}', playerTitleUnlocks: '["shop-collector"]', playerTitle: 'shop-collector' } },
         { name: 'Second', data: { tankCoins: '202' } }
     ]));
-    let ctx = profileContext(localStorage);
-    assert.equal(localStorage.getItem('playerTitle'), 'shop-collector');
-    assert.equal(JSON.parse(localStorage.getItem('cosmeticShop')).period, 42);
+    let ctx = profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('playerTitle'), 'shop-collector');
+    assert.equal(JSON.parse(gameStorage.getItem('cosmeticShop')).period, 42);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     ctx.window.switchProfile(1);
-    ctx = profileContext(localStorage);
-    assert.equal(localStorage.getItem('cosmeticShop'), null);
-    assert.equal(localStorage.getItem('playerTitleUnlocks'), null);
+    ctx = profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('cosmeticShop'), null);
+    assert.equal(gameStorage.getItem('playerTitleUnlocks'), null);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     ctx.window.switchProfile(0);
-    profileContext(localStorage);
-    assert.equal(localStorage.getItem('playerTitle'), 'shop-collector');
-    assert.equal(JSON.parse(localStorage.getItem('cosmeticShop')).period, 42);
-    assert.deepEqual(JSON.parse(localStorage.getItem('playerTitleUnlocks')), ['shop-collector']);
+    profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('playerTitle'), 'shop-collector');
+    assert.equal(JSON.parse(gameStorage.getItem('cosmeticShop')).period, 42);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('playerTitleUnlocks')), ['shop-collector']);
 });
 
 test('legacy selected backgrounds migrate without losing resources or moving between profiles', () => {
-    const localStorage = storage();
-    localStorage.setItem('megare_profiles', JSON.stringify([
+    const gameStorage = storage();
+    gameStorage.setItem('megare_profiles', JSON.stringify([
         { name: 'First', background: 'forest', data: { tankCoins: '731', tankAvatarUnlocks: '["animated:lion"]' } },
         { name: 'Second', data: { tankCoins: '202', tankBackgroundUnlocks: '["ice"]' } }
     ]));
-    let ctx = profileContext(localStorage);
-    assert.equal(localStorage.getItem('tankCoins'), '731');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankBackgroundUnlocks')), ['forest']);
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankAvatarUnlocks')), ['animated:lion']);
+    let ctx = profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('tankCoins'), '731');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankBackgroundUnlocks')), ['forest']);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankAvatarUnlocks')), ['animated:lion']);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     ctx.window.switchProfile(1);
-    ctx = profileContext(localStorage);
-    assert.equal(localStorage.getItem('tankCoins'), '202');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankBackgroundUnlocks')), ['ice']);
-    assert.equal(localStorage.getItem('tankAvatarUnlocks'), null);
+    ctx = profileContext(gameStorage);
+    assert.equal(gameStorage.getItem('tankCoins'), '202');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankBackgroundUnlocks')), ['ice']);
+    assert.equal(gameStorage.getItem('tankAvatarUnlocks'), null);
 });
 
 test('background picker hides locked items and empty groups', () => {
     const node = () => ({ children: [], attributes: {}, appendChild(child) { this.children.push(child); }, setAttribute(name, value) { this.attributes[name] = value; } });
     const options = node();
     const preview = {};
-    const localStorage = storage();
-    const ctx = vm.createContext({ localStorage, _profileEditIdx: 0, document: {
+    const gameStorage = storage();
+    const ctx = vm.createContext({ gameStorage, _profileEditIdx: 0, document: {
         getElementById: () => options, createElement: node, querySelector: () => preview
     } });
     vm.runInContext(section(main, 'const CONTAINER_ORDINARY_BACKGROUNDS =', 'function weightedContainerChoice'), ctx);
@@ -264,7 +267,7 @@ test('background picker hides locked items and empty groups', () => {
     assert.equal(ordinary[0].attributes['aria-pressed'], 'true');
     assert.equal(preview.className, 'profile-preview profile-bg--default');
     options.children = [];
-    localStorage.setItem('tankBackgroundUnlocks', '["steel","arctic"]');
+    gameStorage.setItem('tankBackgroundUnlocks', '["steel","arctic"]');
     ctx._buildProfileBackgroundOptions();
     assert.deepEqual(options.children.map(group => group.children[0].textContent), ['Обычные', 'Редкие']);
     assert.equal(options.children[0].children[1].children.length, 2);
@@ -300,8 +303,8 @@ test('avatar picker shows only owned icons and omits empty tiers', () => {
     assert.equal(grid.children.filter(child => child.textContent).length, 1);
 });
 
-function containerContext(localStorage) {
-    const ctx = profileContext(localStorage);
+function containerContext(gameStorage) {
+    const ctx = profileContext(gameStorage);
     Object.assign(ctx, {
         containerFlowType: null, containerFlowModal: { style: { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } }, dataset: {} },
         containerFlowText: { textContent: '' }, containerFlowPreview: {}, containerFlowCancel: { style: {} },
@@ -317,27 +320,27 @@ function containerContext(localStorage) {
 }
 
 test('free containers survive cancellation and reload, and paid opening costs tokens', () => {
-    const localStorage = storage();
-    localStorage.setItem('tankTokens', '10');
-    let ctx = containerContext(localStorage);
+    const gameStorage = storage();
+    gameStorage.setItem('tankTokens', '10');
+    let ctx = containerContext(gameStorage);
     vm.runInContext("showFreeContainerFlow('mini', 2); closeContainerFlow(); showContainerFlow('mini'); handleContainerClick()", ctx);
     assert.equal(vm.runInContext('coins', ctx), 110);
     assert.equal(vm.runInContext('tokens', ctx), 0);
-    assert.deepEqual(JSON.parse(localStorage.getItem('pendingFreeContainers')), ['mini', 'mini']);
-    ctx = containerContext(localStorage);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('pendingFreeContainers')), ['mini', 'mini']);
+    ctx = containerContext(gameStorage);
     vm.runInContext('processNextContainer(); handleContainerClick()', ctx);
-    assert.deepEqual(JSON.parse(localStorage.getItem('pendingFreeContainers')), ['mini']);
-    assert.equal(JSON.parse(localStorage.getItem('megare_profiles'))[0].data.tankCoins, '120');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('pendingFreeContainers')), ['mini']);
+    assert.equal(JSON.parse(gameStorage.getItem('megare_profiles'))[0].data.tankCoins, '120');
 });
 
 test('league container colors survive reload and do not leak to ordinary containers', () => {
-    const localStorage = storage();
-    let ctx = containerContext(localStorage);
+    const gameStorage = storage();
+    let ctx = containerContext(gameStorage);
     vm.runInContext("showFreeContainerFlow('mini', 2, true, '#c35b70')", ctx);
-    assert.deepEqual(JSON.parse(localStorage.getItem('pendingFreeContainers')), [
+    assert.deepEqual(JSON.parse(gameStorage.getItem('pendingFreeContainers')), [
         { type: 'mini', leagueColor: '#c35b70' }, { type: 'mini', leagueColor: '#c35b70' }
     ]);
-    ctx = containerContext(localStorage);
+    ctx = containerContext(gameStorage);
     vm.runInContext('processNextContainer()', ctx);
     assert.equal(ctx.containerFlowModal.style['--league-color'], '#c35b70');
     assert.equal(ctx.containerFlowModal.dataset.leagueReward, 'true');
@@ -351,48 +354,48 @@ test('league container colors survive reload and do not leak to ordinary contain
 });
 
 test('legacy profiles start without tokens and preserve other progress', () => {
-    const localStorage = storage();
-    localStorage.setItem('tankCoins', '731');
-    localStorage.setItem('tankParts', '42');
-    localStorage.setItem('tankUpgrades', '{"normal":{"hp":2}}');
-    let ctx = profileContext(localStorage);
+    const gameStorage = storage();
+    gameStorage.setItem('tankCoins', '731');
+    gameStorage.setItem('tankParts', '42');
+    gameStorage.setItem('tankUpgrades', '{"normal":{"hp":2}}');
+    let ctx = profileContext(gameStorage);
     assert.equal(vm.runInContext('tokens', ctx), 0);
     vm.runInContext('tokens = 37; saveProgress()', ctx);
-    ctx = profileContext(localStorage);
+    ctx = profileContext(gameStorage);
     assert.equal(vm.runInContext('tokens', ctx), 37);
-    assert.equal(localStorage.getItem('tankCoins'), '731');
-    assert.equal(localStorage.getItem('tankParts'), '42');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankUpgrades')), { normal: { hp: 2 } });
+    assert.equal(gameStorage.getItem('tankCoins'), '731');
+    assert.equal(gameStorage.getItem('tankParts'), '42');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankUpgrades')), { normal: { hp: 2 } });
 });
 
 test('switching profiles keeps token balances and promo history separate', () => {
-    const localStorage = storage();
-    localStorage.setItem('megare_profiles', JSON.stringify([
+    const gameStorage = storage();
+    gameStorage.setItem('megare_profiles', JSON.stringify([
         { name: 'Old', data: { tankCoins: '100', tankPromoUsed: '[]' } },
         { name: 'New', data: { tankCoins: '200', tankTokens: '80', tankPromoUsed: '["ECONOMY2026"]' } }
     ]));
-    let ctx = profileContext(localStorage);
+    let ctx = profileContext(gameStorage);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     vm.runInContext('tokens = 25; saveProgress(); window.switchProfile(1)', ctx);
-    ctx = profileContext(localStorage);
+    ctx = profileContext(gameStorage);
     assert.equal(vm.runInContext('tokens', ctx), 80);
-    assert.equal(localStorage.getItem('tankCoins'), '200');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankPromoUsed')), ['ECONOMY2026']);
+    assert.equal(gameStorage.getItem('tankCoins'), '200');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankPromoUsed')), ['ECONOMY2026']);
     ctx.window.location = { pathname: '/index.html', replace() {} };
     vm.runInContext(section(main, 'window.switchProfile =', '/** Create a new profile'), ctx);
     ctx.window.switchProfile(0);
-    ctx = profileContext(localStorage);
+    ctx = profileContext(gameStorage);
     assert.equal(vm.runInContext('tokens', ctx), 25);
-    assert.equal(localStorage.getItem('tankCoins'), '100');
-    assert.deepEqual(JSON.parse(localStorage.getItem('tankPromoUsed')), []);
+    assert.equal(gameStorage.getItem('tankCoins'), '100');
+    assert.deepEqual(JSON.parse(gameStorage.getItem('tankPromoUsed')), []);
 });
 
 test('every paid container checks tokens at opening and confirmation', () => {
     for (const [type, price] of Object.entries({ mini: 10, bronze: 40, legendary: 220, glitch: 180, mythic: 380, omega: 650, alpha: 2000, mechParts: 180 })) {
-        const localStorage = storage();
-        localStorage.setItem('tankTokens', String(price - 1));
-        const ctx = containerContext(localStorage);
+        const gameStorage = storage();
+        gameStorage.setItem('tankTokens', String(price - 1));
+        const ctx = containerContext(gameStorage);
         for (const fn of ['openContainer', 'openSuperContainer', 'openMythicContainer', 'openOmegaContainer', 'openMechPartsContainer', 'openAlphaContainer', 'openAlphaGuaranteedSlot']) {
             ctx[fn] = () => ({ type: 'coins', amount: 1 });
         }
@@ -405,15 +408,15 @@ test('every paid container checks tokens at opening and confirmation', () => {
         assert.equal(vm.runInContext('tokens', ctx), price - 1, type);
         vm.runInContext(`tokens = ${price}; showContainerFlow('${type}'); handleContainerConfirm()`, ctx);
         assert.equal(vm.runInContext('tokens', ctx), 0, type);
-        assert.equal(localStorage.getItem('tankTokens'), '0', type);
+        assert.equal(gameStorage.getItem('tankTokens'), '0', type);
     }
 });
 
 test('paid and free glitch openings use their reward generator', () => {
     for (const isFree of [false, true]) {
-        const localStorage = storage();
-        localStorage.setItem('tankTokens', '180');
-        const ctx = containerContext(localStorage);
+        const gameStorage = storage();
+        gameStorage.setItem('tankTokens', '180');
+        const ctx = containerContext(gameStorage);
         let calls = 0;
         ctx.openGlitchRewards = () => { calls++; return Array.from({ length: 10 }, () => ({ type: 'coins', amount: 1 })); };
         if (isFree) vm.runInContext("showFreeContainerFlow('glitch'); handleFreeContainerConfirm()", ctx);
@@ -427,9 +430,9 @@ test('paid and free glitch openings use their reward generator', () => {
 test('paid and free mythic openings generate four to six rewards', () => {
     for (const isFree of [false, true]) {
         for (const useMax of [false, true]) {
-            const localStorage = storage();
-            localStorage.setItem('tankTokens', '600');
-            const ctx = containerContext(localStorage);
+            const gameStorage = storage();
+            gameStorage.setItem('tankTokens', '600');
+            const ctx = containerContext(gameStorage);
             let rewards = 0;
             ctx.getRandomInt = (min, max) => useMax ? max : min;
             ctx.openMythicContainer = () => { rewards++; return { type: 'coins', amount: 1 }; };
@@ -443,9 +446,9 @@ test('paid and free mythic openings generate four to six rewards', () => {
 test('paid and free alpha openings have one guaranteed and four to seven regular slots', () => {
     for (const isFree of [false, true]) {
         for (const useMax of [false, true]) {
-            const localStorage = storage();
-            localStorage.setItem('tankTokens', '3000');
-            const ctx = containerContext(localStorage);
+            const gameStorage = storage();
+            gameStorage.setItem('tankTokens', '3000');
+            const ctx = containerContext(gameStorage);
             let guaranteed = 0, regular = 0;
             ctx.getRandomInt = (min, max) => useMax ? max : min;
             ctx.openAlphaGuaranteedSlot = () => { guaranteed++; return { type: 'coins', amount: 1 }; };
@@ -459,12 +462,12 @@ test('paid and free alpha openings have one guaranteed and four to seven regular
 });
 
 test('promotions award once and retain their use on reload', () => {
-    const localStorage = storage();
+    const gameStorage = storage();
     const buttons = {};
     const input = { value: '', addEventListener() {} };
     const result = { innerHTML: '' };
     function setup() {
-        const ctx = profileContext(localStorage);
+        const ctx = profileContext(gameStorage);
         Object.assign(ctx, { achievementData: { claimed: {} }, saveAchievements() {}, updateCoinDisplay() {},
             document: { getElementById: id => ({ promoActivateBtn: { addEventListener: (_, fn) => { buttons.activate = fn; } }, promoCodeInput: input, promoResult: result }[id]) } });
         vm.runInContext(section(main, 'const _PROMO_CODES =', '// ────────────────────────────────────────────────────────────────────────────'), ctx);
@@ -563,7 +566,7 @@ test('pause stops simulation, preserves ability timers and returns to menu', () 
     let now = 1000, returned = 0, musicUpdates = 0;
     const ctx = vm.createContext({
         document: { body: { insertAdjacentHTML: () => {} }, getElementById: id => elements[id] || null, addEventListener: (type, fn) => { listeners[type] = fn; } },
-        localStorage: storage(), window: { goToMenuNoReload: () => { returned++; } },
+        gameStorage: storage(), window: { goToMenuNoReload: () => { returned++; } },
         Date: { now: () => now }, gameState: 'playing', gameStartTime: 500,
         tank: { beamStart: 800, lastHitTime: 900 }, enemies: [], allies: [], keys: { w: true },
         updateMusic: () => { musicUpdates++; }

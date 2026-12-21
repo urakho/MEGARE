@@ -1,3 +1,4 @@
+import { classicScripts } from './classic-scripts.mjs';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
@@ -5,28 +6,30 @@ import vue from '@vitejs/plugin-vue';
 
 // Classic scripts share lexical globals. Keep their order and scope intact.
 function classicAssets(developerTools) {
-    let scripts = [];
+    const scripts = classicScripts(developerTools);
     return {
         name: 'megare-classic-assets',
+        config: () => ({
+            define: {
+                __CLASSIC_SCRIPTS__: JSON.stringify(scripts),
+                __DEVELOPER_TOOLS__: JSON.stringify(developerTools)
+            }
+        }),
         transformIndexHtml: {
             order: 'pre',
-            handler(html, context) {
+            handler(html) {
                 if (!developerTools) {
                     html = html.replace(/<!-- @dev -->[\s\S]*?<!-- @enddev -->/g, '');
                 } else {
                     html = html.replace('<head>', '<head>\n<script>window.MEGARE_DEV = true;</script>');
                 }
-                if (context.server) return html;
-                scripts = [];
-                return html.replace(/<script src="(src\/[^"?]+\.js)(?:\?[^"]*)?" defer>/g, (tag, file) => {
-                    scripts.push(file);
-                    return tag.replace('<script ', '<script vite-ignore ');
-                });
+                return html;
             }
         },
         writeBundle({ dir }) {
             mkdirSync(join(dir, 'src'), { recursive: true });
-            for (const file of scripts) {
+            for (const url of scripts) {
+                const file = url.split('?')[0];
                 let code = readFileSync(file, 'utf8');
                 if (!developerTools) {
                     code = code.replace(/^[ \t]*\/\/ @dev\r?\n[\s\S]*?^[ \t]*\/\/ @enddev\r?\n/gm, '');

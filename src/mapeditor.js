@@ -1,7 +1,7 @@
 /**
  * MEGARE – Map Editor
  * Handles creating, editing, saving, loading and playing custom maps.
- * Maps are stored in localStorage and can be exported/imported as .meg files.
+ * Maps are stored in gameStorage and can be exported/imported as .meg files.
  */
 
 (function () {
@@ -11,7 +11,7 @@
     const MAX_OBJECTS  = 750;        // max placeable objects per map
     const MAX_ENEMIES  = 75;          // max enemy spawn points per map
     const MAX_ALLIES   = 50;          // max ally spawn points per map
-    const STORAGE_KEY  = 'me_maps';  // localStorage key for saved maps
+    const STORAGE_KEY  = 'me_maps';  // gameStorage key for saved maps
     const MEG_VERSION  = 1;          // .meg file format version
     const BIOMES = ['forest', 'snow', 'desert', 'swamp', 'rain', 'night', 'lava', 'coast', 'steppe', 'tundra', 'mushroom', 'canyon', 'wasteland'];
     const BOT_FIELDS = {
@@ -332,20 +332,19 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     function listMaps() {
-        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
-        catch { return {}; }
+        return Object.assign(Object.create(null), JSON.parse(gameStorage.getItem(STORAGE_KEY) ?? '{}'));
     }
 
     function saveMap(name, objects, triggers = meTriggers) {
         const maps = listMaps();
         maps[name] = { v: MEG_VERSION, name, worldW: curWorldW, worldH: curWorldH, objects, enemyMode, terrainType: editorTerrain, triggers, customWinMsg, customLoseMsg, savedAt: Date.now() };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
+        gameStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
     }
 
     function deleteMapByName(name) {
         const maps = listMaps();
         delete maps[name];
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
+        gameStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
     }
 
     function loadMapByName(name) {
@@ -357,53 +356,13 @@
     // VALIDATION
     // ─────────────────────────────────────────────────────────────────────────────
 
-    function validateMegData(data) {
-        if (!data || typeof data !== 'object') return 'Неверный формат файла';
-        if (data.v !== MEG_VERSION)            return 'Неподдерживаемая версия .meg';
-        if (!Array.isArray(data.objects))      return 'Нет данных объектов';
-        if (data.terrainType !== undefined && data.terrainType !== 'tropics' && !BIOMES.includes(data.terrainType)) return 'Неизвестный биом';
-        if (data.enemyMode !== undefined && !['group', 'solo', 'custom'].includes(data.enemyMode)) return 'Неизвестный режим команд';
-        for (const key of ['customWinMsg', 'customLoseMsg']) {
-            const value = data[key];
-            if (value !== undefined && !(typeof value === 'string' && value.length <= 4000) &&
-                !(Array.isArray(value) && value.length <= 20 && value.every(message => typeof message === 'string' && message.length <= 200))) return 'Некорректные сообщения карты';
-        }
-        const ww = data.worldW || 900;
-        const wh = data.worldH || 700;
-        if (!Number.isFinite(ww) || !Number.isFinite(wh) || ww <= 0 || wh <= 0) return 'Некорректный размер карты';
-        if (data.objects.some(o => !o || typeof o !== 'object' || Array.isArray(o))) return 'Некорректный объект карты';
-        const physObjs = data.objects.filter(o => o.type === 'wall' || o.type === 'woodenWall' || o.type === 'box' || o.type === 'barrel');
-        const enemyObjs = data.objects.filter(o => o.type === 'enemy');
-        const allyObjs = data.objects.filter(o => o.type === 'ally');
-        if (physObjs.length > MAX_OBJECTS) return `Слишком много объектов (макс. ${MAX_OBJECTS})`;
-        if (enemyObjs.length > MAX_ENEMIES) return `Слишком много врагов (макс. ${MAX_ENEMIES})`;
-        if (allyObjs.length > MAX_ALLIES) return `Слишком много союзников (макс. ${MAX_ALLIES})`;
-        const triggerError = validateCustomMapTriggers(data.triggers === undefined ? [] : data.triggers, data.objects);
-        if (triggerError) return triggerError;
-
-        for (const obj of data.objects) {
-            if (!OBJ_TYPES[obj.type]) return `Неизвестный тип объекта: ${obj.type}`;
-            if ((['enemy', 'ally'].includes(obj.type)) && obj.tankType !== undefined && obj.tankType !== '' &&
-                !isCustomMapTankType(obj.tankType)) return 'Неизвестный танк у бота';
-            if (obj.health !== undefined && (!Number.isInteger(obj.health) || obj.health < 1 || obj.health > 100000)) return 'Некорректное здоровье бота';
-            if (obj.team !== undefined && (!Number.isInteger(obj.team) || obj.team < 1 || obj.team > 4)) return 'Некорректная команда бота';
-            if (obj.allyTeam !== undefined && (!Number.isInteger(obj.allyTeam) || obj.allyTeam < 1 || obj.allyTeam > 4)) return 'Некорректная команда союзника';
-            for (const [key, limit] of [['customName', 32], ['customLabel', 64]]) {
-                if (obj[key] !== undefined && (typeof obj[key] !== 'string' || obj[key].length > limit)) return 'Некорректная подпись бота';
-            }
-            if (!Number.isFinite(obj.x) || !Number.isFinite(obj.y)) return 'Некорректные координаты';
-            if (!Number.isFinite(obj.w) || !Number.isFinite(obj.h) || obj.w <= 0 || obj.h <= 0) return 'Некорректный размер';
-            if (obj.x < 0 || obj.y < 0 || obj.x + obj.w > ww + 50 || obj.y + obj.h > wh + 50)
-                return 'Объект за пределами карты';
-        }
-        if (hasBlockedPlayerSpawn(data.objects)) return 'Место появления игрока занято препятствием';
-        for (let i = 0; i < physObjs.length; i++) {
-            for (let j = i + 1; j < physObjs.length; j++) {
-                if (overlaps(physObjs[i], physObjs[j])) return 'Препятствия не должны находиться друг в друге';
-            }
-        }
-        return null; // ok
+    function validateMegData(data, draft = false) {
+        return mapRules.validateMegData(data, {
+            MEG_VERSION, BIOMES, MAX_OBJECTS, MAX_ENEMIES, MAX_ALLIES, OBJ_TYPES,
+            validateCustomMapTriggers, isCustomMapTankType, hasBlockedPlayerSpawn, overlaps, draft
+        });
     }
+    window.validateSavedMap = data => validateMegData(data, true);
 
     function overlaps(a, b) {
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -946,8 +905,8 @@
     function launchCustomMap(objList, worldW, worldH, terrainType = editorTerrain, triggers = meTriggers, settings = null) {
         worldW = worldW || curWorldW;
         worldH = worldH || curWorldH;
-        const triggerError = validateCustomMapTriggers(triggers, objList);
-        if (triggerError) { showEditorToast(triggerError); return false; }
+        const error = validateMegData({ v: MEG_VERSION, objects: objList, worldW, worldH, triggers, terrainType });
+        if (error) { showEditorToast(error); return false; }
         const physicsObjs = objList.filter(o => o.type === 'wall' || o.type === 'woodenWall' || o.type === 'box' || o.type === 'barrel');
         const enemySpawns = objList.filter(o => o.type === 'enemy');
         const allySpawns = objList.filter(o => o.type === 'ally');
@@ -963,10 +922,6 @@
         }
 
         const playerSpawn = playerSpawns[0];
-        if (hasBlockedPlayerSpawn(objList)) {
-            showEditorToast('Место появления игрока занято препятствием. Уберите его в редакторе.');
-            return false;
-        }
 
         // Close editor
         closeBotSettings();

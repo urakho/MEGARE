@@ -16,7 +16,7 @@ function game(initial = {}) {
         elements.push(node); return node;
     }
     const document = { createElement: element, getElementById: id => elements.findLast(node => node.id === id && !node.removed) || null, body: element('body'), addEventListener() {}, removeEventListener() {} };
-    const ctx = vm.createContext({ localStorage: storage, document, console, window: { TANK_ATMOSPHERIC_TITLES: {}, saveActiveProfile() {} },
+    const ctx = vm.createContext({ gameStorage: storage, document, console, window: { TANK_ATMOSPHERIC_TITLES: {}, saveActiveProfile() {} },
         _getUnlockedTitles: () => JSON.parse(storage.getItem('playerTitleUnlocks') || '[]'),
         getTankTrophies: type => JSON.parse(storage.getItem('tankTrophiesData') || '{}')[type] || 0,
         _unlockAvatar: id => { let list = JSON.parse(storage.getItem('tankAvatarUnlocks') || '[]'); if (!list.includes(id)) list.push(id); storage.setItem('tankAvatarUnlocks', JSON.stringify(list)); },
@@ -59,7 +59,7 @@ test('vehicle road footer closes and the road can be opened again', () => {
     ctx.window.showRankModal('normal');
     modal = elements.findLast(node => node.id === 'rankModal' && !node.removed);
     assert.ok(modal);
-    assert.equal(JSON.parse(ctx.localStorage.getItem('tankRoadProgress')).normal.best, 1000);
+    assert.equal(JSON.parse(ctx.gameStorage.getItem('tankRoadProgress')).normal.best, 1000);
 });
 test('vehicle milestones unlock distinct titles and keep the best score after losses and reload', () => {
     const { ctx, storage, data } = game({ tankTrophiesData: JSON.stringify({ ice: 2500 }) });

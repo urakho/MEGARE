@@ -34,7 +34,7 @@ Solo, team, duel, and one-versus-all modes offer different arrangements of AI op
 
 Tokens pay for containers and coins pay for cosmetic shop items. Gems unlock vehicles and parts fund upgrades. Trophies unlock progression rewards. Ranks, achievements, avatars, and titles provide additional goals and ways to customize a local profile.
 
-Profiles keep separate local progression and identity data. They are browser-side profiles, with no online account or cloud synchronization. Settings and saved maps are stored separately from profile snapshots. Clearing browser storage can remove saved data, and changing the browser or origin/location can expose a different storage area.
+Profiles keep separate local progression and identity data. This branch supports [JSON transfer and local rollback](../README.md#transfer-saves-on-the-migration-branch) in Settings. They are browser-side profiles, with no online account or cloud synchronization. Settings and saved maps are stored separately from profile snapshots. Clearing browser storage can remove saved data, and changing the browser or origin/location can expose a different storage area.
 
 ### Custom scenarios
 
@@ -49,7 +49,7 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
 - Most navigation stays in the same document. Some exits and profile operations reload it. Touch controls and mobile display hints are present. The game has no managed offline download or full-profile transfer feature.
 
-The browser still loads classic scripts from [index.html](../index.html). Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router render the news dialog at an isolated mount. Gameplay and the remaining menus use the classic scripts.
+The [entry module](../src/app.js) acquires an exclusive Web Lock, recovers local saves and loads the [classic scripts](../classic-scripts.mjs) in order. Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router render the news dialog at an isolated mount. Gameplay and the remaining menus use the classic scripts.
 
 ## Repository layout
 

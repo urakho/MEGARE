@@ -36,11 +36,11 @@
     const iconSteps = [750, 1750, 3500, 5000, 10000];
     const key = 'tankRoadProgress';
     function read() {
-        try { const data = JSON.parse(localStorage.getItem(key) || '{}'); return data && typeof data === 'object' && !Array.isArray(data) ? data : {}; }
+        try { const data = JSON.parse(gameStorage.getItem(key) || '{}'); return data && typeof data === 'object' && !Array.isArray(data) ? data : {}; }
         catch (_) { return {}; }
     }
     function save(data) {
-        localStorage.setItem(key, JSON.stringify(data));
+        gameStorage.setItem(key, JSON.stringify(data));
         if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
     }
     function titleId(type, threshold) { return `tank-title:${type}:${threshold}`; }
@@ -65,15 +65,15 @@
         }
         data[type] = entry;
         if (changed) {
-            localStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked));
+            gameStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked));
             save(data);
         }
     }
     function sync() {
         let trophies = {};
-        try { trophies = JSON.parse(localStorage.getItem('tankTrophiesData') || '{}'); } catch (_) {}
+        try { trophies = JSON.parse(gameStorage.getItem('tankTrophiesData') || '{}'); } catch (_) {}
         for (const [type, count] of Object.entries(trophies)) record(type, count);
-        if (localStorage.getItem(key) === null) save({});
+        if (gameStorage.getItem(key) === null) save({});
     }
     function avatarMarkup(id, size) {
         const match = /^tank-road:([a-zA-Z]+):(750|1750|3500|5000|10000)$/.exec(id);
@@ -90,7 +90,7 @@
         else if (step % 1000 === 0) gems += 20;
         else if (step % 500 === 0) parts += 100;
         else coins += 100;
-        localStorage.setItem(key, JSON.stringify(data));
+        gameStorage.setItem(key, JSON.stringify(data));
         saveProgress();
         updateCoinDisplay();
         const road = document.getElementById('rankModal');

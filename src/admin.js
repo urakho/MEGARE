@@ -33,7 +33,7 @@
                             💰 Монеты, гемы, запчасти, трофеи<br>
                             🚫 Все разблокированные танки (включая лимитированные)<br>
                             ⚙️ Все улучшения и достижения<br>
-                            Останется только стандартный танк.
+                            Будут удалены все профили, карты, настройки и точка отката.
                         </p>
                         <button id="_megWipeBtn" class="btn btn-primary" style="width:100%;background:#e74c3c;border-color:#e74c3c;">
                             Принять последствия
@@ -42,28 +42,7 @@
                 `;
                 document.body.appendChild(overlay);
                 overlay.querySelector('#_megWipeBtn').addEventListener('click', () => {
-                    window._isProfileSwitching = true;
-                    if (typeof coins !== 'undefined') coins = 0;
-                    if (typeof gems !== 'undefined') gems = 0;
-                    if (typeof parts !== 'undefined') parts = 0;
-                    if (typeof trophies !== 'undefined') trophies = 0;
-                    if (typeof unlockedTanks !== 'undefined') unlockedTanks = ['normal'];
-                    if (typeof tankUpgrades !== 'undefined') tankUpgrades = {};
-                    if (typeof claimedRewards !== 'undefined') claimedRewards = [];
-                    const blank = { tankCoins:'0', tankGems:'0', tankParts:'0', tankTrophies:'0',
-                        tankClaimedRewards:'[]', tankUnlockedTanks:'["normal"]',
-                        tankUpgrades:'{}', tankTrophiesData:'{}',
-                        tankSelected:'normal', achievementData:'{}', tankDevUnlocked:'false',
-                        tankAvatarUnlocks:'[]', tankPromoUsed:'[]', tankSelectedAvatars:'{}' };
-                    const freshProfiles = [{ name: 'Игрок 1', avatar: '🎮', createdAt: Date.now(), data: blank }];
-                    try { localStorage.clear(); } catch (e) {}
-                    try { localStorage.setItem('megare_profiles', JSON.stringify(freshProfiles)); } catch (e) {}
-                    try { localStorage.setItem('megare_activeProfile', '0'); } catch (e) {}
-                    const KEYS = ['tankCoins','tankGems','tankParts','tankTrophies','tankClaimedRewards',
-                        'tankUnlockedTanks','tankUpgrades','tankTrophiesData','tankSelected',
-                        'achievementData','tankDevUnlocked','tankAvatarUnlocks','tankPromoUsed','tankSelectedAvatars'];
-                    for (const k of KEYS) { if (blank[k] !== undefined) { try { localStorage.setItem(k, blank[k]); } catch(e) {} } }
-                    window.location.replace(window.location.href.split('?')[0] + '?_p=' + Date.now());
+                    gameStorage.reset();
                 });
             } else {
                 console.log('Invalid command.');
@@ -167,7 +146,7 @@
             const amount = parseInt(valStr);
             if (!isNaN(amount) && amount >= 0) {
                 if (op === '+') parts += amount; else if (op === '-') parts = Math.max(0, parts - amount); else parts = amount;
-                localStorage.setItem('tankParts', parts); updateCoinDisplay(); saveProgress(); console.log(`Parts: ${parts}`);
+                gameStorage.setItem('tankParts', parts); updateCoinDisplay(); saveProgress(); console.log(`Parts: ${parts}`);
             }
         } else if (command.startsWith('/trophy')) {
             const trophyParts = command.substring(7).trim().split(/\s+/).filter(Boolean);
@@ -178,11 +157,11 @@
             if (!isNaN(amount) && amount >= 0) {
                 if (perTank) {
                     let data = {};
-                    try { data = JSON.parse(localStorage.getItem('tankTrophiesData')) || {}; } catch (e) { data = {}; }
+                    try { data = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {}; } catch (e) { data = {}; }
                     const allTypes = window.tankDescriptions ? Object.keys(window.tankDescriptions) : [];
                     if (!allTypes.length) { if (typeof showNotification === 'function') showNotification('⚠️ Список танков недоступен', '#e74c3c'); return; }
                     allTypes.forEach(t => { const c = data[t]||0; data[t] = op==='+'?c+amount:op==='-'?Math.max(0,c-amount):amount; });
-                    localStorage.setItem('tankTrophiesData', JSON.stringify(data));
+                    gameStorage.setItem('tankTrophiesData', JSON.stringify(data));
                     console.log(`Per-tank trophies (${op}${amount}) x${allTypes.length}`);
                     if (typeof showNotification === 'function') showNotification(`🏆 Каждому танку: ${op==='='?'':op}${amount} (${allTypes.length} танков)`, '#f1c40f');
                     if (typeof drawCharacterPreviews === 'function') drawCharacterPreviews();
@@ -225,7 +204,7 @@
                     if (!unlocks.includes(avatar)) unlocks.push(avatar);
                 }
             }
-            localStorage.setItem('tankAvatarUnlocks', JSON.stringify(unlocks));
+            gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(unlocks));
             saveProgress();
             if (typeof showNotification === 'function') showNotification('Категория иконок открыта: ' + category, '#f1c40f');
             console.log('Icons unlocked:', category);
@@ -246,7 +225,7 @@
             if (typeof setTankSpeed==='function') setTankSpeed(tankType);
             console.log('All upgrades cleared.');
         } else if (command === '/clear ic') {
-            localStorage.setItem('tankAvatarUnlocks', JSON.stringify([]));
+            gameStorage.setItem('tankAvatarUnlocks', JSON.stringify([]));
             if (typeof achievementData!=='undefined' && achievementData) {
                 if (!achievementData.claimed) achievementData.claimed = {};
                 Object.keys(achievementData.claimed).forEach(k => {
@@ -257,14 +236,14 @@
             const ca = typeof PROFILE_AVATAR_TIERS!=='undefined' ? PROFILE_AVATAR_TIERS.common : ['🎮'];
             const sa = {}; const att = typeof unlockedTanks!=='undefined' ? unlockedTanks : ['normal'];
             att.forEach(t => { sa[t] = ca[Math.floor(Math.random()*ca.length)]; });
-            localStorage.setItem('tankSelectedAvatars', JSON.stringify(sa));
+            gameStorage.setItem('tankSelectedAvatars', JSON.stringify(sa));
             if (typeof saveAchievements==='function') saveAchievements();
             if (typeof saveProgress==='function') saveProgress();
             if (typeof window.saveActiveProfile==='function') window.saveActiveProfile();
             if (typeof showNotification==='function') showNotification('🎲 Все иконки очищены', '#27ae60');
             console.log('Icons cleared.');
         } else if (command === '/clear ac') {
-            achievementData = {}; localStorage.setItem('achievementData', JSON.stringify(achievementData));
+            achievementData = {}; gameStorage.setItem('achievementData', JSON.stringify(achievementData));
             if (typeof saveAchievements==='function') saveAchievements();
             if (typeof saveProgress==='function') saveProgress();
             if (typeof window.saveActiveProfile==='function') window.saveActiveProfile();
@@ -278,7 +257,7 @@
             if (!isNaN(a)&&a>0) { gems=-a; updateCoinDisplay(); saveProgress(); console.log(`Gems: ${gems}`); } else console.log('Usage: /ungem N');
         } else if (command.startsWith('/unpart')) {
             const a = parseInt(command.substring(7).trim());
-            if (!isNaN(a)&&a>0) { parts=-a; localStorage.setItem('tankParts',parts); updateCoinDisplay(); saveProgress(); console.log(`Parts: ${parts}`); } else console.log('Usage: /unpart N');
+            if (!isNaN(a)&&a>0) { parts=-a; gameStorage.setItem('tankParts',parts); updateCoinDisplay(); saveProgress(); console.log(`Parts: ${parts}`); } else console.log('Usage: /unpart N');
         } else if (command === '/aid' || command === '/commands') {
             const helpText = [
                 '╔══════════════════════════════════════╗',

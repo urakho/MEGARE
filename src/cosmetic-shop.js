@@ -112,12 +112,12 @@
         return { period, offers, revealed: false, revealedCount: 0, pricingVersion: 2 };
     }
     function persist() {
-        localStorage.setItem('cosmeticShop', JSON.stringify(state));
+        gameStorage.setItem('cosmeticShop', JSON.stringify(state));
         if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
     }
     function getState(now = Date.now()) {
         let saved;
-        try { saved = JSON.parse(localStorage.getItem('cosmeticShop') || 'null'); } catch (e) { saved = null; }
+        try { saved = JSON.parse(gameStorage.getItem('cosmeticShop') || 'null'); } catch (e) { saved = null; }
         const period = periodAt(now);
         if (saved && saved.period === period && Array.isArray(saved.offers) && saved.offers.length === 5) {
             state = generate(period, saved.offers);
@@ -174,14 +174,14 @@
         if (!offer || !previous || previous.type !== offer.type || previous.id !== offer.id || !current.revealed || offer.purchased || owned(offer)) return 'owned';
         if (coins < offer.price) return 'insufficient';
         const key = offer.type.endsWith('Icon') ? 'tankAvatarUnlocks' : offer.type.endsWith('Background') ? 'tankBackgroundUnlocks' : 'playerTitleUnlocks';
-        const oldValue = localStorage.getItem(key), oldShop = localStorage.getItem('cosmeticShop'), oldCoins = coins;
+        const oldValue = gameStorage.getItem(key), oldShop = gameStorage.getItem('cosmeticShop'), oldCoins = coins;
         try {
             const unlocks = key === 'tankAvatarUnlocks' ? _getAvatarUnlocks() : key === 'tankBackgroundUnlocks' ? _getBackgroundUnlocks() : _getUnlockedTitles();
             unlocks.push(offer.id);
-            localStorage.setItem(key, JSON.stringify(unlocks));
+            gameStorage.setItem(key, JSON.stringify(unlocks));
             coins -= offer.price;
             offer.purchased = true;
-            localStorage.setItem('cosmeticShop', JSON.stringify(current));
+            gameStorage.setItem('cosmeticShop', JSON.stringify(current));
             saveProgress();
             updateCoinDisplay();
             updateBadge();
@@ -190,9 +190,9 @@
             coins = oldCoins;
             offer.purchased = false;
             try {
-                if (oldValue === null) localStorage.removeItem(key); else localStorage.setItem(key, oldValue);
-                if (oldShop === null) localStorage.removeItem('cosmeticShop'); else localStorage.setItem('cosmeticShop', oldShop);
-                localStorage.setItem('tankCoins', String(oldCoins));
+                if (oldValue === null) gameStorage.removeItem(key); else gameStorage.setItem(key, oldValue);
+                if (oldShop === null) gameStorage.removeItem('cosmeticShop'); else gameStorage.setItem('cosmeticShop', oldShop);
+                gameStorage.setItem('tankCoins', String(oldCoins));
             } catch (ignored) {}
             return 'error';
         }

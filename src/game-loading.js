@@ -5,7 +5,7 @@
     let waitingForFrame = true;
     let preparing = false;
 
-    retry.addEventListener('click', () => location.reload());
+    retry.onclick = () => location.reload();
 
     function fail(message, error) {
         console.error(error);

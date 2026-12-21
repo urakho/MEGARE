@@ -69,7 +69,7 @@ In development and beta builds:
 - In the browser console, call `window.startGamePerformanceProfile()` to begin measurement and `window.stopGamePerformanceProfile()` to obtain the results.
 - Append `?maintenance` to the local game URL to open the maintenance screen.
 
-See [Development](docs/DEVELOPMENT.md) for more details and [stage 1 verification](plans/VUE_MIGRATION_PLAN.md#stage-1-verification) for test results. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
+See [Development](docs/DEVELOPMENT.md) for more details and [stage 2 verification](plans/VUE_MIGRATION_PLAN.md#stage-2-verification) for test results. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
 
 ## Controls and saves
 
@@ -90,6 +90,17 @@ Progress, local profiles, settings, and saved maps use browser `localStorage`. K
 The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game. Progress stays with the page it was saved on: the planned new address will start with fresh browser saves.
 
 The current **Оффлайн** setting avoids page reloads on some returns to the menu. It does not prepare the game for a fresh launch without a connection. A `.meg` export contains one map. It does not back up your profiles or progression.
+
+### Transfer saves on the migration branch
+
+Open the game over HTTPS or localhost in a browser with Web Locks. Only one tab can use a save area. Close the first tab and press **Повторить** in the second to load the latest progress. For phones see [local device setup](docs/DEVELOPMENT.md#run-the-game).
+
+1. Commit any settings changes first. In the main menu open **Настройки → Сохранения → Скачать копию**. Keep the downloaded JSON file. It includes every profile, the active slot, saved settings and named maps, including empty drafts.
+2. On the destination, download its own backup first. Open **Настройки → Сохранения → Выбрать файл**, select the source JSON and compare profile and map counts, active names and conflicts. **Отмена** leaves the destination unchanged.
+3. **Заменить всё** replaces the destination and reloads the game. It does not merge profiles or rename maps. Historical reward choices and chromatic flags stay on each device. The copies can diverge.
+4. Use **Откатить импорт** and confirm to restore the state just before the last successful import. This discards later progress. The recovery point remains until the next successful import. The downloaded file is independent of browser storage.
+
+Version 1 accepts up to 2 MiB, 256 maps and 128 UTF-16 code units per name. Import also needs local space for recovery. If a save fails, keep the tab open, free space without deleting game data and press **Повторить**. See [recovery checks](docs/DEVELOPMENT.md#save-transfer-and-recovery).
 
 ## Project and documentation
 

@@ -14,9 +14,11 @@
         <strong class="megare-title game-loading-brand">MEGARE</strong>
         <p id="gameLoadingStatus" role="status">Загрузка игры…</p>
         <div class="game-loading-track" aria-hidden="true"></div>
+        <button id="recoverSave" class="btn btn-secondary" hidden>Восстановить копию</button>
         <button id="gameLoadingRetry" class="btn btn-secondary" type="button" hidden>Перезагрузить игру</button>
     </div>
 </div>
+<div id="gameRoot" inert style="display:contents">
 <canvas id="gameCanvas"></canvas>
 
 <!-- Animated particle background for all modals -->
@@ -811,6 +813,7 @@
                     </label>
                 </div>
             </section>
+            <button id="openBackup" class="btn btn-secondary">Сохранения</button>
         </div>
         <div class="settings-actions">
             <button id="settingsClose" class="btn btn-primary">Сохранить</button>
@@ -818,6 +821,18 @@
         </div>
     </div>
 </div>
+
+<dialog id="backupDialog" aria-labelledby="backupTitle" data-keep-emoji>
+    <h2 id="backupTitle">Сохранения</h2>
+    <p>Копия включает все профили, сохранённые настройки и карты. Синхронизации между устройствами нет.</p>
+    <button id="downloadBackup" class="btn btn-primary">Скачать копию</button>
+    <button id="selectBackup" class="btn btn-secondary">Выбрать файл</button>
+    <input id="backupFile" type="file" accept=".json,application/json" hidden>
+    <button id="rollbackBackup" class="btn btn-secondary">Откатить импорт</button>
+    <p id="backupStatus" role="status"></p>
+    <button id="confirmBackup" class="btn btn-primary" hidden>Заменить всё</button>
+    <button id="closeBackup" class="btn btn-secondary">Отмена</button>
+</dialog>
 
 <!-- Mobile controls overlay -->
 <div id="mobileControls">
@@ -1126,33 +1141,7 @@
   <path d="M12 7v10" />
 </g><circle cx="13" cy="32" r="1.3" fill="#67c8e6"/><circle cx="51" cy="32" r="1.3" fill="#67c8e6"/></symbol></svg>
 
-<script src="src/game-loading.js" defer></script>
-<script src="src/pause-menu.js" defer></script>
-<script src="src/terrain.js?v=3.5.14" defer></script>
-<script src="src/mode-map.js" defer></script>
-<!-- @dev -->
-<script src="src/admin.js" defer></script>
-<!-- @enddev -->
-<script src="src/container-art.js?v=2" defer></script>
-<script src="src/profile-background-art.js?v=2" defer></script>
-<script src="src/title-art.js" defer></script>
-<script src="src/emblem-art.js" defer></script>
-<script src="src/league-background-art.js" defer></script>
-<script src="src/progression-art.js?v=10" defer></script>
-<script src="src/main.js?v=3.5.29" defer></script>
-<script src="src/cosmetic-shop.js?v=2" defer></script>
-<script src="src/mechs.js" defer></script>
-<script src="src/rank.js?v=3.4.3" defer></script>
-<script src="src/tanks.js?v=3.3.5" defer></script>
-<script src="src/tank-road.js?v=3.4.4" defer></script>
-<script src="src/league-rewards.js?v=3" defer></script>
-<script src="src/physics.js?v=3.3.5" defer></script>
-<script src="src/bot.js?v=3.8.3" defer></script>
-<script src="src/win-lose.js?v=2" defer></script>
-<script src="src/mapeditor.js?v=3.5.4" defer></script>
-
-
-
+</div>
 <script>
 // ─── Random favicon and title icon ────────────────────────────────────────
 (function() {
@@ -1169,36 +1158,8 @@
     if (!document.querySelector('link[rel="icon"]')) {
         document.head.appendChild(favicon);
     }
-    
-    // Add click handler for game info button
-    const gameInfoBtn = document.getElementById('gameInfoBtn');
-    const gameInfoModal = document.getElementById('gameInfoModal');
-    const gameInfoCloseBtn = document.getElementById('gameInfoCloseBtn');
-    
-    if (gameInfoBtn && gameInfoModal) {
-        gameInfoBtn.addEventListener('click', () => {
-            gameInfoModal.style.display = 'flex';
-        });
-    }
-    
-    if (gameInfoCloseBtn && gameInfoModal) {
-        gameInfoCloseBtn.addEventListener('click', () => {
-            gameInfoModal.style.display = 'none';
-        });
-    }
-    
-    // Close modal on click outside
-    if (gameInfoModal) {
-        gameInfoModal.addEventListener('click', (e) => {
-            if (e.target === gameInfoModal) {
-                gameInfoModal.style.display = 'none';
-            }
-        });
-    }
 })();
 </script>
-
-<script src="src/ui-icons.js?v=2" defer></script>
 <script type="module" src="/src/app.js"></script>
 </body>
 </html>

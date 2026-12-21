@@ -103,7 +103,7 @@ test('one loop renders and catches up after a slow frame, without simulating pau
         update: () => { if (!paused && ctx.gameState === 'playing') updates++; },
         updateMobileHud: () => { hudUpdates++; }, _measureGamePhase: (name, fn) => fn()
     });
-    vm.runInContext(section(main, 'window.frameCount = 0;', "document.addEventListener('DOMContentLoaded'"), ctx);
+    vm.runInContext(section(main, 'window.frameCount = 0;', "document.addEventListener('megare-ready'"), ctx);
     ctx.gameLoop(200);
     assert.ok(updates >= 11 && updates <= 12);
     assert.equal(renders, 1);

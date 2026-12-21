@@ -10655,7 +10655,7 @@ function renderTankUpgradesUI(tt) {
             if (window._isProfileSwitching) return;
             // Deduct parts
             parts -= cost;
-            localStorage.setItem('tankParts', parts);
+            gameStorage.setItem('tankParts', parts);
             // Store upgrade
             if (!tankUpgrades[type]) tankUpgrades[type] = {};
             tankUpgrades[type][stat] = (tankUpgrades[type][stat] || 0) + 1;
@@ -11083,7 +11083,7 @@ function showTankDetail(tankType) {
                 if (window._isProfileSwitching) return;
                 // Deduct parts
                 parts -= cost;
-                localStorage.setItem('tankParts', parts);
+                gameStorage.setItem('tankParts', parts);
                 // Store upgrade
                 if (!tankUpgrades[type]) tankUpgrades[type] = {};
                 tankUpgrades[type][stat] = (tankUpgrades[type][stat] || 0) + 1;

@@ -28,7 +28,7 @@ test('game loop waits until later scripts have loaded', () => {
     const frames = [];
     const rendered = [];
     const context = vm.createContext({
-        document: { addEventListener: (event, handler) => { if (event === 'DOMContentLoaded') onReady = handler; } },
+        document: { addEventListener: (event, handler) => { if (event === 'megare-ready') onReady = handler; } },
         window: {
             renderActiveGameFrame: () => rendered.push('frame'),
             GameLoading: { menuReady() {}, frameRendered: () => rendered.push('dismiss') }
@@ -52,4 +52,51 @@ test('game loop waits until later scripts have loaded', () => {
     assert.deepEqual(rendered, ['frame', 'dismiss']);
     assert.equal(mobileHudUpdates, 1);
     assert.equal(frames.length, 1);
+});
+
+const { whenReady, withOwnership, loadScripts } = require('../src/startup.js');
+const { classicScripts } = require('../classic-scripts.mjs');
+
+test('early and late bootstrap start once and use ordered classic scripts', async () => {
+    for (const readyState of ['loading','interactive','complete']) {
+        const doc = Object.assign(new EventTarget(), { readyState });
+        let calls = 0;
+        whenReady(doc, () => calls++);
+        assert.equal(calls, readyState === 'loading' ? 0 : 1);
+        doc.dispatchEvent(new Event('DOMContentLoaded'));
+        doc.dispatchEvent(new Event('DOMContentLoaded'));
+        assert.equal(calls, 1);
+    }
+    for (const dev of [false,true]) {
+        const urls = [];
+        await loadScripts({ createElement: () => ({}), head: { appendChild(script) {
+            assert.equal(script.async, false);
+            urls.push(script.src);
+            script.onload();
+        } } }, classicScripts(dev));
+        assert.equal(urls.length, dev ? 23 : 22);
+        assert.equal(urls.includes('src/admin.js'), dev);
+        assert.match(urls.at(-1), /ui-icons.js\?v=/);
+    }
+});
+
+test('blocked and insecure sessions cannot start or write, retry acquires after release', async () => {
+    let busy = false, started = 0, release;
+    const locks = { async request(name, options, run) {
+        assert.equal(name, 'megare-saves');
+        assert.deepEqual(options, { mode: 'exclusive', ifAvailable: true });
+        if (busy) return run(null);
+        busy = true;
+        try { return await run({}); } finally { busy = false; }
+    } };
+    const start = () => ++started;
+    await assert.rejects(withOwnership(false, locks, start), /HTTPS/);
+    await assert.rejects(withOwnership(true, null, start), /Браузер/);
+    const owner = withOwnership(true, locks, () => new Promise(done => { release = done; }));
+    await assert.rejects(withOwnership(true, locks, start), /другой вкладке/);
+    assert.equal(started, 0);
+    release();
+    await owner;
+    await withOwnership(true, locks, start);
+    assert.equal(started, 1);
 });

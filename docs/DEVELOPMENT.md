@@ -16,9 +16,9 @@ Use Node.js 24.24.0 and npm 11.21.1 on the migration branch. From the repository
 | `npm run build:beta` | Build with developer tools into the same `dist/`. Rebuild with the desired mode before preview. |
 | `npm run preview` | Serve the last build (normally `http://localhost:4173/`). |
 
-Use HTTP for local runs. Direct-file launch is retired. Stop either server with Ctrl+C. The [Vite configuration](../vite.config.mjs) is an ES module. The tests still use CommonJS.
+Use localhost or trusted HTTPS. Web Locks require a secure context in every build. Plain HTTP on a LAN IP should display the HTTPS warning with no game writes. On Android with USB debugging and an authorized device, run `adb reverse tcp:4173 tcp:4173` and open `http://localhost:4173/` on the phone while preview is running. Substitute the actual port for dev. Use a trusted HTTPS endpoint on iPhone. Direct-file launch is retired. Stop either server with Ctrl+C. The [Vite configuration](../vite.config.mjs) is an ES module. The tests still use CommonJS.
 
-The page directly loads classic scripts in a fixed order. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup. `main.js` refers to functions supplied by later scripts and starts the frame loop on `DOMContentLoaded`.
+Bootstrap and the build share [classic-scripts.mjs](../classic-scripts.mjs). Keep version queries on requests and copy the bare file paths. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup. `main.js` refers to functions supplied by later scripts and starts the frame loop on `megare-ready` after ownership, recovery and script loading.
 
 Keep a consistent scheme, host and port for local progress. Dev and preview normally have separate localStorage areas. Use an isolated browser profile for fixtures. Browser music may require a click. See the [stage 0 baseline](../plans/STAGE_0_BASELINE.md) for target devices and verification limits.
 
@@ -26,13 +26,21 @@ Both local servers use Vite's default ports and `Cache-Control: no-store`. Ordin
 
 Production PWA registration will require a release build running on `https://megare.epicvales.online`. Use a dedicated test origin and isolated browser profile for explicitly enabled offline release tests. Keep production cache headers independent of the Vite local server settings.
 
+### Save transfer and recovery
+
+Use a disposable browser profile and synthetic data from [stage0.json](../tests/fixtures/stage0.json). Serialize object values as JSON strings. Run dev and preview on separate ports. Follow the [player steps](../README.md#transfer-saves-on-the-migration-branch) in both directions and compare re-exports without timestamps. Confirm cancel, invalid files, repeated import, inactive profiles, a second tab blocked before startup, retry after closure, and a reload after rollback. Repeat for beta and release. Check the classic list in the Network panel and `dist/src` (23 beta, 22 release).
+
+A failed ordinary save stays in memory for **Повторить**. Keep the document open until it succeeds. A failed replacement requires a clean restart with the lock. Never clear the origin. Leave both snapshot slots and `megare_operation` intact. Automatic recovery runs before loading the game. If it fails, correct storage access or space and retry. When offered, **Восстановить копию** uses the verified previous rollback point after confirmation and loses newer progress. Preserve external backup files.
+
+In dev and beta, confirming `/meg on` resets all MEGARE profiles, maps, settings, legacy flags and recovery records and reloads. Unrelated origin keys survive. Use only in a disposable profile. This is destructive and cannot recover a save.
+
 ## Publish updates
 
 GitHub Pages publishes only the original game from `main` under `/MEGARE/`. Pushing to that branch triggers publication. Keep this migration branch separate.
 
 The migration targets a Render Static Site at `https://megare.epicvales.online`, built from the repository root at base `/` with manual deployment from EpicVales Studio. Old-origin saves stay with the original game.
 
-The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered entry. Render deployment belongs to stage 5.
+The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered manifest. Render deployment belongs to stage 5.
 
 ## Tests
 
@@ -64,6 +72,7 @@ Use the relevant existing regression tests when changing these systems:
 
 | Area | Tests |
 | --- | --- |
+| Profiles, generation, injected storage errors, file boundaries and crash recovery | [saves.test.js](../tests/saves.test.js), [backup.test.js](../tests/backup.test.js) |
 | Startup, script readiness and rotation | [startup.test.js](../tests/startup.test.js) |
 | Profile changes, legacy saves, settings, one-time battle rewards and pause | [critical-fixes.test.js](../tests/critical-fixes.test.js) |
 | Shops, containers and progression | [cosmetic-shop.test.js](../tests/cosmetic-shop.test.js), [container-rebalance.test.js](../tests/container-rebalance.test.js), [trophy-leagues.test.js](../tests/trophy-leagues.test.js), [league-rewards.test.js](../tests/league-rewards.test.js), [tank-road.test.js](../tests/tank-road.test.js) |

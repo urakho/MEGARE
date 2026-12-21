@@ -125,18 +125,18 @@
 // @dev
 (function () {
     if (!window.MEGARE_DEV || !new URLSearchParams(location.search).has('maintenance')) {
-        localStorage.removeItem('maintenanceBypassTime');
+        gameStorage.removeItem('maintenanceBypassTime');
         return;
     }
 
     // Dev helper: call clearMaintenanceBypass() in console to force-show maintenance screen
     window.clearMaintenanceBypass = function () {
-        localStorage.removeItem('maintenanceBypassTime');
+        gameStorage.removeItem('maintenanceBypassTime');
         window.location.reload();
     };
 
     // Check if maintenance bypass is active and not expired
-    const bypassTime = localStorage.getItem('maintenanceBypassTime');
+    const bypassTime = gameStorage.getItem('maintenanceBypassTime');
     if (bypassTime) {
         const now = Date.now();
         if (now < parseInt(bypassTime)) {
@@ -144,13 +144,13 @@
             // But set up a checker to reload when time expires
             const timeLeft = parseInt(bypassTime) - now;
             setTimeout(() => {
-                localStorage.removeItem('maintenanceBypassTime');
+                gameStorage.removeItem('maintenanceBypassTime');
                 window.location.reload();
             }, timeLeft);
             return;
         } else {
             // Time has expired - remove and show maintenance
-            localStorage.removeItem('maintenanceBypassTime');
+            gameStorage.removeItem('maintenanceBypassTime');
         }
     }
 
@@ -302,7 +302,7 @@
             if (secret && input.value.trim() === secret) {
                 // Correct code — set bypass time (10 minutes from now)
                 const expiresAt = Date.now() + 600000;
-                localStorage.setItem('maintenanceBypassTime', expiresAt.toString());
+                gameStorage.setItem('maintenanceBypassTime', expiresAt.toString());
                 
                 // Reload page to show the real menu
                 window.location.reload();

@@ -23,7 +23,7 @@ function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
     const context = {
         window: { matchMedia: () => ({ matches: false }), saveActiveProfile() {} },
         document: { getElementById: id => nodes[id], createElement: node },
-        localStorage: { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) },
+        gameStorage: { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) },
         Math: random, Date: Clock, coins: Number(data.get('tankCoins') || 0),
         PROFILE_AVATAR_TIERS: { rare: list('r', 8), unique: list('e', 8), animated: list('a', 8) },
         CONTAINER_ORDINARY_BACKGROUNDS: list('b', 8), CONTAINER_RARE_BACKGROUNDS: list('rb', 8),

@@ -125,18 +125,10 @@ const FIRE_COOLDOWN = 20; // ~333ms at 60fps
 const DODGE_BASE_ACCURACY = 0.8;
 
 // ─── Profile (multi-account) system ──────────────────────────────────────────
-// All per-profile data is stored under localStorage key 'megare_profiles'
+// All per-profile data is stored under gameStorage key 'megare_profiles'
 // (an array of profile objects) and 'megare_activeProfile' (index).
 // The legacy flat keys (tankCoins, etc.) are automatically migrated into
 // profile 0 on first load.
-
-const PROFILE_SAVE_KEYS = [
-    'tankCoins','tankTokens','tankGems','tankParts','tankTrophies',
-    'tankClaimedRewards','tankUnlockedTanks','tankUpgrades',
-    'tankTrophiesData','tankSelected','achievementData','tankDevUnlocked',
-    'tankAvatarUnlocks','tankBackgroundUnlocks','tankPromoUsed','tankSelectedAvatars',
-    'playerTitle','playerTitleUnlocks','pendingFreeContainers','cosmeticShop','tankRoadProgress','secretLeagueVisible','inhumanLeagueVisible','megareAlphaRewardV2'
-];
 
 const COSMETIC_SHOP_TITLES = {
     'shop-collector': { name: 'Коллекционер', color: '#e6bf58' },
@@ -200,161 +192,24 @@ window.TANK_ATMOSPHERIC_TITLES = TANK_ATMOSPHERIC_TITLES;
 // Trophies threshold for unique tank title
 const TANK_TITLE_TROPHY_THRESHOLD = 8000;
 
-function _profilesLoad() {
-    try { return JSON.parse(localStorage.getItem('megare_profiles') || 'null'); } catch(e) { return null; }
-}
-function _profilesSave(profiles) {
-    try { localStorage.setItem('megare_profiles', JSON.stringify(profiles)); } catch(e) {}
-}
-function _getActiveIdx() {
-    const v = parseInt(localStorage.getItem('megare_activeProfile'));
-    return isNaN(v) ? 0 : v;
-}
-function _setActiveIdx(idx) {
-    localStorage.setItem('megare_activeProfile', idx);
-}
+function _profilesLoad() { return gameStorage.profiles(); }
+function _profilesSave(profiles) { gameStorage.setItem('megare_profiles', JSON.stringify(profiles)); }
+function _getActiveIdx() { return gameStorage.slot; }
 
-// Build a snapshot of the current flat keys as a profile data object
-function _snapshotCurrentData() {
-    const snap = {};
-    for (const k of PROFILE_SAVE_KEYS) {
-        const v = localStorage.getItem(k);
-        if (v !== null) snap[k] = v;
-    }
-    return snap;
-}
-
-// Restore flat keys from a profile data object
-function _restoreProfileData(data) {
-    for (const k of PROFILE_SAVE_KEYS) {
-        if (data && data[k] !== undefined && data[k] !== null) {
-            localStorage.setItem(k, data[k]);
-        } else {
-            localStorage.removeItem(k);
-        }
-    }
-    // Ensure tankTrophies is a number
-    const trophiesStr = localStorage.getItem('tankTrophies');
-    if (!trophiesStr || isNaN(parseInt(trophiesStr))) {
-        localStorage.setItem('tankTrophies', '0');
-    }
-    // Ensure tankTrophiesData is valid JSON
-    const trophiesData = localStorage.getItem('tankTrophiesData');
-    if (!trophiesData || !trophiesData.startsWith('{')) {
-        localStorage.setItem('tankTrophiesData', '{}');
-    }
-    try {
-        JSON.parse(localStorage.getItem('tankTrophiesData'));
-    } catch (e) {
-        localStorage.setItem('tankTrophiesData', '{}');
-    }
-}
-
-// Initialise profiles on startup: migrate legacy data if needed
-(function _initProfiles() {
-    let profiles = _profilesLoad();
-    if (!profiles || !Array.isArray(profiles) || profiles.length === 0) {
-        // First run — migrate existing flat data into profile 0
-        const snap = _snapshotCurrentData();
-        const name = snap['tankPlayerName'] || 'Игрок 1';
-        profiles = [{ name: 'Игрок 1', avatar: '🎮', createdAt: Date.now(), data: snap }];
-        _profilesSave(profiles);
-        _setActiveIdx(0);
-    } else {
-        // Verify each profile has proper trophy data
-        profiles.forEach(profile => {
-            if (profile.data) {
-                if (profile.data.tankTrophies === undefined || profile.data.tankTrophies === null) {
-                    profile.data.tankTrophies = '0';
-                }
-                if (profile.data.tankTrophiesData === undefined || profile.data.tankTrophiesData === null) {
-                    profile.data.tankTrophiesData = '{}';
-                } else {
-                    try { JSON.parse(profile.data.tankTrophiesData); }
-                    catch (e) { profile.data.tankTrophiesData = '{}'; }
-                }
-                if (profile.data.tankSelectedAvatars === undefined || profile.data.tankSelectedAvatars === null) {
-                    profile.data.tankSelectedAvatars = '{}';
-                }
-                if (profile.background && profile.background !== 'default') {
-                    let backgrounds;
-                    try { backgrounds = JSON.parse(profile.data.tankBackgroundUnlocks || '[]'); } catch (e) { backgrounds = []; }
-                    if (!Array.isArray(backgrounds)) backgrounds = [];
-                    if (!backgrounds.includes(profile.background)) backgrounds.push(profile.background);
-                    profile.data.tankBackgroundUnlocks = JSON.stringify(backgrounds);
-                }
-            }
-        });
-        _profilesSave(profiles);
-
-        // CRITICAL FIX: always overwrite flat localStorage keys from the active profile.
-        // This ensures that even if clearance failed on mobile before reload,
-        // the correct profile data is loaded.
-        const activeIdx = _getActiveIdx();
-        const activeProfile = profiles[activeIdx] || profiles[0];
-        if (activeProfile && activeProfile.data) {
-            _restoreProfileData(activeProfile.data);
-        }
-    }
-})();
-
-// ── Public profile API ────────────────────────────────────────────────────────
-
-/** Save current flat keys into the active profile slot */
-window.saveActiveProfile = function() {
-    if (window._isProfileSwitching) return;
-    const profiles = _profilesLoad() || [];
-    const idx = _getActiveIdx();
-    if (!profiles[idx]) return;
-    profiles[idx].data = _snapshotCurrentData();
-    _profilesSave(profiles);
-};
+// All writes in one action are saved together, including the active slot.
+window.saveActiveProfile = function() { gameStorage.schedule(); };
 
 /** Switch to profile at index, persisting current first */
 window.switchProfile = function(idx) {
     if (window._isProfileSwitching) return false;
-    // Flush current state to in-memory first (saveProgress called by caller)
-    const profiles = _profilesLoad() || [];
-    if (!profiles[idx]) return false;
-    
-    window._isProfileSwitching = true;
-    
-    // Save current profile data
-    const curIdx = _getActiveIdx();
-    if (profiles[curIdx]) {
-        profiles[curIdx].data = _snapshotCurrentData();
-        _profilesSave(profiles);
-    }
-    // Clear ALL profile-related localStorage keys completely before restoring new profile
-    for (const k of PROFILE_SAVE_KEYS) {
-        localStorage.removeItem(k);
-    }
-    // Restore new profile with full validation
-    if (profiles[idx].data) {
-        _restoreProfileData(profiles[idx].data);
-    } else {
-        // Fallback for corrupted profiles
-        localStorage.setItem('tankTrophies', '0');
-        localStorage.setItem('tankTrophiesData', '{}');
-    }
-    _setActiveIdx(idx);
-    // Hard reload bypassing bfcache (fixes mobile browsers where location.reload()
-    // restores JS variable state from memory instead of re-executing scripts)
-    window.location.replace(window.location.pathname + '?_p=' + Date.now());
-    return true;
+    return gameStorage.activate(_profilesLoad(), idx);
 };
 
 /** Create a new profile with given name and avatar */
 window.createProfile = function(name, avatar, background) {
     if (window._isProfileSwitching) return;
     
-    // Save current first BEFORE we set the flag, but we already know _isProfileSwitching is false
-    const profiles = _profilesLoad() || [];
-    const curIdx = _getActiveIdx();
-    if (profiles[curIdx]) profiles[curIdx].data = _snapshotCurrentData();
-    
-    window._isProfileSwitching = true;
-    
+    const profiles = _profilesLoad();
     // New blank profile — absolutely no resources, only normal tank unlocked
     const blank = { tankCoins:'0', tankTokens:'0', tankGems:'0', tankParts:'0', tankTrophies:'0',
                     tankClaimedRewards:'[]', tankUnlockedTanks:'["normal"]',
@@ -362,41 +217,7 @@ window.createProfile = function(name, avatar, background) {
                     tankSelected:'normal', achievementData:'{}', tankDevUnlocked:'false',
                     tankAvatarUnlocks:'[]', tankBackgroundUnlocks:'[]', tankPromoUsed:'[]', tankSelectedAvatars:'{}' };
     profiles.push({ name: name || ('Игрок ' + (profiles.length + 1)), avatar: avatar || '🎮', background: background || 'default', createdAt: Date.now(), data: blank });
-    _profilesSave(profiles);
-    
-    // Aggressive localStorage cleanup: clear ALL keys that might contain game data
-    // Delete all profile-related keys
-    for (const k of PROFILE_SAVE_KEYS) {
-        localStorage.removeItem(k);
-    }
-    // Delete any remaining game data keys (backup cleanup)
-    const keysToDelete = ['tankCoins', 'tankGems', 'tankParts', 'tankTrophies', 'tankClaimedRewards',
-                          'tankUnlockedTanks', 'tankUpgrades', 'tankTrophiesData', 'tankSelected', 
-                          'achievementData', 'tankDevUnlocked', 'tankAvatarUnlocks', 'tankPromoUsed',
-                          'tankSelectedAvatars', 'containerQueue', 'savedMapName', 'savedMapData'];
-    keysToDelete.forEach(k => localStorage.removeItem(k));
-    
-    // Verify cleanup worked
-    for (const k of PROFILE_SAVE_KEYS) {
-        if (localStorage.getItem(k) !== null) {
-            localStorage.removeItem(k);
-        }
-    }
-    
-    // Now restore ONLY blank profile data for new profile
-    const newIdx = profiles.length - 1;
-    for (const k of PROFILE_SAVE_KEYS) {
-        if (blank[k] !== undefined) {
-            localStorage.setItem(k, blank[k]);
-        }
-    }
-    _setActiveIdx(newIdx);
-    
-    // Save profiles one more time to ensure it's saved
-    _profilesSave(profiles);
-    
-    // Hard reload bypassing bfcache (fixes mobile browsers)
-    window.location.replace(window.location.pathname + '?_p=' + Date.now());
+    gameStorage.activate(profiles, profiles.length - 1);
 };
 
 /** Edit profile name and/or avatar at index */
@@ -418,18 +239,9 @@ window.renameProfile = function(idx, newName) {
 window.deleteProfile = function(idx) {
     if (window._isProfileSwitching) return false;
     const profiles = _profilesLoad() || [];
-    if (profiles.length <= 1) return false;
-    window._isProfileSwitching = true;
-    const curIdx = _getActiveIdx();
+    if (profiles.length <= 1 || !profiles[idx]) return false;
     profiles.splice(idx, 1);
-    _profilesSave(profiles);
-    // Switch to profile 0 (or last remaining) and reload
-    const nextIdx = Math.min(0, profiles.length - 1);
-    _restoreProfileData(profiles[nextIdx].data);
-    _setActiveIdx(nextIdx);
-    // Hard reload bypassing bfcache (fixes mobile browsers)
-    window.location.replace(window.location.pathname + '?_p=' + Date.now());
-    return true;
+    return gameStorage.activate(profiles, 0);
 };
 
 /** Get list of profiles for display: [{name, avatar, trophies, idx, active}] */
@@ -466,8 +278,8 @@ window.getActiveProfileName = function() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Глобальная валюта
-let coins = parseInt(localStorage.getItem('tankCoins')) || 0;
-let tokens = Math.max(0, parseInt(localStorage.getItem('tankTokens'), 10) || 0);
+let coins = parseInt(gameStorage.getItem('tankCoins')) || 0;
+let tokens = Math.max(0, parseInt(gameStorage.getItem('tankTokens'), 10) || 0);
 const VICTORY_TOKEN_REWARDS = { single: 10, team: 15, duel: 5, onevsall: 25, bossfight: 100 };
 const BATTLE_TROPHY_REWARDS = {
     single: { win: 5, bonus: 2, loss: 1 },
@@ -491,19 +303,19 @@ function awardVictoryTrophies(mode, bonus = false) {
     addIndividualTankTrophies(tankType, amount);
 }
 
-let gems = parseInt(localStorage.getItem('tankGems')) || 0;
+let gems = parseInt(gameStorage.getItem('tankGems')) || 0;
 // Новая валюта: детали (пока недоступны в наградах)
-let parts = parseInt(localStorage.getItem('tankParts')) || 0;
+let parts = parseInt(gameStorage.getItem('tankParts')) || 0;
 
 // ─── Tank characteristic upgrades ────────────────────────────────────────────
 // Structure: { [tankType]: { hp: 0-3, dmg: 0-3, spd: 0-3 } }
-let tankUpgrades = JSON.parse(localStorage.getItem('tankUpgrades') || '{}');
+let tankUpgrades = JSON.parse(gameStorage.getItem('tankUpgrades') || '{}');
 function getTankUpgrade(type, stat) {
     return (tankUpgrades[type] && tankUpgrades[type][stat]) || 0;
 }
 function saveTankUpgrades() {
     if (window._isProfileSwitching) return;
-    localStorage.setItem('tankUpgrades', JSON.stringify(tankUpgrades));
+    gameStorage.setItem('tankUpgrades', JSON.stringify(tankUpgrades));
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
 // Returns damage multiplier for the player's current tank type
@@ -523,8 +335,8 @@ function getTankSpeedBonus(type) {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
-let trophies = parseInt(localStorage.getItem('tankTrophies')) || 0;
-let claimedRewards = JSON.parse(localStorage.getItem('tankClaimedRewards')) || [];
+let trophies = parseInt(gameStorage.getItem('tankTrophies')) || 0;
+let claimedRewards = JSON.parse(gameStorage.getItem('tankClaimedRewards')) || [];
 
 // Trophy Road Rewards
 const trophyRoadRewards = [
@@ -588,7 +400,7 @@ function getTrophyLeague(count) {
     return TROPHY_LEAGUES.reduce((current, league) => count >= league.base ? league : current, TROPHY_LEAGUES[0]);
 }
 function isTrophyLeagueVisible(league) {
-    return !league.discoveryKey || trophies >= league.revealAt || localStorage.getItem(league.discoveryKey) === 'true';
+    return !league.discoveryKey || trophies >= league.revealAt || gameStorage.getItem(league.discoveryKey) === 'true';
 }
 function getVisibleTrophyLeagues() {
     return TROPHY_LEAGUES.filter(isTrophyLeagueVisible);
@@ -679,11 +491,11 @@ for (const league of TROPHY_LEAGUES) {
     { trophies: 125000, type: 'containers', level: 'alpha', amount: 10, reward: '10 альфа-контейнеров' }
 ].forEach(reward => trophyRoadRewards.push(reward));
 // Unlocked tanks list
-let unlockedTanks = JSON.parse(localStorage.getItem('tankUnlockedTanks')) || ['normal'];
+let unlockedTanks = JSON.parse(gameStorage.getItem('tankUnlockedTanks')) || ['normal'];
 
 // Initialize claimed rewards on game load
 function initializeTrophySystem() {
-    claimedRewards = JSON.parse(localStorage.getItem('tankClaimedRewards')) || [];
+    claimedRewards = JSON.parse(gameStorage.getItem('tankClaimedRewards')) || [];
     checkTrophyRewards();
 }
 
@@ -755,14 +567,14 @@ function loseTrophies(amount = 1) {
 function loseIndividualTankTrophies(tType, amount) {
     if (window._isProfileSwitching) return false;
     try {
-        const tankTrophiesData = JSON.parse(localStorage.getItem('tankTrophiesData')) || {};
+        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {};
         let currentTankTrophies = tankTrophiesData[tType] || 0;
         if (window.recordTankRoadProgress) window.recordTankRoadProgress(tType, currentTankTrophies);
         let newTankTrophies = Math.max(0, currentTankTrophies - amount);
         
         if (newTankTrophies < currentTankTrophies) {
             tankTrophiesData[tType] = newTankTrophies;
-            localStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
+            gameStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
             console.log(`Танку ${tType} снято ${currentTankTrophies - newTankTrophies} трофеев (всего: ${newTankTrophies})`);
             return true;
         }
@@ -772,10 +584,10 @@ function loseIndividualTankTrophies(tType, amount) {
     return false;
 }
 
-// Get per-tank trophies from localStorage
+// Get per-tank trophies from gameStorage
 function getTankTrophies(tankType) {
     try {
-        const tankTrophiesData = JSON.parse(localStorage.getItem('tankTrophiesData')) || {};
+        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {};
         return tankTrophiesData[tankType] || 0;
     } catch (e) {
         console.error('Error reading tank trophies:', e);
@@ -783,22 +595,22 @@ function getTankTrophies(tankType) {
     }
 }
 
-// Migrate legacy title keys (e.g. 'ai' → 'kvant') in localStorage
+// Migrate legacy title keys (e.g. 'ai' → 'kvant') in gameStorage
 (function _migrateTitleKeys() {
     const MAP = { 'ai': 'kvant' };
     try {
         let changed = false;
-        const unlocks = JSON.parse(localStorage.getItem('playerTitleUnlocks') || '[]');
+        const unlocks = JSON.parse(gameStorage.getItem('playerTitleUnlocks') || '[]');
         const migrated = unlocks.map(k => { if (MAP[k]) { changed = true; return MAP[k]; } return k; });
-        if (changed) localStorage.setItem('playerTitleUnlocks', JSON.stringify(migrated));
-        const active = localStorage.getItem('playerTitle');
-        if (active && MAP[active]) localStorage.setItem('playerTitle', MAP[active]);
+        if (changed) gameStorage.setItem('playerTitleUnlocks', JSON.stringify(migrated));
+        const active = gameStorage.getItem('playerTitle');
+        if (active && MAP[active]) gameStorage.setItem('playerTitle', MAP[active]);
     } catch(e) {}
 })();
 
 // Get list of unlocked tank title IDs (e.g. ['fire','egyptian'])
 function _getUnlockedTitles() {
-    try { return JSON.parse(localStorage.getItem('playerTitleUnlocks') || '[]'); } catch(e) { return []; }
+    try { return JSON.parse(gameStorage.getItem('playerTitleUnlocks') || '[]'); } catch(e) { return []; }
 }
 
 // Get the atmospheric title name string for a tank type
@@ -834,7 +646,7 @@ function _unlockTankTitle(tankType) {
     const unlocked = _getUnlockedTitles();
     if (unlocked.includes(tankType)) return; // already unlocked
     unlocked.push(tankType);
-    try { localStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked)); } catch(e) {}
+    try { gameStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked)); } catch(e) {}
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
     showNotification('👑 Звание разблокировано: «' + titleName + '»! Выберите его в профиле.', '#f1c40f', 4000);
 }
@@ -843,8 +655,8 @@ window._unlockTankTitle = _unlockTankTitle;
 // Restore missing titles for tanks that already reached the threshold.
 function _autoUnlockExistingTitles() {
     try {
-        if (localStorage.getItem('tankRoadProgress') !== null) return;
-        const tankTrophiesData = JSON.parse(localStorage.getItem('tankTrophiesData') || '{}');
+        if (gameStorage.getItem('tankRoadProgress') !== null) return;
+        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData') || '{}');
         const unlocked = _getUnlockedTitles();
         let changed = false;
         for (const [tt, count] of Object.entries(tankTrophiesData)) {
@@ -854,7 +666,7 @@ function _autoUnlockExistingTitles() {
             }
         }
         if (changed) {
-            localStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked));
+            gameStorage.setItem('playerTitleUnlocks', JSON.stringify(unlocked));
             if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
         }
     } catch(e) {}
@@ -863,10 +675,10 @@ _autoUnlockExistingTitles();
 function addIndividualTankTrophies(tankType, amount) {
     if (window._isProfileSwitching) return;
     try {
-        const tankTrophiesData = JSON.parse(localStorage.getItem('tankTrophiesData')) || {};
+        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {};
         const prevTrophies = tankTrophiesData[tankType] || 0;
         tankTrophiesData[tankType] = prevTrophies + amount;
-        localStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
+        gameStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
         console.log(`Танку ${tankType} добавлено ${amount} трофеев (всего: ${tankTrophiesData[tankType]})`);
 
     } catch (e) {
@@ -887,18 +699,18 @@ function loseModeTrophies() {
 function saveProgress() {
     if (window._isProfileSwitching) return;
     for (const league of TROPHY_LEAGUES) {
-        if (league.discoveryKey && trophies >= league.revealAt && localStorage.getItem(league.discoveryKey) !== 'true') {
-            localStorage.setItem(league.discoveryKey, 'true');
+        if (league.discoveryKey && trophies >= league.revealAt && gameStorage.getItem(league.discoveryKey) !== 'true') {
+            gameStorage.setItem(league.discoveryKey, 'true');
         }
     }
-    localStorage.setItem('tankCoins', coins);
-    localStorage.setItem('tankTokens', tokens);
-    localStorage.setItem('tankGems', gems);
-    localStorage.setItem('tankParts', parts);
-    localStorage.setItem('tankUpgrades', JSON.stringify(tankUpgrades));
-    localStorage.setItem('tankTrophies', trophies);
-    localStorage.setItem('tankClaimedRewards', JSON.stringify(claimedRewards));
-    localStorage.setItem('tankUnlockedTanks', JSON.stringify(unlockedTanks));
+    gameStorage.setItem('tankCoins', coins);
+    gameStorage.setItem('tankTokens', tokens);
+    gameStorage.setItem('tankGems', gems);
+    gameStorage.setItem('tankParts', parts);
+    gameStorage.setItem('tankUpgrades', JSON.stringify(tankUpgrades));
+    gameStorage.setItem('tankTrophies', trophies);
+    gameStorage.setItem('tankClaimedRewards', JSON.stringify(claimedRewards));
+    gameStorage.setItem('tankUnlockedTanks', JSON.stringify(unlockedTanks));
     // Persist into the active profile slot
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
@@ -907,13 +719,13 @@ function saveProgress() {
 let cameraFollow = true;
 
 // Тип танка игрока
-let tankType = localStorage.getItem('tankSelected') || 'normal';
+let tankType = gameStorage.getItem('tankSelected') || 'normal';
 
 // REMOVED: triggerAntiCheat function and all anti-cheat system code
 // The following 230 lines have been removed:
 // - Anti-cheat visual effects (glitch overlay, falling text, scanlines, screen shake, brightness flicker)
 // - Anti-cheat audio (idiotMusic playback and replay logic)
-// - Anti-cheat punishment (progress wipe, localStorage clear)
+// - Anti-cheat punishment (progress wipe, gameStorage clear)
 // - Warning modal event listeners
 
 // Placeholder for structure - removed code used to be here (lines 234-464)
@@ -1431,14 +1243,14 @@ window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps =
 // ========================
 // SETTINGS
 // ========================
-window.effectsEnabled = localStorage.getItem('settingEffects') !== 'false';
-window.immersionEnabled = localStorage.getItem('settingImmersion') === 'true';
-window.deviceModeMobile = localStorage.getItem('settingMobile') === 'true';
+window.effectsEnabled = gameStorage.getItem('settingEffects') !== 'false';
+window.immersionEnabled = gameStorage.getItem('settingImmersion') === 'true';
+window.deviceModeMobile = gameStorage.getItem('settingMobile') === 'true';
 // Offline mode: when true, app will avoid full page reloads when returning to menu
-window.offlineMode = localStorage.getItem('settingOffline') === 'true';
+window.offlineMode = gameStorage.getItem('settingOffline') === 'true';
 // Read saved music volume. Use explicit null/isNaN checks so 0 is preserved.
 {
-    const sv = localStorage.getItem('settingMusicVolume');
+    const sv = gameStorage.getItem('settingMusicVolume');
     if (sv === null) {
         window.musicVolume = 0.5;
     } else {
@@ -1514,17 +1326,17 @@ window.offlineMode = localStorage.getItem('settingOffline') === 'true';
         window.dispatchEvent(new Event('effectschange'));
         if (chkImmersion) {
             window.immersionEnabled = chkImmersion.checked;
-            localStorage.setItem('settingImmersion', chkImmersion.checked);
+            gameStorage.setItem('settingImmersion', chkImmersion.checked);
         }
         window.deviceModeMobile = chkMobile.checked;
         window.musicVolume = chkMusicVolume.value / 100;
         if (chkOffline) {
             window.offlineMode = chkOffline.checked;
-            localStorage.setItem('settingOffline', chkOffline.checked);
+            gameStorage.setItem('settingOffline', chkOffline.checked);
         }
-        localStorage.setItem('settingEffects', chkEffects.checked);
-        localStorage.setItem('settingMobile',  chkMobile.checked);
-        localStorage.setItem('settingMusicVolume', window.musicVolume);
+        gameStorage.setItem('settingEffects', chkEffects.checked);
+        gameStorage.setItem('settingMobile',  chkMobile.checked);
+        gameStorage.setItem('settingMusicVolume', window.musicVolume);
         menuMusic.volume = window.musicVolume;
         fightMusic.volume = window.musicVolume;
         duelMusic.volume = window.musicVolume;
@@ -2239,7 +2051,7 @@ function prepareBattle(mode) {
     if (mode !== 'trial' && mode !== 'training') {
         if (tankType !== 'normal' && !unlockedTanks.includes(tankType)) {
             tankType = 'normal';
-            localStorage.setItem('tankSelected', 'normal');
+            gameStorage.setItem('tankSelected', 'normal');
             if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
         }
     }
@@ -2795,26 +2607,6 @@ function normalizeCustomMapMessages(value) {
         .filter(message => typeof message === 'string').map(message => message.trim().slice(0, 200)).filter(Boolean).slice(0, 20);
 }
 
-function removeNeutralMapData(map) {
-    if (!map || typeof map !== 'object' || !Array.isArray(map.objects)) return map;
-    const removed = new Set(map.objects.filter(object => object?.type === 'neutral').map(object => object.id).filter(Boolean));
-    const objects = map.objects.filter(object => object?.type !== 'neutral').map(object => {
-        if (!object || typeof object !== 'object' || !Object.hasOwn(object, 'neutralSettings')) return object;
-        const copy = { ...object }; delete copy.neutralSettings; return copy;
-    });
-    const result = { ...map, objects };
-    if (Array.isArray(map.triggers)) result.triggers = map.triggers.flatMap(rule => {
-        if (!rule || typeof rule !== 'object' || !Array.isArray(rule.targets) || !rule.changes || typeof rule.changes !== 'object') return [rule];
-        if (rule.when === 'destroyed' && removed.has(rule.sourceId)) return [];
-        const targets = rule.targets.filter(id => !removed.has(id));
-        const changes = { ...rule.changes };
-        delete changes.neutralSettings;
-        if (changes.type === 'neutral') delete changes.type;
-        return targets.length && Object.keys(changes).length ? [{ ...rule, targets, changes }] : [];
-    });
-    return result;
-}
-
 function updateCustomMapTriggers() {
     const state = window._customMapTriggerState;
     if (currentMode !== 'custom' || gameState !== 'playing' || !state || (typeof window.isPaused === 'function' && window.isPaused())) return;
@@ -3061,9 +2853,9 @@ const _PROMO_CODES = {
         achievementData.claimed.icon_economy_veteran = true;
         saveAchievements();
     }, msg: '✅ Промокод активирован! Получено 100 жетонов и иконка «Ветеран экономики»' },
-    'gyth6-0%99^#8/*0': { reward: function() { gems += 20; localStorage.setItem('tankGems', gems); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 20 💎' },
-    'hypt98yh&|)?pon6':  { reward: function() { coins += 200; localStorage.setItem('tankCoins', coins); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 200 🪙' },
-    'megrui89)-+*_}]{':  { reward: function() { parts += 50; localStorage.setItem('tankParts', parts); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 50 🔧' },
+    'gyth6-0%99^#8/*0': { reward: function() { gems += 20; gameStorage.setItem('tankGems', gems); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 20 💎' },
+    'hypt98yh&|)?pon6':  { reward: function() { coins += 200; gameStorage.setItem('tankCoins', coins); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 200 🪙' },
+    'megrui89)-+*_}]{':  { reward: function() { parts += 50; gameStorage.setItem('tankParts', parts); updateCoinDisplay(); }, msg: '✅ Промокод активирован! Получено 50 🔧' },
     'tank8(0)+-_&54$3':  { reward: function() {
         if (!achievementData.claimed) achievementData.claimed = {};
         achievementData.claimed['icon_tank'] = true;
@@ -3073,12 +2865,12 @@ const _PROMO_CODES = {
     }, msg: '✅ Промокод активирован! Получена уникальная иконка «Tank» 💎' }
 };
 function _getUsedPromos() {
-    try { return JSON.parse(localStorage.getItem('tankPromoUsed') || '[]'); } catch(e) { return []; }
+    try { return JSON.parse(gameStorage.getItem('tankPromoUsed') || '[]'); } catch(e) { return []; }
 }
 function _markPromoUsed(code) {
     const used = _getUsedPromos();
     used.push(code);
-    localStorage.setItem('tankPromoUsed', JSON.stringify(used));
+    gameStorage.setItem('tankPromoUsed', JSON.stringify(used));
 }
 (function _initPromoUI() {
     const btn = document.getElementById('promoActivateBtn');
@@ -3192,7 +2984,7 @@ let containerShowingRewards = false;
 let containerDropActive = false;
 let containerQueue = (() => {
     try {
-        const saved = JSON.parse(localStorage.getItem('pendingFreeContainers') || '[]');
+        const saved = JSON.parse(gameStorage.getItem('pendingFreeContainers') || '[]');
         const validTypes = ['mini', 'bronze', 'legendary', 'glitch', 'mythic', 'omega', 'alpha', 'mechParts'];
         if (!Array.isArray(saved)) return [];
         return saved.filter(entry => validTypes.includes(typeof entry === 'string' ? entry : entry?.type))
@@ -3349,7 +3141,7 @@ function showContainerFlow(type) {
 // Free version for trophy road rewards
 function showFreeContainerFlow(type, count = 1, defer = false, leagueColor = null) {
     for (let i = 0; i < count; i++) containerQueue.push(leagueColor ? { type, leagueColor } : type);
-    localStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
+    gameStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
     saveProgress();
     if (!defer) processNextContainer();
 }
@@ -3392,7 +3184,7 @@ function handleFreeContainerConfirm() {
     }
 
     containerQueue.shift();
-    localStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
+    gameStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
     saveProgress();
     updateContainerFlowStage('open');
     if (containerFlowModal && currentType === 'glitch') containerFlowModal.dataset.glitchBurst = rewards.length >= 8 ? 'strong' : 'normal';
@@ -4215,7 +4007,7 @@ function containerCosmeticReward(type, config) {
     }
     const unlocked = _getBackgroundUnlocks();
     unlocked.push(id);
-    localStorage.setItem('tankBackgroundUnlocks', JSON.stringify(unlocked));
+    gameStorage.setItem('tankBackgroundUnlocks', JSON.stringify(unlocked));
     const category = group === 0 ? 'Обычный фон' : 'Редкий фон';
     return { type: 'profileBackground', background: id, category, rarity: group === 0 ? 'common' : 'rare', desc: category, icon: '🖼' };
 }
@@ -4353,26 +4145,26 @@ function openMechPartsContainer(options = {}) {
     } else if (r < 70) { // next 27.5% — parts (80–100)
         const val = getRandomInt(80, 100);
         parts += val;
-        localStorage.setItem('tankParts', parts);
+        gameStorage.setItem('tankParts', parts);
         if (!suppressRewardModal) showReward('parts', val, 'Детали (80–100)');
         return { type: 'parts', amount: val, desc: 'Детали (80–100)', icon: '🔧' };
     } else if (r < 92.5) { // next 22.5% — parts (100–200)
         const val = getRandomInt(100, 200);
         parts += val;
-        localStorage.setItem('tankParts', parts);
+        gameStorage.setItem('tankParts', parts);
         if (!suppressRewardModal) showReward('parts', val, 'Детали (100–200)');
         return { type: 'parts', amount: val, desc: 'Детали (100–200)', icon: '🔧' };
     } else if (r < 99.5) { // next 7% — parts (200–300)
         const val = getRandomInt(200, 300);
         parts += val;
-        localStorage.setItem('tankParts', parts);
+        gameStorage.setItem('tankParts', parts);
         if (!suppressRewardModal) showReward('parts', val, 'Детали (200–300)');
         return { type: 'parts', amount: val, desc: 'Детали (200–300)', icon: '🔧' };
     }
     // remaining 0.5% — parts (600–1000)
     const val = getRandomInt(600, 1000);
     parts += val;
-    localStorage.setItem('tankParts', parts);
+    gameStorage.setItem('tankParts', parts);
     if (!suppressRewardModal) showReward('parts', val, 'Детали (600–1000)');
     return { type: 'parts', amount: val, desc: 'Детали (600–1000)', icon: '🔧', jackpot: true };
 }
@@ -6230,18 +6022,18 @@ function showNegativeResourcePunishment() {
         tankUpgrades = {};
         claimedRewards = [];
 
-        localStorage.setItem('tankCoins', 0);
-        localStorage.setItem('tankGems', 0);
-        localStorage.setItem('tankParts', 0);
-        localStorage.setItem('tankTrophies', 0);
-        localStorage.setItem('tankClaimedRewards', JSON.stringify([]));
-        localStorage.setItem('tankUnlockedTanks', JSON.stringify(['normal']));
+        gameStorage.setItem('tankCoins', 0);
+        gameStorage.setItem('tankGems', 0);
+        gameStorage.setItem('tankParts', 0);
+        gameStorage.setItem('tankTrophies', 0);
+        gameStorage.setItem('tankClaimedRewards', JSON.stringify([]));
+        gameStorage.setItem('tankUnlockedTanks', JSON.stringify(['normal']));
         saveTankUpgrades();
         saveProgress();
 
         // Switch to normal tank
         tankType = 'normal';
-        localStorage.setItem('tankSelected', 'normal');
+        gameStorage.setItem('tankSelected', 'normal');
         if (typeof window.setSelectedTank === 'function') window.setSelectedTank('normal');
 
         updateCoinDisplay();
@@ -6478,18 +6270,18 @@ function claimTrophyReward(index) {
         case 'chromatic':
             // Grant chromatic variant based on player's 1000-choice
             try {
-                const chosenKey = localStorage.getItem('trophyChoice_1000');
+                const chosenKey = gameStorage.getItem('trophyChoice_1000');
                 if (!chosenKey) {
                     gems += 150;
                     showNotification('Нет выбранного танка на 1000 трофеев. +150 гемов вместо хроматического танка.', '#2ecc71');
                 } else {
                     const tankName = (window.tankDescriptions && window.tankDescriptions[chosenKey]) ? window.tankDescriptions[chosenKey].name : chosenKey;
                     const chromKey = 'tankChromatic_' + chosenKey;
-                    if (localStorage.getItem(chromKey)) {
+                    if (gameStorage.getItem(chromKey)) {
                         gems += 200;
                         showNotification('У вас уже есть хроматическая версия! +200 гемов.', '#f1c40f');
                     } else {
-                        localStorage.setItem(chromKey, 'true');
+                        gameStorage.setItem(chromKey, 'true');
                         if (!unlockedTanks.includes(chosenKey)) unlockedTanks.push(chosenKey);
                         showNotification(`Разблокирована хроматическая версия ${tankName}!`, '#9b59b6');
                         saveProgress();
@@ -6690,7 +6482,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
     lastGameLoopTime = performance.now();
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('megare-ready', () => {
     window.GameLoading?.menuReady();
     try {
         draw();
@@ -6705,7 +6497,7 @@ document.addEventListener('DOMContentLoaded', () => {
 window.setSelectedTank = function(selectedType) {
     console.log('Setting selected tank to: ' + selectedType);
     tankType = selectedType;
-    localStorage.setItem('tankSelected', selectedType);
+    gameStorage.setItem('tankSelected', selectedType);
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
     // Update selection highlight in char-grid
     document.querySelectorAll('.char-grid > div').forEach(d => d.classList.remove('tank-selected'));
@@ -6843,7 +6635,7 @@ if (tankDetailSelect) tankDetailSelect.addEventListener('click', () => {
 });
 
 // Set up trial controls once the page has loaded.
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('megare-ready', () => {
     // Try button — launch FFA trial with the previewed tank
     const tankDetailTry = document.getElementById('tankDetailTry');
     if (tankDetailTry) {
@@ -7077,7 +6869,7 @@ window.confirmChoice = function() {
     // If this choice is a title selection (2000), handle separately
     if (choiceRewardData.subType === 'title') {
         try {
-            localStorage.setItem('playerTitle', chosenOption);
+            gameStorage.setItem('playerTitle', chosenOption);
         } catch (e) {}
         showNotification('Вы выбрали звание: ' + (chosenOption === 'legend' ? 'ЛЕГЕНДА' : 'ЧЕМПИОН'), '#f1c40f');
         if (choiceRewardIndex !== null && choiceRewardIndex !== undefined) {
@@ -7093,7 +6885,7 @@ window.confirmChoice = function() {
 
 // Persist the player's choice for later reference (e.g., chromatic reward at 1600)
     if (choiceRewardData && typeof choiceRewardData.trophies !== 'undefined') {
-        try { localStorage.setItem('trophyChoice_' + choiceRewardData.trophies, chosenOption); } catch (e) {}
+        try { gameStorage.setItem('trophyChoice_' + choiceRewardData.trophies, chosenOption); } catch (e) {}
     }
 
     // Process as a tank reward by default
@@ -7152,12 +6944,12 @@ const ACHIEVEMENT_DEFS = [
 ];
 
 let achievementData = (function() {
-    try { return JSON.parse(localStorage.getItem('achievementData') || '{}'); } catch(e) { return {}; }
+    try { return JSON.parse(gameStorage.getItem('achievementData') || '{}'); } catch(e) { return {}; }
 })();
 
 function saveAchievements() {
     if (window._isProfileSwitching) return;
-    try { localStorage.setItem('achievementData', JSON.stringify(achievementData)); } catch(e) {}
+    try { gameStorage.setItem('achievementData', JSON.stringify(achievementData)); } catch(e) {}
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
 
@@ -7261,7 +7053,7 @@ window.onBattleWin = function() {
     if (!achievementData.totalWins) achievementData.totalWins = 0;
     achievementData.totalWins++;
     // Track per-tank wins
-    const curTank = localStorage.getItem('tankSelected') || tankType;
+    const curTank = gameStorage.getItem('tankSelected') || tankType;
     if (!achievementData.tankWins) achievementData.tankWins = {};
     achievementData.tankWins[curTank] = (achievementData.tankWins[curTank] || 0) + 1;
     checkAchievements();
@@ -7292,7 +7084,7 @@ window.claimAchievement = function(id) {
     // mini=мини, normal=bronze(обычный), super=legendary(супер/легендарный)
     const contTypeMap = { mini: 'mini', normal: 'bronze', super: 'legendary' };
     const flowType = contTypeMap[def.reward.type] || 'mini';
-    localStorage.setItem('achievementData', JSON.stringify(achievementData));
+    gameStorage.setItem('achievementData', JSON.stringify(achievementData));
     showFreeContainerFlow(flowType, def.reward.count);
 
     // Re-render
@@ -7596,7 +7388,7 @@ function _getAvatarTier(av) {
 
 // Read/write unlocked paid avatars for the current profile
 function _getAvatarUnlocks() {
-    try { return JSON.parse(localStorage.getItem('tankAvatarUnlocks') || '[]'); } catch(e) { return []; }
+    try { return JSON.parse(gameStorage.getItem('tankAvatarUnlocks') || '[]'); } catch(e) { return []; }
 }
 function _isAvatarUnlocked(av) {
     const tier = _getAvatarTier(av);
@@ -7607,14 +7399,14 @@ function _unlockAvatar(av) {
     const unlocks = _getAvatarUnlocks();
     if (!unlocks.includes(av)) {
         unlocks.push(av);
-        localStorage.setItem('tankAvatarUnlocks', JSON.stringify(unlocks));
+        gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(unlocks));
         if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
     }
 }
 
 // Get/set selected avatars per tank
 function _getTankSelectedAvatars() {
-    try { return JSON.parse(localStorage.getItem('tankSelectedAvatars') || '{}'); } catch(e) { return {}; }
+    try { return JSON.parse(gameStorage.getItem('tankSelectedAvatars') || '{}'); } catch(e) { return {}; }
 }
 function _getTankAvatar(tankType) {
     const avatars = _getTankSelectedAvatars();
@@ -7623,7 +7415,7 @@ function _getTankAvatar(tankType) {
 function _setTankAvatar(tankType, avatar) {
     const avatars = _getTankSelectedAvatars();
     avatars[tankType] = avatar;
-    localStorage.setItem('tankSelectedAvatars', JSON.stringify(avatars));
+    gameStorage.setItem('tankSelectedAvatars', JSON.stringify(avatars));
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
 
@@ -7637,7 +7429,7 @@ const PROFILE_BACKGROUNDS = {
 };
 
 function _getBackgroundUnlocks() {
-    try { const items = JSON.parse(localStorage.getItem('tankBackgroundUnlocks') || '[]'); return Array.isArray(items) ? items : []; } catch (e) { return []; }
+    try { const items = JSON.parse(gameStorage.getItem('tankBackgroundUnlocks') || '[]'); return Array.isArray(items) ? items : []; } catch (e) { return []; }
 }
 function profileBackgroundName(name, unlocks = _getBackgroundUnlocks()) {
     return name && Object.prototype.hasOwnProperty.call(PROFILE_BACKGROUNDS, name) && (name === 'default' || unlocks.includes(name)) ? name : 'default';
@@ -7663,8 +7455,8 @@ function renderProfilesList() {
         // Name + trophies
         const info = document.createElement('div');
         info.className = 'profile-card-info';
-        const titleLabel = p.active ? _getTitleLabel(localStorage.getItem('playerTitle') || 'none') : '';
-        const titleId = p.active ? (localStorage.getItem('playerTitle') || 'none') : 'none';
+        const titleLabel = p.active ? _getTitleLabel(gameStorage.getItem('playerTitle') || 'none') : '';
+        const titleId = p.active ? (gameStorage.getItem('playerTitle') || 'none') : 'none';
         const titleColor = (titleId && titleId !== 'none') ? _getAtmosphericTitleColor(titleId) : '#f1c40f';
         info.innerHTML = '<div class="profile-card-name" data-keep-emoji>' + escapeHtml(p.name) + '</div>' +
             (p.active ? '<span class="profile-active-label">АКТИВНЫЙ</span>' : '') +
@@ -7760,13 +7552,13 @@ function openProfileEditModal(mode, idx) {
     const modal = document.getElementById('profileEditModal');
     if (!modal) return;
     _profileEditIdx = (mode === 'edit') ? idx : -1;
-    _profileEditTankType = localStorage.getItem('tankSelected') || 'normal';
+    _profileEditTankType = gameStorage.getItem('tankSelected') || 'normal';
     const list = window.getProfileList();
     const existing = (mode === 'edit' && list[idx]) ? list[idx] : null;
 
     _profileEditAvatar = existing ? (existing.avatar || '🎮') : '🎮';
     _profileEditBackground = profileBackgroundName(existing && existing.background);
-    _profileEditTitleId = localStorage.getItem('playerTitle') || 'none';
+    _profileEditTitleId = gameStorage.getItem('playerTitle') || 'none';
 
     document.getElementById('profileEditTitle').textContent =
         mode === 'edit' ? 'Редактирование профиля' : 'Новый профиль';
@@ -7879,7 +7671,7 @@ function _buildTitleSelect() {
     _autoUnlockExistingTitles();
     if (window.syncTankRoadProgress) window.syncTankRoadProgress();
     const unlocked = _getUnlockedTitles();
-    const current = localStorage.getItem('playerTitle') || 'none';
+    const current = gameStorage.getItem('playerTitle') || 'none';
 
     // Header label showing current title (or locked hint)
     const currentLabel = (current !== 'none' && _getAtmosphericTitle(current))
@@ -8021,7 +7813,7 @@ if (profileEditSave) profileEditSave.addEventListener('click', () => {
         window.createProfile(nameVal, finalAvatar, _profileEditBackground);
     } else {
         // Edit mode
-        try { localStorage.setItem('playerTitle', _profileEditTitleId || 'none'); } catch(e) {}
+        try { gameStorage.setItem('playerTitle', _profileEditTitleId || 'none'); } catch(e) {}
         if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
         window.editProfile(_profileEditIdx, nameVal, finalAvatar, _profileEditBackground);
         document.getElementById('profileEditModal').style.display = 'none';
@@ -8120,7 +7912,7 @@ function _updateMapEditorMobileCloseBtn() {
     if (desktopBtn) desktopBtn.style.display = isMobile ? 'none' : '';
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('megare-ready', () => {
     _initMobileCloseButtons();
     _updateMapEditorMobileCloseBtn();
     document.getElementById('meCloseBtnMobile')?.addEventListener('click', () => {
@@ -8193,3 +7985,27 @@ if (profileDeleteCancelBtn) profileDeleteCancelBtn.addEventListener('click', () 
     header.appendChild(nameEl);
 })();
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Resolve catalogs after the league, vehicle and mastery scripts have loaded.
+function saveCatalog() {
+    const icons = new Set(Object.values(PROFILE_AVATAR_TIERS).flat());
+    return {
+        inMenu: () => gameState === 'menu',
+        vehicle: isCustomMapTankType,
+        avatar: id => icons.has(id) || SPECIAL_AVATAR_NAMES.some(name => id === 'img:' + name) ||
+            /^league:\d+$/.test(id) && UNIQUE_LEAGUE_BACKGROUNDS.includes(id.replace(':', '-')) ||
+            /^tank-road:[a-zA-Z]+:(750|1750|3500|5000|10000)$/.test(id) && isCustomMapTankType(id.split(':')[1]),
+        background: id => Object.hasOwn(PROFILE_BACKGROUNDS, id),
+        title: id => ['none', 'ai', 'legend', 'champion'].includes(id) || Object.hasOwn(TANK_ATMOSPHERIC_TITLES, id) ||
+            Object.hasOwn(COSMETIC_SHOP_TITLES, id) || !!window.getTankRoadTitle(id),
+        achievement: id => ['icon_economy_veteran', 'icon_tank'].includes(id) ||
+            SPECIAL_AVATAR_NAMES.some(name => id === 'easter_' + name) || ACHIEVEMENT_DEFS.some(item => item.id === id),
+        rewardCount: trophyRoadRewards.length,
+        offers: {
+            rareIcon: PROFILE_AVATAR_TIERS.rare, epicIcon: PROFILE_AVATAR_TIERS.unique,
+            animatedIcon: PROFILE_AVATAR_TIERS.animated, commonBackground: CONTAINER_ORDINARY_BACKGROUNDS,
+            rareBackground: CONTAINER_RARE_BACKGROUNDS, title: Object.keys(COSMETIC_SHOP_TITLES)
+        },
+        validateMap: window.validateSavedMap
+    };
+}
