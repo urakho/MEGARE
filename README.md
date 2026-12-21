@@ -31,13 +31,45 @@ All opponents and teammates are controlled by AI. Team mode does not require oth
 
 Trial, training, and custom maps provide no normal battle rewards or trophy-loss penalties. See [Game design](docs/GAME_DESIGN.md) for the current rules.
 
-## Play locally
+## Local development and builds
 
-1. On this migration branch, use Node.js 24.24.0 and npm 11.21.1. Run `npm ci` in the repository root.
-2. Run `npm run dev` and open the local URL printed by Vite.
-3. Select a vehicle and a battle mode. Training is a useful place to learn the controls and try vehicles.
+Use Node.js 24.24.0 and npm 11.21.1 on this migration branch. Install dependencies from the repository root:
 
-For a local build, run `npm run build`, then `npm run preview`. Both local servers disable HTTP caching. See [Development](docs/DEVELOPMENT.md) for the commands and [stage 0 evidence](plans/STAGE_0_BASELINE.md) for verification limits. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
+```sh
+npm ci
+```
+
+| Command | Purpose | Developer tools |
+| --- | --- | --- |
+| `npm run dev` | Start the development server with hot reload, normally at `http://localhost:5173/`. | Enabled |
+| `npm run build` | Create the production release in `dist/`. | Removed from build output |
+| `npm run build:beta` | Create a developer/test build in `dist/`. | Enabled |
+| `npm run preview` | Serve the most recent build locally, normally at `http://localhost:4173/`. | Depends on the build |
+| `npm test` | Run the automated regression tests. | — |
+
+To test the production release locally:
+
+```sh
+npm run build
+npm run preview
+```
+
+To test the beta build locally:
+
+```sh
+npm run build:beta
+npm run preview
+```
+
+Both build commands replace the same `dist/` directory. Rebuild with the desired mode before starting preview. Open the URL printed by Vite and use Ctrl+C to stop either local server. Both servers disable HTTP caching.
+
+In development and beta builds:
+
+- Open the developer console from the unobstructed main menu by pressing A, D, M, I, N in sequence or tapping the MEGARE title five times.
+- In the browser console, call `window.startGamePerformanceProfile()` to begin measurement and `window.stopGamePerformanceProfile()` to obtain the results.
+- Append `?maintenance` to the local game URL to open the maintenance screen.
+
+See [Development](docs/DEVELOPMENT.md) for more details and [stage 1 verification](plans/VUE_MIGRATION_PLAN.md#stage-1-verification) for test results. Browser music playback may require an initial click. The public game on GitHub Pages needs no local tools.
 
 ## Controls and saves
 
