@@ -4,7 +4,7 @@ This describes the running game. See [Vue migration](VUE_MIGRATION.md) for propo
 
 ## Hosting and distribution
 
-GitHub Pages serves the original game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from `main` under `/MEGARE/`. The migration branch uses [Vite](../vite.config.mjs) at the root path `/` for local development and preview. Vite processes HTML, CSS and linked assets. The build copies the classic scripts referenced by the entry plus `music/` and `pictures/` for runtime lookups. Stage 0 includes the original developer features and profiler. Vue and Vue Router are dependencies for stage 1 and have no mounted UI yet.
+GitHub Pages serves the original game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from `main` under `/MEGARE/`. The migration branch uses [Vite](../vite.config.mjs) at the root path `/` for local development and preview. Vite processes HTML, CSS and linked assets. The build copies the classic scripts referenced by the entry plus `music/` and `pictures/` for runtime lookups. Vite bundles the Vue news entry. The dev server and beta build include developer features. The release build strips their markup and classic-script code before writing the output.
 
 Simulation, input, rendering and persistence run in the browser. See [Development](DEVELOPMENT.md) for local commands and the separate Render target.
 
@@ -27,7 +27,7 @@ The files fall into three groups by how much state they share.
 - **Reusable logic with implicit inputs.** Navigation, physics and map generation have few direct DOM dependencies. They read world arrays, clocks, vehicle tables and functions from other scripts. Terrain combines gameplay queries and Canvas caches in the same closure.
 - **Shared orchestration.** `main.js` owns input, profiles, progression, audio and the loop. `tanks.js` renders and handles upgrades. `win-lose.js` both presents and grants rewards. These files cannot be turned into independent components by renaming them.
 
-The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), is absent from the entry page. At this revision `node --check` reports an unexpected end of input in that file. All 24 loaded scripts parse individually. Use the actual entry list when packaging. Treat the unused file as a separate maintenance question.
+The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), is absent from the entry page. At this revision `node --check` reports an unexpected end of input in that file. All 24 classic scripts loaded at that revision parsed individually. Use the actual entry list when packaging. Treat the unused file as a separate maintenance question.
 
 ## Loading and initialization
 
@@ -36,7 +36,7 @@ The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), 
 1. `src/pause-menu.js`
 2. `src/terrain.js`
 3. `src/mode-map.js`
-4. `src/admin.js`
+4. `src/admin.js` (dev and beta only)
 5. `src/container-art.js`
 6. `src/profile-background-art.js`, `src/title-art.js`, `src/emblem-art.js`, `src/league-background-art.js`, then `src/progression-art.js`
 7. `src/main.js`
@@ -48,11 +48,10 @@ The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), 
 13. `src/league-rewards.js`
 14. `src/physics.js`
 15. `src/bot.js`
-16. `src/news.js`
-17. `src/win-lose.js`
-18. `src/mapeditor.js`
+16. `src/win-lose.js`
+17. `src/mapeditor.js`
 
-An inline script runs during parsing, before the deferred scripts execute. It chooses a random tank, mech, or drone favicon and binds the information dialog. `src/ui-icons.js` executes last among deferred scripts. Vite leaves the classic scripts unbundled. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
+An inline script runs during parsing, before the deferred scripts execute. It chooses a random tank, mech, or drone favicon and binds the information dialog. `src/ui-icons.js` executes last among deferred scripts. The separate [Vue entry](../src/app.js) mounts outside the menu and canvas. Vue Router uses memory history for the menu and the [news dialog](../src/ui/NewsDialog.vue). Opening news adds no browser history entry. The badge stays in the menu and the Vue root owns its click subscription. Each dialog mount focuses the close button and each dismissal returns focus to the badge. Vite leaves the classic scripts unbundled. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
 
 [src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, restores local profile data, initializes progression and settings, and binds UI/input. Its `DOMContentLoaded` handler calls `draw()` and starts `gameLoop` after the deferred scripts execute. The loop initializes the menu exhibition on the first simulation step. Standard and custom battles prepare the map and navigation grid while the loading screen is visible. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`. The existing frame loop renders the first battle frame before dismissing the loading screen.
 
@@ -113,10 +112,10 @@ The arrows show main control paths; the scripts also read and mutate shared stat
 | [src/tank-road.js](../src/tank-road.js), [src/progression-art.js](../src/progression-art.js) | Per-profile vehicle best scores, reward claims, milestone titles, mastery road/reveal UI, and shared ImageGen atlas markup. Progression avatar markup is available before `main.js` renders the saved profile header. `tankRoadProgress` belongs to `PROFILE_SAVE_KEYS`; original title IDs and global reward indices remain valid. |
 | [src/league-rewards.js](../src/league-rewards.js) | League-only avatar/background catalogue, unique background patterns, and one-time compensation for the expanded MEGARE alpha reward. Uses existing avatar/background unlock keys and the road's sequential reward presentation. `secretLeagueVisible` and `megareAlphaRewardV2` are profile snapshot keys. |
 | [src/pause-menu.js](../src/pause-menu.js) | Pause UI and `window.isPaused`, restart/menu actions, optional maintenance overlay. |
-| [src/admin.js](../src/admin.js) | Local developer console and commands controlled by `ADMIN_ENABLED`; directly changes game/progress state. It is not server-side administration. |
+| [src/admin.js](../src/admin.js) | Local developer console and commands included in dev and beta builds; directly changes game/progress state. It is not server-side administration. |
 | [src/container-art.js](../src/container-art.js) | `window.ContainerArt` for container shop and opening artwork; reward generation remains in `main.js`. |
 | [src/cosmetic-shop.js](../src/cosmetic-shop.js) | Per-profile daily cosmetic offers, 08:00 UTC refresh, reveal UI, and purchases using existing progression state. |
-| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | Local news data and dialog, reward pile markup and a document-wide observer that replaces currency text nodes. The separate version dialog is bound in `main.js`. |
+| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | The news module exports trusted release data for the Vue component. The currency observer skips the news mount via `data-keep-emoji`. The separate version dialog is bound in `main.js`. |
 
 Normal and custom battle startup share `loadBattle`, which sets the bot difficulty and unlocks interception and peek tracking at 10000 global trophies. Both stay fixed until the next battle starts. Interception uses the bot's existing sighting and velocity estimate, checks the projected path for both hulls, and reserves one interceptor per battle at a time. Peek tracking stores recent reappearances at one wall per bot and adjusts the turret aim while the player is behind cover. The menu exhibition uses full bot tactics.
 
@@ -188,4 +187,4 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Browser globals, timers and storage prevent running the full game as an independent Node.js simulation. Existing tests isolate functions or source fragments with mocks.
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
 
-The [roadmap](ROADMAP.md) separates the planned Vue interface and mobile PWA from longer-term desktop and multiplayer work. The current runtime remains the classic browser game.
+The classic scripts still own the game session. The [roadmap](ROADMAP.md) tracks the remaining Vue screens, mobile PWA and longer-term desktop and multiplayer work.

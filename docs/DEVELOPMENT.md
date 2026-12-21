@@ -12,7 +12,8 @@ Use Node.js 24.24.0 and npm 11.21.1 on the migration branch. From the repository
 | --- | --- |
 | `npm run dev` | Serve the source at the URL Vite prints (normally `http://localhost:5173/`). |
 | `npm test` | Run the complete Node test suite. |
-| `npm run build` | Generate the local comparison build in ignored `dist/`. Rebuild after changes. |
+| `npm run build` | Generate the release in ignored `dist/` at base `/`. |
+| `npm run build:beta` | Build with developer tools into the same `dist/`. Rebuild with the desired mode before preview. |
 | `npm run preview` | Serve the last build (normally `http://localhost:4173/`). |
 
 Use HTTP for local runs. Direct-file launch is retired. Stop either server with Ctrl+C. The [Vite configuration](../vite.config.mjs) is an ES module. The tests still use CommonJS.
@@ -31,7 +32,7 @@ GitHub Pages publishes only the original game from `main` under `/MEGARE/`. Push
 
 The migration targets a Render Static Site at `https://megare.epicvales.online`, built from the repository root at base `/` with manual deployment from EpicVales Studio. Old-origin saves stay with the original game.
 
-**Local comparison only.** The stage 0 build includes the original admin console and profiler. Do not publish it. [Stage 1](../plans/VUE_MIGRATION_PLAN.md#stage-1) covers release filtering. Render setup, installation and offline support come later.
+The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered entry. Render deployment belongs to stage 5.
 
 ## Tests
 
@@ -56,6 +57,8 @@ node --test tests/startup.test.js
 The [fixtures](../tests/fixtures/) use synthetic data. See the baseline for setup and expected results.
 
 Tests in [tests/](../tests/) read source files and run complete scripts or selected functions/source sections in VM contexts with mocked game/browser globals. They cover startup and frame timing, movement and box pushing, navigation/collision indexing, targeting and damage, explosions, status effects, reloads, terrain, training, mech behavior and progression, maps, and specific vehicle abilities. They do not launch the full browser game.
+
+The [stage 1 verification](../plans/VUE_MIGRATION_PLAN.md#stage-1-verification) records the release and beta checks, including browser input, focus, hot reload and first-frame timings.
 
 Use the relevant existing regression tests when changing these systems:
 
@@ -115,7 +118,7 @@ At the baseline revision all 28 test files read files directly and 27 use `vm`. 
 
 ## Performance diagnosis
 
-[src/main.js](../src/main.js) exposes an opt-in browser-console profiler for an actual game session:
+In dev and beta, [src/main.js](../src/main.js) exposes an opt-in browser-console profiler for an actual game session:
 
 ```js
 window.startGamePerformanceProfile();
@@ -137,7 +140,7 @@ Preserve the existing resource-change guard, navigation budget/indexing, cached 
 - Prefer small JavaScript/HTML/CSS changes. No formatter, linter, CI workflow or desktop packaging procedure is configured.
 - [pictures/png/](../pictures/png/) contains raster artwork, including profile and menu icons. [pictures/svg/](../pictures/svg/) includes currency artwork referenced from [style.css](../style.css). The mode picker also constructs paths to [WebP covers](../pictures/webp/mode-covers/) at runtime.
 - [music/](../music/) contains the menu WAV and the battle tracks under `mp3/`. Much of the game artwork is drawn procedurally in Canvas. Register imported assets in the [external asset register](ASSET_SOURCES.md) for future credits.
-- Developer commands are implemented in [src/admin.js](../src/admin.js), controlled by `ADMIN_ENABLED`. In the main menu, press A, D, M, I and N in order, or tap the MEGARE title five times with no more than two seconds between taps, to open the command dialog. Use `/chips N` to add tokens, or `/chips - N` and `/chips = N` to subtract or set the balance. `/icons rare`, `/icons epic`, `/icons animated`, and `/icons unique` unlock the selected profile icon category; `/icons all` unlocks all categories. Common icons are free. The original `/icons` continues to unlock epic and special icons. `/cosmetics` refreshes the current profile's cosmetic-shop offers and restarts their reveal. Optional maintenance behavior lives in [src/pause-menu.js](../src/pause-menu.js). These are browser-side controls, not a server or access-control architecture.
+- Developer commands are implemented in [src/admin.js](../src/admin.js), included in dev and beta. In the main menu, press A, D, M, I and N in order, or tap the MEGARE title five times with no more than two seconds between taps, to open the command dialog. Use `/chips N` to add tokens, or `/chips - N` and `/chips = N` to subtract or set the balance. `/icons rare`, `/icons epic`, `/icons animated`, and `/icons unique` unlock the selected profile icon category; `/icons all` unlocks all categories. Common icons are free. The original `/icons` continues to unlock epic and special icons. `/cosmetics` refreshes the current profile's cosmetic-shop offers and restarts their reveal. Add `?maintenance` to a dev or beta URL to exercise the [maintenance panel](../src/pause-menu.js). These are browser-side controls, not a server or access-control architecture.
 
 ## Documentation and cross-chat continuity
 

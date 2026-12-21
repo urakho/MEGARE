@@ -1,22 +1,5 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// admin.js — Developer console
-//
-// TOGGLE: change ADMIN_ENABLED below.
-//   'on'  → console shortcut is available in the main menu
-//   'off' → console is hidden and the shortcut does nothing
-// ─────────────────────────────────────────────────────────────────────────────
-
-const ADMIN_ENABLED = 'on'; // ← set to 'off' to completely hide the console
-
-// If admin is disabled, expose a no-op and hide all entry points
-if (ADMIN_ENABLED !== 'on') {
-    window.processDevCommand = function() {};
-    window.devCommandsUnlocked = false;
-
-    const _hideEl3 = document.getElementById('commandModal');
-    if (_hideEl3) _hideEl3.style.setProperty('display', 'none', 'important');
-} else {
-    let devCommandsUnlocked = true;
+// Developer console, included in development and beta only.
+(function () {
     window.devCommandsUnlocked = true;
 
     function processDevCommand(rawCommand) {
@@ -373,4 +356,4 @@ if (ADMIN_ENABLED !== 'on') {
         if (helpClose) helpClose.addEventListener('click', () => { if (helpModal) helpModal.style.display = 'none'; });
         if (helpModal) helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.style.display = 'none'; });
     })();
-}
+})();

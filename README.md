@@ -61,7 +61,7 @@ The current **Оффлайн** setting avoids page reloads on some returns to th
 
 ## Project and documentation
 
-MEGARE runs in the browser using classic JavaScript, HTML, CSS, Canvas 2D, DOM menus and browser audio. Vite serves and builds this branch. Vue 3 and Vue Router are installed for the first UI pilot in stage 1.
+MEGARE runs in the browser using classic JavaScript, HTML, CSS, Canvas 2D, DOM menus and browser audio. Vite serves and builds this branch. Vue 3 and Vue Router own the news dialog. It opens without changing the browser URL. Developer tools are available in dev and with `npm run build:beta`.
 
 | Document | Read it for |
 | --- | --- |

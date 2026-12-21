@@ -1195,7 +1195,7 @@ b { color: #ffcc00; }
 #buyConfirmModal .modal-box {
     background: #0a1220;
 }
-#commandModal .modal-box, #tryModeModal .modal-box, #versionModal .modal-box {
+#tryModeModal .modal-box, #versionModal .modal-box {
     background: #141c28;
 }
 #choiceModal .modal-box {

@@ -9445,7 +9445,6 @@ function renderGameFrame() {
     ctx.globalAlpha = 1;
 
     // AI Debug
-    if (typeof SHOW_AI_DEBUG !== 'undefined' && SHOW_AI_DEBUG && typeof drawDebugLines === 'function') drawDebugLines();
 
     // 4. Враги
     allies.forEach(a => {

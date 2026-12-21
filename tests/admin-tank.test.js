@@ -13,10 +13,10 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     const otherModal = { style: { display: 'none' } };
     const commandInput = { value: '', focus() { this.focused = true; } };
     const context = {
-        window: { addEventListener(name, callback) { this[name] = callback; } },
+        window: { MEGARE_DEV: true, addEventListener(name, callback) { this[name] = callback; } },
         document: { activeElement: null, querySelector: () => title, querySelectorAll: () => [mainMenu, commandModal, otherModal] },
         getComputedStyle: element => element.style,
-        mainMenu, commandModal, commandInput, keys: {}, gameState: 'menu', ADMIN_ENABLED: 'on'
+        mainMenu, commandModal, commandInput, keys: {}, gameState: 'menu'
     };
     vm.runInNewContext(handler, context);
     const down = code => context.window.onkeydown({ code });
@@ -28,13 +28,16 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     assert.equal(commandInput.value, '/');
     assert.equal(commandInput.focused, true);
     commandModal.style.display = 'none';
-    for (let i = 0; i < 4; i++) title.pointerup({ pointerType: 'touch' });
+    const tap = () => { title.pointerup({ pointerType: 'touch' }); title.click(); };
+    for (let i = 0; i < 4; i++) tap();
     assert.equal(commandModal.style.display, 'none');
     title.pointerup({ pointerType: 'touch' });
+    assert.equal(commandModal.style.display, 'none');
+    title.click();
     assert.equal(commandModal.style.display, 'flex');
     commandModal.style.display = 'none';
     otherModal.style.display = 'flex';
-    for (let i = 0; i < 5; i++) title.pointerup({ pointerType: 'touch' });
+    for (let i = 0; i < 5; i++) tap();
     assert.equal(commandModal.style.display, 'none');
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);
     assert.equal(commandModal.style.display, 'none');
@@ -43,7 +46,7 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN', 'Slash'].forEach(down);
     assert.equal(commandModal.style.display, 'none');
     context.gameState = 'menu';
-    context.ADMIN_ENABLED = 'off';
+    context.window.MEGARE_DEV = false;
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);
     assert.equal(commandModal.style.display, 'none');
 });

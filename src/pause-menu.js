@@ -122,17 +122,9 @@
 })();
 
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MAINTENANCE MODE
-// Set MAINTENANCE_MODE to 'on' to show a "technical break" screen instead of
-// the normal main menu.  Set to 'off' to run the game as usual.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance screen
-
+// @dev
 (function () {
-    // If maintenance is OFF, clean up any leftover bypass flags and exit
-    if (MAINTENANCE_MODE !== 'on') {
+    if (!window.MEGARE_DEV || !new URLSearchParams(location.search).has('maintenance')) {
         localStorage.removeItem('maintenanceBypassTime');
         return;
     }
@@ -328,3 +320,4 @@ const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance scre
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryCode(); });
     }
 })();
+// @enddev

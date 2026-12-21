@@ -1,38 +1,58 @@
-import { cpSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig({
-    base: '/',
-    server: {
-        headers: { 'Cache-Control': 'no-store' }
-    },
-    preview: {
-        headers: { 'Cache-Control': 'no-store' }
-    },
-    plugins: [
-        vue(),
-        {
-            // Classic scripts share globals and must stay in the HTML's defer order.
-            name: 'megare-classic-assets',
-            apply: 'build',
-            transformIndexHtml: {
-                order: 'pre',
-                handler(html) {
-                    return html.replaceAll('<script src="src/', '<script vite-ignore src="src/');
+// Classic scripts share lexical globals. Keep their order and scope intact.
+function classicAssets(developerTools) {
+    let scripts = [];
+    return {
+        name: 'megare-classic-assets',
+        transformIndexHtml: {
+            order: 'pre',
+            handler(html, context) {
+                if (!developerTools) {
+                    html = html.replace(/<!-- @dev -->[\s\S]*?<!-- @enddev -->/g, '');
+                } else {
+                    html = html.replace('<head>', '<head>\n<script>window.MEGARE_DEV = true;</script>');
                 }
-            },
-            writeBundle({ dir }) {
-                const html = readFileSync('index.html', 'utf8');
-                for (const [, script] of html.matchAll(/<script src="(src\/[^"?]+\.js)(?:\?[^"]*)?" defer>/g)) {
-                    cpSync(script, join(dir, script));
+                if (context.server) return html;
+                scripts = [];
+                return html.replace(/<script src="(src\/[^"?]+\.js)(?:\?[^"]*)?" defer>/g, (tag, file) => {
+                    scripts.push(file);
+                    return tag.replace('<script ', '<script vite-ignore ');
+                });
+            }
+        },
+        writeBundle({ dir }) {
+            mkdirSync(join(dir, 'src'), { recursive: true });
+            for (const file of scripts) {
+                let code = readFileSync(file, 'utf8');
+                if (!developerTools) {
+                    code = code.replace(/^[ \t]*\/\/ @dev\r?\n[\s\S]*?^[ \t]*\/\/ @enddev\r?\n/gm, '');
+                    // Each timed phase is a plain zero-argument call in the release loop.
+                    code = code.replace(/_measureGamePhase\('\w+', ([\w.]+)\);/g, '$1();');
+                    if (/@(?:end)?dev\b|_measureGamePhase/.test(code)) {
+                        throw new Error(`Unresolved development code in ${file}`);
+                    }
                 }
-                // Runtime paths include random covers, atlas names and audio tracks.
-                for (const folder of ['pictures', 'music']) {
-                    cpSync(folder, join(dir, folder), { recursive: true });
-                }
+                writeFileSync(join(dir, file), code);
+            }
+            for (const folder of ['pictures', 'music']) {
+                cpSync(folder, join(dir, folder), { recursive: true });
             }
         }
-    ]
-});
+    };
+}
+
+export default defineConfig(({ command, mode }) => ({
+    base: '/',
+    appType: 'mpa',
+    server: { headers: { 'Cache-Control': 'no-store' } },
+    preview: { headers: { 'Cache-Control': 'no-store' } },
+    build: {
+        target: ['chrome111', 'edge111', 'safari17', 'ios17'],
+        license: true
+    },
+    plugins: [vue(), classicAssets(command === 'serve' || mode === 'beta')]
+}));

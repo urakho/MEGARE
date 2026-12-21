@@ -628,9 +628,10 @@
     </div>
 </div>
 
+<!-- @dev -->
 <!-- Command modal (hidden by default) -->
 <div id="commandModal" class="modal-overlay">
-    <div class="modal-box">
+    <div class="modal-box" style="background:#141c28;">
         <h2 class="modal-title">Командная строка</h2>
         <p style="text-align:center; margin-bottom:15px;">Введите команду, начинающуюся с /</p>
         <input type="text" id="commandInput" placeholder="/cash 100" style="width:100%; padding:10px; margin-bottom:15px; background:rgba(0,0,0,0.8); color:white; border:1px solid #fff; border-radius:4px; font-size:16px;">
@@ -651,19 +652,9 @@
         </div>
     </div>
 </div>
+<!-- @enddev -->
 
-<!-- News modal -->
-<div id="newsModal" class="modal-overlay compact-dialog" style="display:none; z-index:220;">
-    <div class="modal-box">
-        <h2 class="modal-title"><span class="menu-art menu-art--news" aria-hidden="true"></span> Новости</h2>
-        <div id="newsContent" class="dialog-scroll">
-            <!-- News items are populated dynamically from src/news.js -->
-        </div>
-        <div class="dialog-close-footer" style="text-align:center; margin-top:12px;">
-            <button id="newsClose" class="btn btn-secondary" data-dialog-close>Закрыть</button>
-        </div>
-    </div>
-</div>
+<div id="newsApp" data-keep-emoji></div>
 
 <!-- Result overlay (win / lose) using standard modal styles -->
 <div id="resultOverlay" class="modal-overlay" style="z-index: 150;">
@@ -1139,7 +1130,9 @@
 <script src="src/pause-menu.js" defer></script>
 <script src="src/terrain.js?v=3.5.14" defer></script>
 <script src="src/mode-map.js" defer></script>
+<!-- @dev -->
 <script src="src/admin.js" defer></script>
+<!-- @enddev -->
 <script src="src/container-art.js?v=2" defer></script>
 <script src="src/profile-background-art.js?v=2" defer></script>
 <script src="src/title-art.js" defer></script>
@@ -1155,7 +1148,6 @@
 <script src="src/league-rewards.js?v=3" defer></script>
 <script src="src/physics.js?v=3.3.5" defer></script>
 <script src="src/bot.js?v=3.8.3" defer></script>
-<script src="src/news.js?v=3.82" defer></script>
 <script src="src/win-lose.js?v=2" defer></script>
 <script src="src/mapeditor.js?v=3.5.4" defer></script>
 
@@ -1207,4 +1199,6 @@
 </script>
 
 <script src="src/ui-icons.js?v=2" defer></script>
+<script type="module" src="/src/app.js"></script>
+</body>
 </html>

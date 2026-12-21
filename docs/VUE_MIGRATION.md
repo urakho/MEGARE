@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). [Stage 0](../plans/STAGE_0_BASELINE.md) serves the [classic game](ARCHITECTURE.md) through Vite locally. The [roadmap](ROADMAP.md) covers the Vue pilot, hosting and device verification still ahead.
+**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch runs the Vue news pilot. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
 
 ## What changes for the player?
 
@@ -67,8 +67,8 @@ Move result side effects before replacing the dialog. For example, the current s
 **First working slice** — a production build of the existing game with the news dialog owned by Vue. It tests packaging, component state, event ownership, styling and disposal without changing battle rules or saves.
 
 1. Stage 0 uses the pinned [npm dependencies](../package.json), a lockfile and a [module-format Vite config](../vite.config.mjs) with the Vue plugin. Keep CommonJS test loading intact. Git ignores `node_modules/` and `dist/`.
-2. Use the 24 deferred scripts in [the current entry page](../index.html) as the baseline. Preserve their relative order. Copy only the classic scripts still referenced by the pilot and the dynamically addressed assets they need. Keep one source of each file. Exclude the unused `profile-avatar-art.js` and avoid copying the repository root into the output.
-3. Add a separate Vue mount point for the news UI. Keep the old startup and game canvas outside it. Move `newsData` and its presentation together, drop the classic `news.js` tag from the pilot and connect the existing badge once. Check that the build no longer runs the [legacy dialog handlers](../src/news.js). Preserve formatting of trusted release notes. Render imported map and profile text as text.
+2. Stage 0 recorded 24 deferred scripts. The build preserves the relative order of the remaining classic scripts and copies their dynamic assets. The unused `profile-avatar-art.js` stays outside the build.
+3. The news component mounts separately from game startup and the canvas. It imports [release data](../src/news.js), binds the existing badge once and uses memory history. Imported map and profile text remain separate from the trusted news markup.
 4. Exclude the Vue subtree from `ui-icons.js` text replacement, modal scans and close-button injection. Reuse the existing stylesheet initially. Check desktop, touch, focus return, repeated opening/closing and menu animation in the built app. The old game stays in `main` on GitHub Pages; this migration branch does not deploy to Pages.
 5. Move the next screen only after its legacy listeners, cached DOM references and direct writes have an explicit replacement. Remove temporary globals as each last caller moves. Finish with one Vue root and one game startup path.
 
@@ -86,7 +86,7 @@ Simply changing script tags to `type="module"` changes scope and strictness. Top
 
 The public page loads [admin.js](../src/admin.js) with `ADMIN_ENABLED = 'on'`. In the unobstructed main menu, [main.js](../src/main.js) accepts either the A, D, M, I, N key sequence or five touch taps on the title, at most two seconds apart. The `/meg on` command opens a warning. Confirming it calls `localStorage.clear()`, writes a fresh profile and reloads. Never reuse that operation for save recovery.
 
-Decision D4 puts the console, entry gestures, `godMode`, maintenance panel, performance profiler and the disabled AI debug path behind one development flag. A test/beta build may enable it; the clean `npm run build` release build has no flag and none of that code. Setting `ADMIN_ENABLED` to `'off'` disables the entry points but leaves the command code in the file, so the release build must omit the script, dialog and shortcut logic together. Preserve normal controls in the shared keyboard handler. Check both builds and the behavior covered by [admin-tank.test.js](../tests/admin-tank.test.js). The plan's [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry) lists each module.
+Stage 1 implements D4 with a build-time filter for the console, entry gestures, `godMode`, maintenance and performance instrumentation. Dev and beta retain those tools. The unused AI debug drawing path was removed. See the [build commands](DEVELOPMENT.md#run-the-game) and the [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry).
 
 ## Save continuity before any public move
 
@@ -113,7 +113,7 @@ Keep the existing storage format initially. Consider IndexedDB only if measured 
 
 ## Build and hosting
 
-**Local build available.** Run `npm ci` and `npm run build`, then serve `dist/` with `npm run preview`. Use `npm run dev` for source changes. Direct-file launch is retired (D2). The stage 0 output still includes the developer tools needed for comparison. Apply D4 in stage 1 before any release.
+**Local builds.** Run `npm ci` and `npm run build`, then serve the release with `npm run preview`. Use `npm run dev` for source changes and `npm run build:beta` for a local preview with developer tools.
 
 | Target | Base and entry | Publication and navigation |
 | --- | --- | --- |

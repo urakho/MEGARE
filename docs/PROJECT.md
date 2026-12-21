@@ -49,7 +49,7 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
 - Most navigation stays in the same document. Some exits and profile operations reload it. Touch controls and mobile display hints are present. The game has no managed offline download or full-profile transfer feature.
 
-The browser still loads classic scripts from [index.html](../index.html). Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router are installed for the first pilot. The game has no mounted Vue components, multiplayer transport, desktop packaging or separate game server.
+The browser still loads classic scripts from [index.html](../index.html). Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router render the news dialog at an isolated mount. Gameplay and the remaining menus use the classic scripts.
 
 ## Repository layout
 

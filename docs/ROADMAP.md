@@ -4,10 +4,10 @@
 
 | Status | Scope |
 | --- | --- |
-| Running today | One HTML page, classic JavaScript, Canvas 2D, DOM menus, local profiles and maps, browser audio, bot battles and GitHub Pages publication from `main`. The migration branch has a [local Vite build and desktop measurements](../plans/STAGE_0_BASELINE.md). See [Architecture](ARCHITECTURE.md). |
+| Running today | One HTML page, classic JavaScript, Canvas 2D, DOM menus, local profiles and maps, browser audio, bot battles and GitHub Pages publication from `main`. The migration branch adds the Vue news dialog, release and beta builds, and [desktop baseline measurements](../plans/STAGE_0_BASELINE.md). See [Architecture](ARCHITECTURE.md). |
 | Requested direction | Move the interface to a Vue SPA. Support installation as a web app on iOS and Android in a later PWA release. Preserve the playable game, progression and map compatibility. |
 | Approved approach | Vue 3 and Vue Router from the first Vue mount in stage 1, JavaScript, Vite, incremental ES modules and a persistent Canvas game loop. A Render Static Site at `megare.epicvales.online` (EpicVales Studio), built from the repository root with manual deploys, replaces GitHub Pages as the target; the old game stays in `main`. See [Vue migration](VUE_MIGRATION.md) and the [decision register](../plans/VUE_MIGRATION_SPEC.md#2-approved-decisions-and-remaining-details). |
-| Open | Physical device verification of browser targets, the router URL mode (default: memory or hash history), performance limits after stage 0 measurements, the Render branch setting and release dates. |
+| Open | Physical device verification of browser targets, the URL mode for later screens (the pilot uses memory history), performance limits after stage 0 measurements, the Render branch setting and release dates. |
 
 The [technical specification](../plans/VUE_MIGRATION_SPEC.md) records decisions D1–D8 and acceptance for these milestones. The [implementation plan](../plans/VUE_MIGRATION_PLAN.md) breaks each one into ordered tasks, checks and rollback steps. No release dates or deployments have been approved.
 
@@ -16,7 +16,7 @@ The [technical specification](../plans/VUE_MIGRATION_SPEC.md) records decisions 
 | Stage | Deliverable | Evidence needed to proceed |
 | --- | --- | --- |
 | 0. Establish a baseline | Local build, portable tests, synthetic saves, maps and browser captures are [recorded](../plans/STAGE_0_BASELINE.md). | Both LF and CRLF runs passed 409 cases. Complete physical phone measurements and obtain owner approval of performance limits under Q2. |
-| 1. Build a pilot | Produce a static build with the original loop and one Vue news dialog. Keep the current GitHub Pages release unchanged. | A clean checkout builds. The built app works at the approved `/` base. Repeated dialog use leaves one handler per action and no extra main loop. Check the output contains no developer tooling and no development data. |
+| 1. Build a pilot | The release build runs the Vue news dialog alongside the original game loop. Dev and beta builds retain developer tools. | [Stage 1 verification](../plans/VUE_MIGRATION_PLAN.md#stage-1-verification) records clean builds, LF/CRLF tests, desktop and emulated-touch journeys, and startup timings. |
 | 2. Protect player data | Isolate profile, settings and map writes. Introduce a versioned local backup and restore path in the migrated app. | Restore legacy and current data on a separate origin. Verify inactive slots, purchases, queues, cosmetics, triggers, drafts and settings. Run the [restore checks](VUE_MIGRATION.md#restore-checks) for failed imports and stale tabs. |
 | 3. Separate game and UI effects | Add explicit session lifecycle, screen transitions, changed HUD values and one-time result handling. Retain current update order and Canvas drawing. | Standard and custom start, pause, both restart paths, trial restoration, training, results and menu exhibition pass. Reopening a result cannot award twice. |
 | 4. Complete the Vue SPA | Move screens in small steps, replace remaining reload-based navigation and retire superseded global handlers. | Profile creation, switching and deletion, shops, rewards, editor and battle flows work without document reload. No stale input, detached previews or leaked state between profiles. Compare to stage 0. |

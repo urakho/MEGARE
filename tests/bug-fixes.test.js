@@ -53,7 +53,7 @@ function section(source, first, last) {
 test('mobile close buttons invoke each menu’s existing close action', () => {
     const actions = {
         modeModal: 'modeCancel', settingsModal: 'settingsCancel', characterModal: 'characterCancel',
-        shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad', newsModal: 'newsClose',
+        shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad',
         gameInfoModal: 'gameInfoCloseBtn', profilesModal: 'profilesCloseBtn', profileEditModal: 'profileEditCancel',
         meMapsModal: 'meMapsClose', achievementsModal: 'achievementsModalClose',
         tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',

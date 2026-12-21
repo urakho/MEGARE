@@ -1,11 +1,12 @@
 ﻿// physics.js  collision detection, explosions, particles, shooting, movement
 
-// Apply damage with god mode multiplier if enabled
 function applyPlayerDamage(damage) {
     if (typeof GameTerrain !== 'undefined' && typeof tank !== 'undefined') damage *= GameTerrain.truffleBoost?.(tank) ?? 1;
+    // @dev
     if (typeof godMode !== 'undefined' && godMode) {
         return damage * 1000; // Massive damage in god mode
     }
+    // @enddev
     return damage;
 }
 
@@ -3104,7 +3105,9 @@ function updateSpecialProjectiles() {
                 spawnExplosion(proj.x, proj.y, proj.explosionRadius, 'blast');
                 if (typeof applyDamage === 'function') {
                     let explosionDamage = proj.damage;
+                    // @dev
                     if (typeof godMode !== 'undefined' && godMode) explosionDamage = explosionDamage * 1000;
+                    // @enddev
                     const previousHp = tank.hp;
                     applyDamage(proj.x, proj.y, proj.explosionRadius, explosionDamage, proj.team, proj.sourceUnit);
                     recordBuratinoImmersion(previousHp, proj.team);
@@ -3116,7 +3119,9 @@ function updateSpecialProjectiles() {
                         const dist = Math.sqrt(dx*dx + dy*dy);
                         if (dist < proj.explosionRadius) {
                             let dmg = proj.damage * (1 - dist / proj.explosionRadius);
+                            // @dev
                             if (typeof godMode !== 'undefined' && godMode) dmg = dmg * 1000;
+                            // @enddev
                             e.hp -= dmg;
                             if (e.hp < 0) e.hp = 0;
                         }

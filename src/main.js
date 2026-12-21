@@ -31,8 +31,10 @@ window.addEventListener('resize', resizeGameCanvas);
 let worldWidth = DISPLAY_W, worldHeight = DISPLAY_H;
 
 // Command input element
+// @dev
 const commandInput = document.getElementById('commandInput');
 const commandModal = document.getElementById('commandModal');
+// @enddev
 
 // Глобальное состояние
 const keys = {};
@@ -101,8 +103,6 @@ let globalPathBudget = 0;
 let allyPathReserve = 0;
 const MAX_PATH_BUDGET = 2; // max A* searches per frame
 const MAX_PATH_BUDGET_ONEVSALL = 1; // reduced for one vs all mode
-// Показать отладочные линии AI (true — показать отладочные трассы)
-const SHOW_AI_DEBUG = false;
 
 // Навигационная сетка для A* (перестраивается при перемещении ящиков)
 let navGrid = null;
@@ -114,8 +114,10 @@ let navNeedsRebuild = true;
 // Boss Fight mode: active meteors array
 let bossMeteors = [];
 
+// @dev
 // God mode: makes tank invincible with 100000 HP and 1000 damage
 let godMode = false;
+// @enddev
 
 // Глобальная перезарядка в тиках (1 тик = 1/60s)
 const FIRE_COOLDOWN = 20; // ~333ms at 60fps
@@ -492,7 +494,6 @@ function awardVictoryTrophies(mode, bonus = false) {
 let gems = parseInt(localStorage.getItem('tankGems')) || 0;
 // Новая валюта: детали (пока недоступны в наградах)
 let parts = parseInt(localStorage.getItem('tankParts')) || 0;
-// Developer commands unlock flag — managed by src/admin.js (devCommandsUnlocked is declared there)
 
 // ─── Tank characteristic upgrades ────────────────────────────────────────────
 // Structure: { [tankType]: { hp: 0-3, dmg: 0-3, spd: 0-3 } }
@@ -913,7 +914,6 @@ let tankType = localStorage.getItem('tankSelected') || 'normal';
 // - Anti-cheat visual effects (glitch overlay, falling text, scanlines, screen shake, brightness flicker)
 // - Anti-cheat audio (idiotMusic playback and replay logic)
 // - Anti-cheat punishment (progress wipe, localStorage clear)
-// - Dev command gating logic (processDevCommand anti-cheat check)
 // - Warning modal event listeners
 
 // Placeholder for structure - removed code used to be here (lines 234-464)
@@ -1348,13 +1348,14 @@ setTankHP(tankType);
 setTankSpeed(tankType);
 
 // Слушатели событий
+// @dev
 const adminShortcutKeys = ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'];
 let adminShortcutIndex = 0;
 let adminTitleTaps = 0;
 let lastAdminTitleTap = 0;
 function canOpenAdminCommands() {
     return gameState === 'menu' && mainMenu && getComputedStyle(mainMenu).display !== 'none' &&
-        typeof ADMIN_ENABLED !== 'undefined' && ADMIN_ENABLED === 'on' &&
+        window.MEGARE_DEV &&
         !Array.from(document.querySelectorAll('.modal-overlay')).some(modal =>
             modal !== mainMenu && getComputedStyle(modal).display !== 'none');
 }
@@ -1373,18 +1374,24 @@ if (adminTitle) adminTitle.addEventListener('pointerup', (e) => {
     const now = Date.now();
     adminTitleTaps = now - lastAdminTitleTap <= 2000 ? adminTitleTaps + 1 : 1;
     lastAdminTitleTap = now;
+});
+// Open after the touch click has a target so it cannot dismiss the new overlay.
+if (adminTitle) adminTitle.addEventListener('click', () => {
     if (adminTitleTaps === 5) {
         adminTitleTaps = 0;
-        openAdminCommands();
+        if (Date.now() - lastAdminTitleTap <= 2000 && canOpenAdminCommands()) openAdminCommands();
     }
 });
+// @enddev
 window.onkeydown = (e) => {
     // Не регистрировать клавишу если зажаты модификаторы (Ctrl, Cmd) или если фокус на командном вводе
-    const commandModalVisible = !!commandModal && getComputedStyle(commandModal).display !== 'none';
-    if (e.ctrlKey || e.metaKey || (document.activeElement === commandInput && commandModalVisible)) {
-        adminShortcutIndex = 0;
-        return;
-    }
+    // @dev
+    const editingCommand = commandModal && document.activeElement === commandInput &&
+        getComputedStyle(commandModal).display !== 'none';
+    if (e.ctrlKey || e.metaKey || editingCommand) adminShortcutIndex = 0;
+    if (editingCommand) return;
+    // @enddev
+    if (e.ctrlKey || e.metaKey) return;
     keys[e.code] = true;
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
     // V + Alt для открытия информации о версии
@@ -1394,6 +1401,7 @@ window.onkeydown = (e) => {
             versionModal.style.display = 'flex';
         }
     }
+    // @dev
     if (canOpenAdminCommands()) {
         if (!e.repeat) {
             adminShortcutIndex = e.code === adminShortcutKeys[adminShortcutIndex] ? adminShortcutIndex + 1 : (e.code === 'KeyA' ? 1 : 0);
@@ -1405,6 +1413,7 @@ window.onkeydown = (e) => {
     } else {
         adminShortcutIndex = 0;
     }
+    // @enddev
     // F5 to return to main menu
     if (e.code === 'F5') {
         e.preventDefault();
@@ -1415,7 +1424,9 @@ window.onkeyup = (e) => {
     keys[e.code] = false;
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
 };
+// @dev
 window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps = 0; });
+// @enddev
 
 // ========================
 // SETTINGS
@@ -1548,8 +1559,11 @@ window.offlineMode = localStorage.getItem('settingOffline') === 'true';
             // Hide other overlays except settings modal so user can still change settings
             const overlays = document.querySelectorAll('.modal-overlay');
             overlays.forEach(o => {
-                if (!o.id) return;
-                if (o.id === 'mainMenu' || o.id === 'settingsModal' || o.id === '_megWipeOverlay') return;
+                if (!o.id || o.id === 'newsModal') return;
+                // @dev
+                if (o.id === '_megWipeOverlay') return;
+                // @enddev
+                if (o.id === 'mainMenu' || o.id === 'settingsModal') return;
                 o.style.display = 'none';
             });
             const trainingExitBtn = document.getElementById('trainingExitBtn');
@@ -1669,6 +1683,7 @@ function _retryMusicAfterInteraction(event) {
 document.addEventListener('pointerdown', _retryMusicAfterInteraction, true);
 document.addEventListener('keydown', _retryMusicAfterInteraction, true);
 
+// @dev
 // Opt-in measurements for diagnosing real battles without per-frame logging.
 let _gamePerformanceStats = null;
 function _measureGamePhase(name, action) {
@@ -1694,6 +1709,7 @@ window.stopGamePerformanceProfile = () => {
         maxMs: phase.maxMs
     }]));
 };
+// @enddev
 
 // ========================
 // MOBILE CONTROLS
@@ -2096,7 +2112,6 @@ window.addEventListener('wheel', (e) => {
     tank.turretAngle += e.deltaY * 0.0015;
 });
 
-// Command input keydown is handled in src/admin.js
 
 // Preview canvas drawing
 const previewCanvas = document.getElementById('previewCanvas');
@@ -2214,8 +2229,10 @@ function prepareBattle(mode) {
     window.currentTerrain = mode === 'bossfight' ? 'lava' : GameTerrain.randomType();
     GameTerrain.resetBattle();
 
+    // @dev
     if (commandInput) commandInput.blur();
     if (commandModal) commandModal.style.display = 'none';
+    // @enddev
 
     // Security check: if selected tank is not owned, reset to normal
     // Skip for trial/training — those modes are meant to test any tank
@@ -2245,12 +2262,14 @@ function prepareBattle(mode) {
     tank.turretAngle = 0; setTankHP(tankType); setTankSpeed(tankType); resetTankBattleEffects(tank); tank.team = 0; tank.moveCooldown = 0; tank.artilleryMode = false; tank.artilleryTimer = 0; enemies = []; allies = []; bullets = []; flames = []; particles = []; objects = []; soundWaves = []; illusions = []; electricRays = []; novaZones = []; playerDrones = []; enemyDrones = []; medicalZones = []; buratinoBarrages = []; musicalSoundWaves = []; mines = []; kamikazeGhosts = []; tank.robotDroneCooldown = 0; tank.isAutopilotActive = false; tank.autoPilotTimer = 0; tank.autoPilotCooldown = 0; tank.kamikazeUltActive = false; tank.kamikazeUltCooldown = 0; tank.kamikazeInvincible = false; tank.kamikazeInvincibleTimer = 0; tank.kamikazeDashTimer = 0; tank.egyptianSwarmActive = false; tank.egyptianSwarmTimer = 0; tank.egyptianSwarmCooldown = 0; tank.burovoyUltCooldown = 0; tank.burovoyBurrowActive = false; tank.burovoyBurrowTimer = 0; tank.burovoyBurrowDuration = 180;
     bossMeteors = [];
     
+    // @dev
     // Apply god mode if enabled
     if (godMode) {
         tank.hp = 100000;
         tank.maxHp = 100000;
         console.log('✓ God mode applied: 100000 HP');
     }
+    // @enddev
     
     // Reset all effects
     tank.paralyzed = false;
@@ -2543,7 +2562,9 @@ window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns,
     bossMeteors = [];
     tank.robotDroneCooldown = 0;
 
+    // @dev
     if (godMode) { tank.hp = 100000; tank.maxHp = 100000; }
+    // @enddev
 
     tank.paralyzed = false; tank.paralyzedTime = 0; tank.frozenEffect = 0; tank.iceSlowed = false; tank.iceSlowedTime = 0;
     tank.confused = 0; tank.sandCurseTimer = 0; tank.sandBlindTimer = 0; tank.sandNoShootTimer = 0; tank.mirrorShieldActive = false; tank.mirrorShieldTimer = 0; tank.mirrorShieldCooldown = 0;
@@ -2990,7 +3011,6 @@ if (shopTabBtns.length) {
 
 if (closeTrophyRoad) closeTrophyRoad.addEventListener('click', () => { if (trophyRoadModal) trophyRoadModal.style.display = 'none'; });
 
-// Command modal handlers (commandExecute/commandCancel/helpClose) are wired in src/admin.js
 
 // Duel mode handler
 const modeDuel = document.getElementById('modeDuel');
@@ -3000,7 +3020,6 @@ if (modeDuel) modeDuel.addEventListener('click', () => startGame('duel'));
 const modeBossFight = document.getElementById('modeBossFight');
 if (modeBossFight) modeBossFight.addEventListener('click', () => startGame('bossfight'));
 
-// processDevCommand and all modal event handlers are in src/admin.js
 
 // Win/lose overlay moved to src/win-lose.js
 // See src/win-lose.js for the result UI, messages and helper
@@ -8022,7 +8041,7 @@ if (profileEditCancel) profileEditCancel.addEventListener('click', () => {
 // Avatar buy panel
 // ── Mobile modal close buttons (X) ─────────────────────────────────────────────
 function _initMobileCloseButtons() {
-    const excludeModals = ['mainMenu', 'mapEditorModal', 'containerFlowModal'];
+    const excludeModals = ['mainMenu', 'mapEditorModal', 'containerFlowModal', 'newsModal'];
     const closeActions = {
         tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',
         meConfirmOverlay: 'meConfirmNo'
