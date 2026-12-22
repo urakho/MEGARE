@@ -5,33 +5,6 @@
 // ── Pause menu ────────────────────────────────────────────────────────────────
 
 (function () {
-    // Inject pause-menu HTML into the page
-    const pauseHTML = `
-<div id="pauseMenu" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
-    <div class="pause-panel">
-        <div class="pause-panel-header">
-            <div class="pause-badge" aria-hidden="true"><span></span><span></span></div>
-            <div class="pause-heading">
-                <div class="pause-eyebrow">MEGARE <span>•</span> БОЙ</div>
-                <h2 id="pauseTitle">ПАУЗА</h2>
-                <p>Бой приостановлен</p>
-            </div>
-        </div>
-        <div class="pause-actions">
-            <button id="pauseResumeBtn" type="button" class="pause-action pause-resume"><span class="pause-action-icon" aria-hidden="true">▶</span><span>Продолжить</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-            <button id="pauseRestartBtn" type="button" class="pause-action pause-restart"><span class="pause-action-icon" aria-hidden="true">🔄</span><span>Перезапустить</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-            <button id="pauseMenuBtn" type="button" class="pause-action pause-exit"><span class="pause-action-icon" aria-hidden="true">🏠</span><span>Главное меню</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-        </div>
-        <div class="pause-footer"><span>Нажми <kbd>ESC</kbd>, чтобы продолжить</span><span class="pause-footer-stripes" aria-hidden="true"></span></div>
-    </div>
-</div>`;
-
-    document.body.insertAdjacentHTML('beforeend', pauseHTML);
-
-    const pauseMenu  = document.getElementById('pauseMenu');
-    const resumeBtn  = document.getElementById('pauseResumeBtn');
-    const restartBtn = document.getElementById('pauseRestartBtn');
-    const toMenuBtn  = document.getElementById('pauseMenuBtn');
 
     let paused = false;
     let pausedAt = 0;
@@ -43,15 +16,14 @@
 
     // Show / hide helpers
     function openPause() {
-        if (!pauseMenu || paused) return;
+        if (paused) return;
         paused = true;
         pausedAt = Date.now();
         clearPressedKeys();
-        pauseMenu.style.display = 'flex';
+        gameView.paused = true;
     }
 
     function closePause() {
-        if (!pauseMenu) return;
         if (paused) {
             const pauseDuration = Date.now() - pausedAt;
             if (typeof gameStartTime !== 'undefined' && gameStartTime != null) gameStartTime += pauseDuration;
@@ -69,32 +41,20 @@
         paused = false;
         pausedAt = 0;
         clearPressedKeys();
-        pauseMenu.style.display = 'none';
+        gameView.paused = false;
     }
 
-    // Resume
-    if (resumeBtn) resumeBtn.addEventListener('click', closePause);
-
-    restartBtn?.addEventListener('click', () => window.restartBattle(battleSessionId));
-    toMenuBtn?.addEventListener('click', () => {
-        if (window.gameSession?.blocked) return;
-        closePause();
-        window.goToMenuNoReload();
-    });
 
     // Keyboard: Escape toggles pause (only during gameplay)
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || window.gameSession?.blocked || window.GameLoading?.preparing) return;
+        if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || gameSession?.blocked || window.GameLoading?.preparing) return;
         if (typeof gameState !== 'undefined' && gameState !== 'playing') return;
-        const mainMenu = document.getElementById('mainMenu');
-        const mainVisible = mainMenu && mainMenu.style.display !== 'none';
-        if (mainVisible) return; // Don't intercept Escape on main menu
         if (paused) {
             closePause();
         } else {
             openPause();
         }
-    });
+    }, { signal: gameSession.signal });
 
     // Expose globally so other scripts can trigger pause
     window.openPauseMenu  = openPause;

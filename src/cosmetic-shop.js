@@ -198,82 +198,51 @@
         }
     }
     function render(justRevealed = -1) {
-        const grid = document.getElementById('cosmeticShopOffers');
-        if (!grid || !state) return;
-        grid.innerHTML = '';
+        if (!state) return;
         renderedOwnership = ownershipKey();
-        state.offers.forEach((offer, index) => {
-            if (offer && (offer.purchased || owned(offer))) return;
-            const card = document.createElement('div');
-            card.className = 'cosmetic-offer';
-            if (index >= shown) {
-                card.classList.add('cosmetic-offer--hidden');
-                if (index === shown) card.classList.add('cosmetic-offer--next');
-                card.textContent = '?';
-            } else if (!offer) {
-                card.classList.add('cosmetic-offer--empty');
-                card.textContent = 'Все предметы открыты';
-            } else {
-                const category = categories.find(item => item.type === offer.type);
-                const status = owned(offer) ? 'Получено' : offerPrice(offer);
-                card.classList.add('cosmetic-offer--' + offer.type);
-                if (index === justRevealed) card.classList.add('cosmetic-offer--arrive');
-                card.innerHTML = (owned(offer) ? '' : offerBadge(offer)) + '<span class="cosmetic-offer-art">' + preview(offer, 64) + '</span><strong>' + escapeHtml(nameOf(offer)) + '</strong><span class="cosmetic-offer-rarity">' + category.label + '</span><span class="cosmetic-offer-price">' + status + '</span>';
-                card.onclick = () => openItem(index);
-                card.tabIndex = 0;
-                card.setAttribute('role', 'button');
-                card.onkeydown = event => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openItem(index); } };
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'btn btn-buy cosmetic-offer-buy';
-                button.textContent = owned(offer) ? 'Получено' : offer.discount === 100 ? 'Забрать' : 'Купить';
-                button.disabled = owned(offer) || !state.revealed;
-                button.onclick = event => { event.stopPropagation(); openItem(index); };
-                card.appendChild(button);
-            }
-            grid.appendChild(card);
+        gameView.offers = state.offers.flatMap((offer, index) => {
+            if (offer && (offer.purchased || owned(offer))) return [];
+            if (index >= shown) return [{ index, hidden: true, next: index === shown }];
+            if (!offer) return [{ index, empty: true }];
+            return [{
+                ...itemDetails(offer, 64), index, arriving: index === justRevealed,
+                badge: offerBadge(offer), price: offerPrice(offer)
+            }];
         });
+        if (gameView.cosmetic && !gameView.cosmetic.success && state.revealed) {
+            gameView.cosmetic = { ...gameView.cosmetic, disabled: false };
+        }
+    }
+    function itemDetails(offer, size) {
+        return {
+            type: offer.type, name: nameOf(offer), art: preview(offer, size),
+            rarity: categories.find(item => item.type === offer.type).label,
+            disabled: !state.revealed, action: offer.discount === 100 ? 'Забрать' : 'Купить'
+        };
     }
     function closeItem() {
-        const modal = document.getElementById('cosmeticItemModal');
-        if (modal) modal.style.display = 'none';
+        gameView.cosmetic = null;
         selected = -1;
     }
     function openItem(index) {
         const offer = state && state.offers[index];
         if (!offer || offer.purchased || owned(offer) || index >= shown) return;
         selected = index;
-        const modal = document.getElementById('cosmeticItemModal');
-        const box = document.getElementById('cosmeticItemBox');
-        if (!modal) return;
-        const category = categories.find(item => item.type === offer.type);
-        if (box) box.dataset.itemType = offer.type;
-        document.getElementById('cosmeticItemTitle').textContent = offer.discount === 100 ? 'ЗАБРАТЬ ПОДАРОК?' : 'КУПИТЬ ПРЕДМЕТ?';
-        document.getElementById('cosmeticItemArt').innerHTML = preview(offer, 140);
-        document.getElementById('cosmeticItemName').textContent = nameOf(offer);
-        document.getElementById('cosmeticItemRarity').textContent = category.label;
-        document.getElementById('cosmeticItemPrice').innerHTML = offerBadge(offer) + ' ' + offerPrice(offer);
-        const button = document.getElementById('cosmeticItemBuy');
-        button.textContent = owned(offer) ? 'Получено' : offer.discount === 100 ? 'Забрать' : 'Купить';
-        button.disabled = owned(offer) || !state.revealed;
-        button.style.display = '';
-        button.onclick = buySelected;
-        const closeButton = document.getElementById('cosmeticItemClose');
-        closeButton.textContent = 'Отмена';
-        if (box) box.classList.remove('cosmetic-item-box--success');
-        modal.style.display = 'flex';
+        gameView.cosmetic = {
+            ...itemDetails(offer, 140),
+            title: offer.discount === 100 ? 'ЗАБРАТЬ ПОДАРОК?' : 'КУПИТЬ ПРЕДМЕТ?',
+            price: offerBadge(offer) + ' ' + offerPrice(offer), close: 'Отмена'
+        };
     }
     function buySelected() {
         const offer = state && state.offers[selected];
         const result = purchase(selected);
         if (result === 'ok') {
-            const box = document.getElementById('cosmeticItemBox');
-            const category = categories.find(item => item.type === offer.type);
-            document.getElementById('cosmeticItemTitle').textContent = offer.type === 'title' ? 'НОВОЕ ЗВАНИЕ!' : category.label.toUpperCase() + '!';
-            document.getElementById('cosmeticItemPrice').textContent = '';
-            document.getElementById('cosmeticItemBuy').style.display = 'none';
-            document.getElementById('cosmeticItemClose').textContent = 'Отлично';
-            if (box) box.classList.add('cosmetic-item-box--success');
+            const item = gameView.cosmetic;
+            gameView.cosmetic = {
+                ...item, success: true, price: '', close: 'Отлично',
+                title: offer.type === 'title' ? 'НОВОЕ ЗВАНИЕ!' : item.rarity.toUpperCase() + '!'
+            };
             selected = -1;
         }
         else if (result === 'insufficient') showNotification('Недостаточно монет!', '#e74c3c');
@@ -305,18 +274,15 @@
         const now = Date.now();
         if (!state || state.period !== periodAt(now)) { closeItem(); getState(now); begin(); }
         if (ownershipKey() !== renderedOwnership) { closeItem(); render(); updateBadge(); }
-        const timer = document.getElementById('cosmeticShopTimer');
-        if (timer) timer.textContent = 'Новые предложения через ' + formatRemaining(remainingAt(now));
+        gameView.shopTimer = 'Новые предложения через ' + formatRemaining(remainingAt(now));
     }
     function updateBadge() {
-        const badges = document.getElementById('cosmeticShopBadges');
-        if (!badges) return;
         if (!state || state.period !== periodAt(Date.now())) {
             getState();
             if (visible) { closeItem(); begin(); }
         }
         const available = state.offers.filter(offer => offer && !offer.purchased && !owned(offer));
-        badges.innerHTML = [100, 80, 50].filter(discount => available.some(offer => offer.discount === discount))
+        gameView.shopBadges = [100, 80, 50].filter(discount => available.some(offer => offer.discount === discount))
             .map(discount => offerBadge({ discount })).join('');
     }
     function showShop() {
@@ -349,9 +315,6 @@
         if (visible) { begin(); tick(); }
         updateBadge();
     }
-    const closeButton = document.getElementById('cosmeticItemClose');
-    if (closeButton) closeButton.onclick = closeItem;
-    const itemModal = document.getElementById('cosmeticItemModal');
-    if (itemModal) itemModal.onclick = event => { if (event.target === itemModal) closeItem(); };
-    window.CosmeticShop = { open, close, showShop, hideShop, refresh, getState, purchase, periodAt, remainingAt, formatRemaining };
+    window.CosmeticShop = { open, close, showShop, hideShop, openItem, closeItem, buySelected,
+        refresh, getState, purchase, periodAt, remainingAt, formatRemaining };
 })();

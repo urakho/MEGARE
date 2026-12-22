@@ -45,35 +45,31 @@ test('mech health display and war respawns use the actual maximum health', () =>
 });
 
 test('settings cancel restores previewed music and discards edits; save persists them', () => {
-    const ids = ['settingsBtn', 'settingsModal', 'settingsClose', 'settingsCancel', 'settingEffects', 'settingImmersion', 'settingMobile', 'settingMusicVolume', 'settingOffline'];
-    const elements = Object.fromEntries(ids.map(id => [id, {
-        style: {}, handlers: {}, addEventListener(event, handler) { this.handlers[event] = handler; }
-    }]));
+    const { settingsDraft } = require('../src/ui/settings.js');
     const gameStorage = storage();
-    const window = { effectsEnabled: true, immersionEnabled: false, deviceModeMobile: false, offlineMode: false, musicVolume: 0.5, dispatchEvent() {} };
+    const window = { effectsEnabled: true, immersionEnabled: false, deviceModeMobile: false, musicVolume: 0.5, dispatchEvent() {} };
     const tracks = Object.fromEntries(['menuMusic', 'fightMusic', 'duelMusic', 'exfightMusic', 'teamMusic', 'tankMusic'].map(id => [id, { volume: 0.5 }]));
     let updates = 0;
-    const context = vm.createContext({ window, gameStorage, document: { getElementById: id => elements[id] || null }, ...tracks, particles: [], updateMusic() { updates++; }, Event: class {} });
-    vm.runInContext(section(main, '(function initSettings()', '    // --- Offline helpers:'), context);
-    elements.settingsBtn.handlers.click();
-    elements.settingEffects.checked = false;
-    elements.settingMobile.checked = true;
-    elements.settingMusicVolume.value = '0';
-    elements.settingMusicVolume.handlers.input();
+    const context = vm.createContext({ window, gameStorage, document: { getElementById: () => null },
+        ...tracks, particles: [], updateMusic() { updates++; }, Event: class {}, syncTouchMode() {} });
+    vm.runInContext(section(main, 'function applyMusicVolume(', '    window.goToMenuNoReload ='), context);
+    const draft = settingsDraft(window, context.applyMusicVolume, context.applySettings);
+    draft.effects = false;
+    draft.mobile = true;
+    draft.preview(0);
     assert.equal(window.musicVolume, 0);
-    elements.settingsCancel.handlers.click();
+    draft.cancel();
     assert.equal(window.musicVolume, 0.5);
     assert.equal(tracks.menuMusic.volume, 0.5);
     assert.equal(window.effectsEnabled, true);
     assert.equal(gameStorage.getItem('settingMobile'), null);
-    assert.equal(elements.settingsModal.style.display, 'none');
-    elements.settingsBtn.handlers.click();
-    assert.equal(elements.settingEffects.checked, true);
-    assert.equal(elements.settingMobile.checked, false);
-    assert.equal(elements.settingMusicVolume.value, 50);
-    elements.settingMobile.checked = true;
-    elements.settingMusicVolume.value = '25';
-    elements.settingsClose.handlers.click();
+    const next = settingsDraft(window, context.applyMusicVolume, context.applySettings);
+    assert.equal(next.effects, true);
+    assert.equal(next.mobile, false);
+    assert.equal(next.volume, 0.5);
+    next.mobile = true;
+    next.preview(0.25);
+    next.save();
     assert.equal(gameStorage.getItem('settingMobile'), 'true');
     assert.equal(gameStorage.getItem('settingMusicVolume'), '0.25');
     assert.equal(window.musicVolume, 0.25);
@@ -98,13 +94,7 @@ test('tank titles are restored from trophies and saved for the active profile', 
     gameStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 7999, fire: 8000 }));
     gameStorage.setItem('playerTitleUnlocks', JSON.stringify(['shop-steel-storm']));
     const snapshots = [];
-    const elements = [];
-    const document = {
-        getElementById: id => id === 'profileEditTitleSection' ? elements[0] : null,
-        createElement: () => ({ style: {}, dataset: {}, children: [], appendChild(child) { this.children.push(child); } })
-    };
-    elements.push(document.createElement('div'));
-    const ctx = vm.createContext({ gameStorage, document, window: { saveActiveProfile() {
+    const ctx = vm.createContext({ gameStorage, window: { saveActiveProfile() {
         snapshots.push(gameStorage.getItem('playerTitleUnlocks'));
     } }, console, escapeHtml: value => value, showNotification() {} });
     vm.runInContext(section(main, 'const COSMETIC_SHOP_TITLES =', 'function _profilesLoad()'), ctx);
@@ -113,14 +103,13 @@ test('tank titles are restored from trophies and saved for the active profile', 
     assert.deepEqual(JSON.parse(snapshots[0]), ['shop-steel-storm', 'fire']);
 
     gameStorage.setItem('tankTrophiesData', JSON.stringify({ normal: 8000, fire: 8000 }));
-    vm.runInContext(section(main, 'function _buildTitleSelect()', '// Handle title selection'), ctx);
-    ctx._buildTitleSelect();
+    vm.runInContext(section(main, 'function profileTitleOptions()', 'function profileDraft('), ctx);
+    const cards = ctx.profileTitleOptions();
     assert.deepEqual(JSON.parse(gameStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire', 'normal']);
     assert.deepEqual(JSON.parse(snapshots.at(-1)), ['shop-steel-storm', 'fire', 'normal']);
-    const cards = elements[0].children[1].children;
-    assert.ok(cards.some(card => card.dataset.titleId === 'normal' && card.innerHTML.includes('Выживший')));
-    assert.ok(cards.some(card => card.dataset.titleId === 'fire' && card.innerHTML.includes('Испепелитель')));
-    assert.ok(cards.some(card => card.dataset.titleId === 'shop-steel-storm'));
+    assert.ok(cards.some(card => card.id === 'normal' && card.name.includes('Выживший')));
+    assert.ok(cards.some(card => card.id === 'fire' && card.name.includes('Испепелитель')));
+    assert.ok(cards.some(card => card.id === 'shop-steel-storm'));
 });
 
 test('profile avatar artwork resolves saved presets and special icons without changing their identifiers', () => {
@@ -250,57 +239,37 @@ test('legacy selected backgrounds migrate without losing resources or moving bet
 });
 
 test('background picker hides locked items and empty groups', () => {
-    const node = () => ({ children: [], attributes: {}, appendChild(child) { this.children.push(child); }, setAttribute(name, value) { this.attributes[name] = value; } });
-    const options = node();
-    const preview = {};
     const gameStorage = storage();
-    const ctx = vm.createContext({ gameStorage, _profileEditIdx: 0, document: {
-        getElementById: () => options, createElement: node, querySelector: () => preview
-    } });
+    const ctx = vm.createContext({ gameStorage });
     vm.runInContext(section(main, 'const CONTAINER_ORDINARY_BACKGROUNDS =', 'function weightedContainerChoice'), ctx);
     vm.runInContext(section(main, 'const PROFILE_BACKGROUNDS =', 'function renderProfilesList()'), ctx);
-    vm.runInContext(section(main, 'let _profileEditBackground =', 'function openProfileEditModal'), ctx);
-    ctx._buildProfileBackgroundOptions();
-    assert.deepEqual(options.children.map(group => group.children[0].textContent), ['Обычные']);
-    const ordinary = options.children[0].children[1].children;
-    assert.equal(ordinary.length, 1);
-    assert.equal(ordinary[0].attributes['aria-pressed'], 'true');
-    assert.equal(preview.className, 'profile-preview profile-bg--default');
-    options.children = [];
+    vm.runInContext(section(main, 'function profileBackgroundOptions(', 'function profileAvatarOptions('), ctx);
+    const defaults = ctx.profileBackgroundOptions(true);
+    assert.equal(defaults.length, 1);
+    assert.equal(defaults[0].items[0].name, 'default');
     gameStorage.setItem('tankBackgroundUnlocks', '["steel","arctic"]');
-    ctx._buildProfileBackgroundOptions();
-    assert.deepEqual(options.children.map(group => group.children[0].textContent), ['Обычные', 'Редкие']);
-    assert.equal(options.children[0].children[1].children.length, 2);
-    assert.equal(options.children[1].children[1].children[0].title, 'Сияние');
-    options.children = [];
-    ctx._profileEditIdx = -1;
-    ctx._buildProfileBackgroundOptions();
-    assert.equal(options.children.length, 1);
-    assert.equal(options.children[0].children[1].children.length, 1);
+    const groups = ctx.profileBackgroundOptions(true);
+    assert.deepEqual(Array.from(groups, group => group.label), ['Обычные', 'Редкие']);
+    assert.equal(groups[0].items.length, 2);
+    assert.equal(groups[1].items[0].title, 'Сияние');
+    assert.equal(ctx.profileBackgroundOptions(false).length, 1);
+    assert.equal(ctx.profileBackgroundOptions(false)[0].items.length, 1);
 });
 
 test('avatar picker shows only owned icons and omits empty tiers', () => {
-    const grid = { children: [], appendChild(child) { this.children.push(child); } };
-    const makeNode = () => ({ style: {}, dataset: {}, children: [], appendChild(child) { this.children.push(child); } });
-    const ctx = vm.createContext({ _profileEditIdx: 0, _profileEditAvatar: 'common',
+    const ctx = vm.createContext({
         PROFILE_AVATAR_TIERS: { common: ['common'], rare: ['rare'], unique: ['epic'], animated: ['animated'] },
-        _isAvatarUnlocked: av => av === 'rare', _getAvatarUnlocks: () => [], _getUnlockedSpecialIcons: () => [], profileAvatarMarkup: av => av,
-        document: { getElementById: () => grid, createElement: makeNode } });
-    vm.runInContext(section(main, 'function _buildAvatarGrid()', '// Build the title selection section'), ctx);
-    ctx._buildAvatarGrid();
-    assert.deepEqual(grid.children.filter(child => child.textContent).map(child => child.textContent), ['Обычные · бесплатно', 'Редкие · из ящиков']);
-    assert.deepEqual(grid.children.filter(child => child.children.length).map(row => row.children[0].dataset.av), ['common', 'rare']);
-    grid.children = [];
+        _isAvatarUnlocked: av => av === 'rare', _getAvatarUnlocks: () => [], _getUnlockedSpecialIcons: () => [] });
+    vm.runInContext(section(main, 'function profileAvatarOptions(', 'function profileAvatarColor('), ctx);
+    const groups = ctx.profileAvatarOptions(true);
+    assert.deepEqual(Array.from(groups, group => group.label), ['Обычные · бесплатно', 'Редкие · из ящиков']);
+    assert.deepEqual(Array.from(groups, group => group.items[0]), ['common', 'rare']);
     ctx._getAvatarUnlocks = () => ['tank-road:ice:750', 'league:1'];
     ctx._getUnlockedSpecialIcons = () => ['tank'];
-    ctx._buildAvatarGrid();
-    assert.equal(grid.children.filter(child => child.className === 'tank-road-avatar-heading').length, 1);
-    const specialRow = grid.children.find(child => child.className === 'tank-road-avatar-grid');
-    assert.deepEqual(specialRow.children.map(child => child.dataset.av), ['tank-road:ice:750', 'league:1', 'img:tank']);
-    grid.children = [];
-    ctx._profileEditIdx = -1;
-    ctx._buildAvatarGrid();
-    assert.equal(grid.children.filter(child => child.textContent).length, 1);
+    const special = ctx.profileAvatarOptions(true).filter(group => group.special);
+    assert.equal(special.length, 1);
+    assert.deepEqual([...special[0].items], ['tank-road:ice:750', 'league:1', 'img:tank']);
+    assert.equal(ctx.profileAvatarOptions(false).length, 1);
 });
 
 function containerContext(gameStorage) {
@@ -314,7 +283,8 @@ function containerContext(gameStorage) {
         openMiniContainer: () => { vm.runInContext('coins += 10', ctx); return { type: 'coins', amount: 10 }; }
     });
     vm.runInContext(section(main, 'const CONTAINER_TOKEN_PRICES =', 'let gems ='), ctx);
-    vm.runInContext(section(main, 'let containerDropTimers = [];', 'if (containerFlowPreview) containerFlowPreview.addEventListener'), ctx);
+    ctx.gameView = {};
+    vm.runInContext(section(main, 'let containerDropTimers = [];', 'function cancelContainer()'), ctx);
     vm.runInContext('animateContainerDrops = () => {}', ctx);
     return ctx;
 }
@@ -463,26 +433,22 @@ test('paid and free alpha openings have one guaranteed and four to seven regular
 
 test('promotions award once and retain their use on reload', () => {
     const gameStorage = storage();
-    const buttons = {};
-    const input = { value: '', addEventListener() {} };
-    const result = { innerHTML: '' };
     function setup() {
         const ctx = profileContext(gameStorage);
-        Object.assign(ctx, { achievementData: { claimed: {} }, saveAchievements() {}, updateCoinDisplay() {},
-            document: { getElementById: id => ({ promoActivateBtn: { addEventListener: (_, fn) => { buttons.activate = fn; } }, promoCodeInput: input, promoResult: result }[id]) } });
+        Object.assign(ctx, { achievementData: { claimed: {} }, saveAchievements() {}, updateCoinDisplay() {} });
         vm.runInContext(section(main, 'const _PROMO_CODES =', '// ────────────────────────────────────────────────────────────────────────────'), ctx);
         return ctx;
     }
     let ctx = setup();
-    input.value = 'EM5p7#89'; buttons.activate();
-    input.value = 'EM5p7#89'; buttons.activate();
+    assert.ok(ctx.activatePromo('EM5p7#89').ok);
+    assert.ok(!ctx.activatePromo('EM5p7#89').ok);
     assert.equal(vm.runInContext('tokens', ctx), 50);
     assert.equal(vm.runInContext('gems', ctx), 15);
-    input.value = 'ECONOMY2026'; buttons.activate();
+    assert.ok(ctx.activatePromo('ECONOMY2026').ok);
     assert.equal(vm.runInContext('tokens', ctx), 150);
     assert.equal(ctx.achievementData.claimed.icon_economy_veteran, true);
     ctx = setup();
-    input.value = 'ECONOMY2026'; buttons.activate();
+    assert.ok(!ctx.activatePromo('ECONOMY2026').ok);
     assert.equal(vm.runInContext('tokens', ctx), 150);
 });
 
@@ -507,8 +473,9 @@ test('standard victory awards trophies and tokens once, while trial and custom m
             gameStorage: { stageProfile: fn => fn(), getItem: () => null,
                 setItem: (_, value) => vehicleAwards.push(['normal', JSON.parse(value).normal]) }
         });
-        Object.assign(ctx.window, { resultDeltas: require('../src/results.js').resultDeltas,
-            onBattleWin() {}, gameSession: { commit(stage, done) { stage(); done(); } } });
+        ctx.window.onBattleWin = () => {};
+        Object.assign(ctx, { resultDeltas: require('../src/results.js').resultDeltas,
+            gameSession: { commit(stage, done) { stage(); done(); } } });
         vm.runInContext(section(main, 'function settleBattle(won)', '// Battle metrics tracking'), ctx);
         vm.runInContext(`function finishBattle() { ${physics.slice(start, end)} }`, ctx);
         ctx.finishBattle();
@@ -527,8 +494,8 @@ test('two lethal effects in one battle apply the mode penalty once, and the next
         determineOutcomeType: () => 'normal', saveProgress() {},
         gameStorage: { stageProfile: fn => fn(), getItem: () => '{"imitator":50}',
             setItem: (_, value) => deductions.push(50 - JSON.parse(value).imitator) },
-        window: { resultDeltas: require('../src/results.js').resultDeltas,
-            gameSession: { commit(stage, done) { stage(); done(); } } } });
+        window: {}, resultDeltas: require('../src/results.js').resultDeltas,
+            gameSession: { commit(stage, done) { stage(); done(); } } });
     vm.runInContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), ctx);
     vm.runInContext(section(main, 'function settleBattle(won)', '// Battle metrics tracking'), ctx);
     vm.runInContext(section(main, 'function loseModeTrophies()', 'function saveProgress()'), ctx);
@@ -578,11 +545,12 @@ test('pause stops simulation, preserves ability timers and returns to menu', () 
         style: { display: id === 'mainMenu' ? 'none' : '' },
         addEventListener: (type, fn) => { listeners[id + ':' + type] = fn; }
     }]));
-    let now = 1000, returned = 0, musicUpdates = 0;
+    elements.gameRoot = { insertAdjacentHTML() {} };
+    let now = 1000, musicUpdates = 0;
     const ctx = vm.createContext({
         document: { body: { insertAdjacentHTML: () => {} }, getElementById: id => elements[id] || null, addEventListener: (type, fn) => { listeners[type] = fn; } },
-        gameStorage: storage(), window: { goToMenuNoReload: () => { returned++; } },
-        Date: { now: () => now }, gameState: 'playing', gameStartTime: 500,
+        gameStorage: storage(), window: {},
+        Date: { now: () => now }, gameSession: {}, gameView: {}, gameState: 'playing', gameStartTime: 500,
         tank: { beamStart: 800, lastHitTime: 900 }, enemies: [], allies: [], keys: { w: true },
         updateMusic: () => { musicUpdates++; }
     });
@@ -593,11 +561,15 @@ test('pause stops simulation, preserves ability timers and returns to menu', () 
     assert.equal(musicUpdates, 1);
     assert.equal(ctx.keys.w, false);
     now = 3000;
-    listeners['pauseResumeBtn:click']();
+    assert.equal(ctx.gameView.paused, true);
+    ctx.window.closePauseMenu();
     assert.equal(ctx.gameStartTime, 2500);
     assert.equal(ctx.tank.beamStart, 2800);
     ctx.window.openPauseMenu();
-    listeners['pauseMenuBtn:click']();
-    assert.equal(returned, 1);
+    vm.runInContext(section(main, '    window.goToMenuNoReload =', '// Apply initial music volume'), ctx);
+    ctx.restoreCombatForm = () => {};
+    ctx.document.querySelectorAll = () => [];
+    ctx.window.goToMenuNoReload();
+    assert.equal(ctx.gameState, 'menu');
     assert.equal(ctx.window.isPaused(), false);
 });

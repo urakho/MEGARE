@@ -436,7 +436,7 @@
         if (!cache.has(id)) {
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = 144;
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             ctx.scale(2.25, 2.25);
             if (kind === 'currency') currency(ctx, key);
             else medal(ctx, key);

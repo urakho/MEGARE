@@ -3,12 +3,104 @@ const assert = require('node:assert/strict');
 const Store = require('./save-store.cjs');
 const { createSession } = require('../src/session.js');
 
+test('dialog keys consume Alt+V, close once and detach on remount', () => {
+    const { bindDialogKeys } = require('../src/ui/dialogs.js');
+    const target = new EventTarget();
+    let closes = 0, versions = 0;
+    const bind = () => bindDialogKeys(target, () => ({}), () => closes++, () => versions++);
+    const key = props => target.dispatchEvent(Object.assign(new Event('keydown'), props));
+    const dispose = bind();
+    key({ code: 'KeyV', altKey: true });
+    assert.equal(versions, 0);
+    assert.equal(closes, 0);
+    dispose();
+    key({ key: 'Escape' });
+    assert.equal(closes, 0);
+    const stop = bind();
+    key({ key: 'Escape' });
+    assert.equal(closes, 1);
+    stop();
+});
+
+test('Back consumes dialogs, editor and pause, and waits for result presentation', () => {
+    const main = require('node:fs').readFileSync('src/main.js', 'utf8');
+    const window = { gameSession: {}, GameLoading: {}, gameState: 'menu' };
+    window.window = window;
+    require('node:vm').runInNewContext(main.match(/window\.sessionBack = [\s\S]*?\n};/)[0], window);
+    assert.equal(window.sessionBack(), 'root');
+    assert.equal(window.sessionBack(() => true), 'handled');
+    window.editorBack = () => true;
+    assert.equal(window.sessionBack(), 'handled');
+    window.editorBack = () => false;
+    window.gameState = 'playing';
+    window.openPauseMenu = () => { window.paused = true; };
+    window.GameLoading.preparing = true;
+    assert.equal(window.sessionBack(), 'deferred');
+    window.GameLoading.preparing = false;
+    assert.equal(window.sessionBack(), 'handled');
+    assert.equal(window.sessionBack(), 'handled');
+    assert.equal(window.paused, true);
+    window.gameState = 'lose';
+    window.battleResult = { ready: false };
+    assert.equal(window.sessionBack(), 'deferred');
+    window.battleResult.ready = true;
+    window.lastResultState = null;
+    assert.equal(window.sessionBack(), 'deferred');
+    window.lastResultState = 'lose';
+    window.goToMenuNoReload = () => { window.gameState = 'menu'; };
+    assert.equal(window.sessionBack(), 'handled');
+    assert.equal(window.sessionBack(), 'root');
+});
+
 function setup() {
     const store = new Store();
     const writer = store.open();
     const session = createSession(writer, error => { store.error = error; }, {});
     return { store, writer, session };
 }
+
+test('ordinary write failure before the first battle frame keeps recovery visible', () => {
+    const store = new Store();
+    let flush;
+    const writer = store.open({ schedule: fn => { flush = fn; } });
+    const session = createSession(writer, assert.fail, {});
+    const frames = [];
+    const screen = {};
+    const window = {};
+    require('node:vm').runInNewContext(require('node:fs').readFileSync('src/game-loading.js', 'utf8'), {
+        window, document: { currentScript: { services: { gameSession: session, loading: screen } } },
+        requestAnimationFrame: fn => frames.push(fn)
+    });
+    const loader = window.GameLoading;
+    loader.frameRendered();
+    loader.run(() => writer.setItem('tankSelected', 'imitator'));
+    frames.shift()();
+    frames.shift()();
+    store.limit = store.size;
+    flush();
+    assert.equal(writer.failed, true);
+    assert.equal(session.blocked, true);
+    loader.frameRendered();
+    assert.equal(screen.hidden, false);
+    assert.equal(store.retry(), false);
+    store.limit = Infinity;
+    assert.equal(store.retry(), true);
+    assert.equal(session.blocked, false);
+    loader.frameRendered();
+    assert.equal(screen.hidden, true);
+    assert.equal(store.getItem('tankSelected'), 'imitator');
+});
+
+test('a displaced writer offers recovery without a stale retry', () => {
+    const { store, writer, session } = setup();
+    writer.setItem('tankSelected', 'imitator');
+    store.open();
+    assert.equal(writer.flush(), false);
+    assert.equal(session.blocked, true);
+    assert.ok(store.error);
+    assert.equal(store.retry, undefined);
+    assert.notEqual(store.getItem('tankSelected'), 'imitator');
+});
 
 test('one scheduled frame, stop twice and discard a late callback', () => {
     let callback, cancellations = 0, renders = 0;
@@ -72,6 +164,41 @@ test('read failure retries preflight, write failure retries absolute values', ()
     assert.equal(JSON.parse(store.getItem('megare_profiles'))[0].data.tankTokens, '10');
 });
 
+test('battle settlement repeats only the failed write and keeps the original profile', () => {
+    const { writer, session, store } = setup();
+    const main = require('node:fs').readFileSync('src/main.js', 'utf8');
+    let wins = 0;
+    const ctx = {
+        gameStorage: writer, gameSession: session, resultDeltas: require('../src/results.js').resultDeltas,
+        gameState: 'win', currentMode: 'single', battleVehicle: 'normal', battleSessionId: 9,
+        trophies: 0, tokens: 0, BATTLE_TROPHY_REWARDS: { single: { win: 7 } },
+        VICTORY_TOKEN_REWARDS: { single: 10 }, getMinimumTrophyLevel: () => 0,
+        determineOutcomeType: () => 'normal', window: { onBattleWin() { wins++; } },
+        saveProgress() {
+            writer.setItem('tankTrophies', ctx.trophies);
+            writer.setItem('tankTokens', ctx.tokens);
+        }
+    };
+    require('node:vm').runInNewContext(main.match(/function settleBattle\(won\)[\s\S]*?\n}/)[0], ctx);
+    store.limit = store.size;
+    ctx.settleBattle(true);
+    const retry = session.retry;
+    assert.equal(ctx.window.battleResult.ready, false);
+    assert.equal(session.blocked, true);
+    assert.equal(retry(), false);
+    ctx.settleBattle(false);
+    store.limit = Infinity;
+    assert.equal(retry(), true);
+    assert.equal(retry(), false);
+    assert.equal(wins, 1);
+    assert.equal(ctx.window.battleResult.ready, true);
+    assert.equal(ctx.window.battleResult.won, true);
+    const profile = JSON.parse(store.getItem('megare_profiles'))[writer.slot].data;
+    assert.equal(profile.tankTokens, '10');
+    assert.equal(profile.tankTrophies, '7');
+    assert.deepEqual(JSON.parse(profile.tankTrophiesData), { normal: 7 });
+});
+
 test('a stale map retry cannot follow the user into another session', () => {
     const { store, writer, session } = setup();
     store.limit = store.size;
@@ -103,10 +230,9 @@ test('busy launch refuses duplicates, abort cancels preparation and failure allo
     const { session } = setup();
     const frames = new Map();
     let id = 0;
-    const elements = { gameLoading: { classList: { add() {}, remove() {} } },
-        gameLoadingStatus: {}, gameLoadingRetry: { focus() {} } };
-    const ctx = { window: { gameSession: session }, console: { error() {} },
-        document: { getElementById: key => elements[key] },
+    const loading = {};
+    const ctx = { window: {}, console: { error() {} },
+        document: { currentScript: { services: { gameSession: session, loading } } },
         requestAnimationFrame(fn) { frames.set(++id, fn); return id; },
         cancelAnimationFrame(key) { frames.delete(key); } };
     vm.runInNewContext(source, ctx);
@@ -118,8 +244,8 @@ test('busy launch refuses duplicates, abort cancels preparation and failure allo
     assert.equal(loader.run(assert.fail), false);
     frames.get(2)();
     assert.equal(loader.preparing, true);
-    elements.gameLoadingRetry.onclick();
-    assert.equal(elements.gameLoading.hidden, true);
+    loading.retry();
+    assert.equal(loading.hidden, true);
     assert.equal(loader.run(assert.fail), true);
     frames.get(3)();
     session.stop();

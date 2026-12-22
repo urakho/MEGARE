@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch runs the Vue news pilot. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
+**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch uses the stage 4 shell with partial screen migration. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
 
 ## What changes for the player?
 
@@ -52,7 +52,7 @@ The boxes describe ownership. They can start as functions in existing files. Int
 
 ### Screen and result flow
 
-Introduce Vue Router with the first Vue mount in stage 1 of the [plan](../plans/VUE_MIGRATION_PLAN.md#stage-1); it owns screen state completely once the app shell exists in stage 4. Keep the underlying screen (menu, editor or battle) separate from the open dialog and the paused state. A battle belongs to a live session. Normal startup opens the menu. A direct link to a permanent screen will open that screen after ownership and recovery in stage 4. The session Back command handles the top editor dialog first and pauses active combat. Browser Back integration follows in stage 4. Backgrounding also pauses play until the player resumes. Stage 3 adds automatic saving of applied map edits and in-place rename before the Vue editor migration.
+[Shell.vue](../src/ui/Shell.vue) uses hash history for permanent screens. Only the active document holds battles and dialogs. The shell delegates browser Back to the session before allowing route changes. Backgrounding pauses combat. See [Architecture](ARCHITECTURE.md) for current ownership.
 
 Give every permanent screen a direct link. Keep battles, pause, results, pending purchases and draft contents outside the route table. [Memory or hash history](https://router.vuejs.org/guide/essentials/history-mode.html#hash-mode) needs no server rules and is the default; the reference Epic Eco app uses hash history. Clean history URLs require a [rewrite](https://render.com/docs/redirects-rewrites) on Render and explicit approval. A URL alone cannot reconstruct a running match, an uncommitted purchase or an unsaved editor draft.
 
@@ -99,7 +99,7 @@ Installation adds a second boundary. [WebKit documents](https://webkit.org/blog/
 1. Version 1 is available in Settings on this branch. The existing GitHub Pages game is not modified; its local saves are not migrated. Flush the active slot and verify the write. Export a versioned file containing `megare_profiles` with metadata and snapshot data, `megare_activeProfile`, supported `setting...` keys and `me_maps`. Preserve legacy flat saves through the existing profile migration. Keep `.meg` as the single-map format.
 2. Allowlist game data. Exclude maintenance, developer access flags and unrelated origin keys. Validate file size, schema version, value types, identifiers, references and maps before writing. Reuse map validation. Preserve saved reward indices and distinguish an unclaimed reward from an empty value.
 3. Preview all profiles and maps that will be replaced and require confirmation. Keep one local rollback point until the next successful import. Protect both the current data and the earlier rollback point while a replacement is in progress. See the [stage 2 recovery checks](../plans/VUE_MIGRATION_PLAN.md#stage-2).
-4. In stage 2, reload after successful import or manual rollback and reacquire the lock before initializing profiles, balances, inventory and shop offers. In stage 4, rebuild the same state in place. Test A → B → A, identical balances across different profiles, old saves, one-time compensation and repeated import. Keep settings and `me_maps` independent of profile changes.
+4. Rebuild profile state in place after verified import or manual rollback. Test A → B → A, identical balances across different profiles, old saves, one-time compensation and repeated import. Keep settings and `me_maps` independent of profile changes.
 5. Keep the backup and restore instructions available on the new site and the old site reachable while players still use it. Test export in Safari and in the installed app, including whether a backup file downloads from a Home Screen app, and import in both. Warn players that two copies can diverge. A backup is a snapshot, with no ongoing synchronization.
 
 ### Restore checks
@@ -151,7 +151,7 @@ Offer platform instructions when no install event is available. Only show a prog
 
 WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; Android browsers are limited mainly by free device storage. The game's assets total about 130 MiB. Verify quota and eviction on the target devices.
 
-The current **Оффлайн** setting (`settingOffline`) only skips some page reloads, as described in [the architecture](ARCHITECTURE.md#screen-transitions-and-side-effects). Decide whether to keep, rename or retire the control. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
+The legacy `settingOffline` preference survives backup and restore. Ordinary navigation is independent of it. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
 Tracked sizes after the rebase onto `cf7733c` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
 

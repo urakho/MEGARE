@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync('src/main.js', 'utf8');
 function section(from, to) { return source.slice(source.indexOf(from), source.indexOf(to)); }
 function createGame(count, claimed = []) {
-    const ctx = vm.createContext({ trophies: count, claimedRewards: claimed, window: {}, console,
+    const ctx = vm.createContext({ gameView: {}, trophies: count, claimedRewards: claimed, window: {}, console,
         gameStorage: { getItem: () => null }, tankType: 'normal', loseIndividualTankTrophies: () => false, saveProgress() {} });
     vm.runInContext(section('const trophyRoadRewards = [', '// Unlocked tanks list'), ctx);
     vm.runInContext(section('function getMinimumTrophyLevel()', '// Get per-tank trophies'), ctx);
@@ -42,15 +42,10 @@ test('hidden leagues reveal and are reached at their own thresholds', () => {
 });
 test('late reward cards and progress use only the milestones visible to the profile', () => {
     const ctx = createGame(12500);
-    const items = [];
-    ctx.document = {
-        getElementById: () => ({ style: { setProperty() {} }, set innerHTML(value) { items.length = 0; }, appendChild: item => items.push(item) }),
-        createElement: () => ({ style: { setProperty() {} }, classList: { add() {} } })
-    };
     vm.runInContext(section('function generateTrophyRoad()', '// Simple notification system'), ctx);
-    const hasMilestone = count => items.some(item => item.innerHTML?.includes(`>${count} <span`));
+    const hasMilestone = count => ctx.gameView.trophyRoad.rows.some(row => row.reward.trophies === count);
     ctx.generateTrophyRoad();
-    assert.match(items[0].innerHTML, /12500 \/ 15000 трофеев/);
+    assert.equal(ctx.gameView.trophyRoad.target, 15000);
     assert.ok(hasMilestone(15000));
     for (const count of [50000, 90000, 100000, 125000]) assert.equal(hasMilestone(count), false);
     ctx.trophies = 20000;
@@ -62,25 +57,20 @@ test('late reward cards and progress use only the milestones visible to the prof
     for (const count of [50000, 90000, 100000, 125000]) assert.ok(hasMilestone(count));
     ctx.trophies = 115000;
     ctx.generateTrophyRoad();
-    assert.match(items[0].innerHTML, /115000 \/ 125000 трофеев/);
-    assert.match(items[0].innerHTML, /width:60%/);
+    assert.equal(ctx.gameView.trophyRoad.target, 125000);
+    assert.equal(ctx.gameView.trophyRoad.progress, 60);
 });
 test('the start marker cannot be claimed while ordinary rewards remain claimable', () => {
     const ctx = createGame(0);
-    const items = [];
-    ctx.document = {
-        getElementById: () => ({ style: { setProperty() {} }, set innerHTML(value) {}, appendChild: item => items.push(item) }),
-        createElement: () => ({ style: { setProperty() {} }, classList: { add() {} } })
-    };
     ctx.updateCoinDisplay = () => {};
     vm.runInContext(section('function generateTrophyRoad()', '// Simple notification system'), ctx);
     vm.runInContext('generateTrophyRoad()', ctx);
-    const start = items.find(item => item.innerHTML && item.innerHTML.includes('>Старт</div>'));
+    const start = ctx.gameView.trophyRoad.rows.find(row => row.start);
     assert.ok(start);
-    assert.doesNotMatch(start.innerHTML, /<button/);
+    assert.equal(start.available, false);
     vm.runInContext('claimTrophyReward(0)', ctx);
     assert.equal(ctx.claimedRewards.length, 0);
-    assert.ok(items.some(item => item.innerHTML && item.innerHTML.includes('onclick="claimTrophyReward(')));
+    assert.ok(ctx.gameView.trophyRoad.rows.some(row => !row.start && !row.claimed));
 });
 
 test('new road tokens and profile icons are granted once, including duplicate compensation', () => {
@@ -153,17 +143,11 @@ test('choosing an already unlocked vehicle grants compensation only once', () =>
 
 test('road frame uses current league while each reward uses its own league', () => {
     const ctx = createGame(10000);
-    const items = [], roadStyle = {};
-    ctx.document = {
-        getElementById: id => id === 'trophyRoadModal' ? { style: { setProperty: (name, value) => { roadStyle[name] = value; } } }
-            : { set innerHTML(value) {}, appendChild: item => items.push(item) },
-        createElement: () => ({ style: { setProperty(name, value) { this[name] = value; } }, classList: { add() {} } })
-    };
     vm.runInContext(section('function generateTrophyRoad()', '// Simple notification system'), ctx);
     ctx.generateTrophyRoad();
-    assert.equal(roadStyle['--league-color'], '#f4db87');
-    const card = items.find(item => item.innerHTML && item.innerHTML.includes('5 <span'));
-    assert.equal(card.style['--league-color'], '#9eacb5');
+    assert.equal(ctx.gameView.trophyRoad.league.color, '#f4db87');
+    const card = ctx.gameView.trophyRoad.rows.find(row => row.reward.trophies === 5);
+    assert.equal(card.color, '#9eacb5');
     let shown;
     ctx.window.showProgressionRewards = items => { shown = items; };
     ctx.showTrophyRoadReward({ trophies: 5 }, 'test', 'art');

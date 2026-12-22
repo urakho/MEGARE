@@ -10,27 +10,20 @@ const end = source.indexOf('// Track whether a negative-resource warning', start
 
 test('resource display never saves during rendering', () => {
     let saves = 0;
-    const coinDisplay = { textContent: '' };
     const context = vm.createContext({
-        coins: 10, tokens: 8, gems: 2, trophies: 3, parts: 4,
-        trophyRoadRewards: [],
-        _domCache: {
-            coinDisplay, gemDisplay: null, trophyDisplay: null, partDisplay: null,
-            currencyCoins: [], currencyTokens: [], currencyGems: [], currencyTrophies: [], currencyParts: [],
-            trophyBarFill: null
-        },
-        _ensureDOMCache: () => {},
-        checkTrophyRewards: () => {},
+        coins: 10, tokens: 8, gems: 2, trophies: 3, parts: 4, gameView: {},
         saveProgress: () => { saves++; },
         scheduleNegativeResourceCheck: () => {}
     });
     vm.runInContext(source.slice(start, end), context);
     context.updateCoinDisplay();
+    const initial = context.gameView.resources;
     context.updateCoinDisplay();
+    assert.equal(context.gameView.resources, initial);
     assert.equal(saves, 0);
-    assert.equal(coinDisplay.textContent, 10);
+    assert.equal(context.gameView.resources.coins, 10);
     context.coins = 15;
     context.updateCoinDisplay();
     assert.equal(saves, 0);
-    assert.equal(coinDisplay.textContent, 15);
+    assert.equal(context.gameView.resources.coins, 15);
 });

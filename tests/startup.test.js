@@ -9,7 +9,7 @@ const start = source.indexOf('window.frameCount = 0;');
 const end = source.indexOf('// Function to set selected tank', start);
 
 test('game canvas follows viewport rotation without changing world dimensions', () => {
-    const resize = source.slice(source.indexOf('function resizeGameCanvas()'), source.indexOf("window.addEventListener('resize', resizeGameCanvas)"));
+    const resize = source.slice(source.indexOf('function resizeGameCanvas()'), source.indexOf("window.addEventListener('resize', resizeGameCanvas"));
     assert.ok(resize.includes('canvas.width = width'));
     const canvas = { width: 390, height: 844, style: {} };
     const context = vm.createContext({ canvas, window: { innerWidth: 844, innerHeight: 390 }, DISPLAY_W: 390, DISPLAY_H: 844, worldWidth: 1200, worldHeight: 900 });
@@ -29,7 +29,7 @@ test('game loop waits until later scripts have loaded', () => {
     const rendered = [];
     const context = vm.createContext({
         document: { addEventListener: (event, handler) => { if (event === 'megare-ready') onReady = handler; } },
-        window: { addEventListener() {}, gameSession: { schedule: fn => frames.push(fn) },
+        gameSession: { schedule: fn => frames.push(fn) }, window: { addEventListener() {},
             renderActiveGameFrame: () => rendered.push('frame'),
             GameLoading: { menuReady() {}, frameRendered: () => rendered.push('dismiss') }
         },

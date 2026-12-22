@@ -11,7 +11,7 @@
 
 ## Project overview and navigation
 
-MEGARE is a browser game about tank and mech combat against bots. It uses Canvas 2D, DOM UI, browser audio and localStorage. Classic scripts share mutable state. This migration branch uses Vite. Run `npm ci`, `npm run dev`, `npm test`, then `npm run build` and `npm run preview` for local checks. Vue owns the news dialog. Use `npm run build:beta` to include developer tools in a local preview.
+MEGARE is a browser game about tank and mech combat against bots. It uses Canvas 2D, DOM UI, browser audio and localStorage. Classic scripts share mutable state. This migration branch uses Vite. Run `npm ci`, `npm run dev`, `npm test`, then `npm run build` and `npm run preview` for local checks. Vue owns the SPA shell and dialogs. Vue Router uses hash history. Use `npm run build:beta` to include developer tools in a local preview.
 
 The public game is hosted on [GitHub Pages](https://urakho.github.io/MEGARE/) from `main`; pushing updates to `main` publishes them without a separate manual deployment step. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for publishing details. The approved migration target is a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio); see the [Vue specification](plans/VUE_MIGRATION_SPEC.md) and [plan](plans/VUE_MIGRATION_PLAN.md).
 

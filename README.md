@@ -91,7 +91,7 @@ Progress, local profiles, settings, and saved maps use browser `localStorage`. K
 
 The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game. Progress stays with the page it was saved on: the planned new address will start with fresh browser saves.
 
-The current **Оффлайн** setting avoids page reloads on some returns to the menu. It does not prepare the game for a fresh launch without a connection. A `.meg` export contains one map. It does not back up your profiles or progression.
+Training exit, battle results and profile changes return in the same document. The legacy offline preference is retained for save compatibility. Offline launch is unavailable. A `.meg` export contains one map and excludes profiles and progression.
 
 ### Battles and map editing on the migration branch
 
@@ -105,14 +105,14 @@ Open the game over HTTPS or localhost in a browser with Web Locks. Only one tab 
 
 1. Commit any settings changes first. In the main menu open **Настройки → Сохранения → Скачать копию**. Keep the downloaded JSON file. It includes every profile, the active slot, saved settings and named maps, including empty drafts.
 2. On the destination, download its own backup first. Open **Настройки → Сохранения → Выбрать файл**, select the source JSON and compare profile and map counts, active names and conflicts. **Отмена** leaves the destination unchanged.
-3. **Заменить всё** replaces the destination and reloads the game. It does not merge profiles or rename maps. Historical reward choices and chromatic flags stay on each device. The copies can diverge.
+3. **Заменить всё** replaces the destination and refreshes the active profile in place. It does not merge profiles or rename maps. Historical reward choices and chromatic flags stay on each device. The copies can diverge.
 4. Use **Откатить импорт** and confirm to restore the state just before the last successful import. This discards later progress. The recovery point remains until the next successful import. The downloaded file is independent of browser storage.
 
 Version 1 accepts up to 2 MiB, 256 maps and 128 UTF-16 code units per name. Import also needs local space for recovery. If a save fails, keep the tab open, free space without deleting game data and press **Повторить**. See [recovery checks](docs/DEVELOPMENT.md#save-transfer-and-recovery).
 
 ## Project and documentation
 
-MEGARE runs in the browser using classic JavaScript, HTML, CSS, Canvas 2D, DOM menus and browser audio. Vite serves and builds this branch. Vue 3 and Vue Router own the news dialog. It opens without changing the browser URL. Developer tools are available in dev and with `npm run build:beta`.
+Vite builds this branch. Vue 3 mounts the game shell once. Vue Router uses hash links such as `#/settings`, `#/privacy`, `#/collection/normal` and `#/editor`. News, battles, pause and results leave no shareable state. Refreshing during combat opens the menu. Canvas 2D, audio, gameplay and parts of the dynamic UI remain in classic JavaScript. Developer tools are available in dev and with `npm run build:beta`.
 
 | Document | Read it for |
 | --- | --- |

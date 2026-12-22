@@ -47,9 +47,9 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Includes solo, team, duel, one-versus-all, boss, trial, and training play, plus a custom map editor and `.meg` map import/export.
 - Provides vehicle unlocks, upgrades, containers, currencies, trophies, ranks, achievements, avatars, titles, and local profiles.
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
-- Most navigation stays in the same document. Some exits and profile operations reload it. Touch controls and mobile display hints are present. The game has no managed offline download or full-profile transfer feature.
+- Navigation and profile changes stay in the document. Touch controls and JSON save transfer are available. Managed offline downloads remain future work.
 
-The [entry module](../src/app.js) acquires an exclusive Web Lock, recovers local saves and loads the [classic scripts](../classic-scripts.mjs) in order. Node.js runs the Vite development server, static build, preview and regression tests. Vue and Vue Router render the news dialog at an isolated mount. Gameplay and the remaining menus use the classic scripts.
+The [entry module](../src/app.js) acquires an exclusive Web Lock, recovers local saves and loads the [classic scripts](../classic-scripts.mjs) in order. Node.js runs the Vite development server, static build, preview and regression tests. Vue Router selects hash routes in [Shell.vue](../src/ui/Shell.vue). The classic scripts still handle gameplay and some dynamic content inside the screen templates.
 
 ## Repository layout
 

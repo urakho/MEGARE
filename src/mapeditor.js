@@ -61,9 +61,8 @@
 
     // ─── DOM refs (filled in init) ──────────────────────────────────────────────
     let modal, canvas, canvasWrap, ctx;
-    let nameInput, mapSizeSelect, enemyModeSelect, objectCountEl, coordsEl;
-    let toolNameEl, toolHintEl, enemyHintEl, undoBtn, zoomLevelEl, zoomInBtn, zoomOutBtn, mapSummaryEl;
-    let botModal, botTankSelect, botTitle, biomeSelect, editSelectionBtn;
+    let nameInput, mapSizeSelect, enemyModeSelect;
+    let biomeSelect;
     const botInputs = {}, botChecks = {};
     const spawnTankSprites = new Map();
 
@@ -86,7 +85,7 @@
     }
 
     function closeBotSettings() {
-        if (botModal) botModal.style.display = 'none';
+        gameView.botSettings = false;
         editingBots = [];
         botTriggerDrafts = [];
     }
@@ -119,8 +118,7 @@
         const draft = botTriggerDrafts[activeTriggerSlot];
         if (!draft) return;
         for (const key of Object.keys(BOT_FIELDS)) {
-            const relevant = key === 'team' ? document.getElementById('meBotTeamField').style.display !== 'none'
-                : key === 'allyTeam' ? document.getElementById('meBotAllyTeamField').style.display !== 'none' : true;
+            const relevant = key === 'team' ? gameView.enemyTeam : key === 'allyTeam' ? gameView.allyTeam : true;
             const checked = botChecks[key].checked && relevant, value = String(botInputs[key].value);
             if (checked !== draft.checked[key] || (checked && value !== draft.values[key])) draft.dirty = true;
             draft.checked[key] = checked; draft.values[key] = value;
@@ -140,61 +138,38 @@
             botInputs[key].value = draft.values[key];
             botChecks[key].checked = draft.checked[key];
         }
-        botModal.classList.toggle('me-batch', editingBots.length > 1 || slot > 0);
-        document.getElementById('meTriggerTimeField').style.display = slot > 0 ? 'block' : 'none';
+        gameView.batch = editingBots.length > 1 || slot > 0;
+        gameView.triggerSlot = slot;
         document.getElementById('meTriggerEnabled').checked = draft.enabled;
         document.getElementById('meTriggerTime').value = draft.seconds;
         updateBotTeamFields();
-        document.getElementById('meTriggerSlotHint').textContent = slot === 0
+        gameView.triggerHint = slot === 0
             ? 'Триггер 1 задаёт состояние танка в начале боя.'
             : draft.legacy && !draft.dirty ? 'Сохранён старый триггер уничтожения. Измени этот слот, чтобы заменить его таймером.'
             : `Триггер ${slot + 1}: время считается от начала боя. Отметь поля, которые нужно изменить.`;
-        document.querySelectorAll('[data-trigger-slot]').forEach(button => {
-            const index = Number(button.dataset.triggerSlot), item = botTriggerDrafts[index];
-            button.classList.toggle('active', index === slot);
-            button.setAttribute('aria-pressed', String(index === slot));
-            button.querySelector('span').textContent = index === 0 ? 'Начало боя'
-                : item.enabled ? (item.legacy && !item.dirty ? 'Старый' : `${item.seconds} с`) : 'Выключен';
-        });
+        gameView.slotLabels = botTriggerDrafts.map((item, index) => index === 0 ? 'Начало боя'
+            : item.enabled ? (item.legacy && !item.dirty ? 'Старый' : `${item.seconds} с`) : 'Выключен');
     }
 
     function updateBotTeamFields() {
         const sides = editingBots.length > 1 && !botChecks.type.checked
             ? editingBots.map(bot => bot.type) : [botInputs.type.value];
-        document.getElementById('meBotTeamField').style.display = sides.includes('enemy') ? 'block' : 'none';
-        document.getElementById('meBotAllyTeamField').style.display = sides.includes('ally') ? 'block' : 'none';
+        gameView.enemyTeam = sides.includes('enemy');
+        gameView.allyTeam = sides.includes('ally');
     }
 
     function renderResultMessages() {
-        for (const [kind, messages] of [['Win', customWinMsg], ['Lose', customLoseMsg]]) {
-            const list = document.getElementById(`me${kind}Messages`);
-            if (!list) continue;
-            list.replaceChildren();
-            if (!messages.length) {
-                const hint = document.createElement('p'); hint.className = 'me-panel-hint';
-                hint.textContent = 'Пока используются обычные сообщения игры.'; list.appendChild(hint);
-            }
-            messages.forEach((message, index) => {
-                const row = document.createElement('div'); row.className = 'me-message-card';
-                const label = document.createElement('label'); label.textContent = `Сообщение ${index + 1}`;
-                const input = document.createElement('textarea'); input.className = 'me-input'; input.rows = 2; input.maxLength = 200;
-                input.value = message; input.id = `me${kind}Message${index}`; label.htmlFor = input.id;
-                input.placeholder = kind === 'Win' ? 'Поздравляю, ты выиграл!' : 'Попробуй ещё раз!';
-                const edit = event => {
-                    if (event?.isComposing || messages[index] === input.value) return;
-                    messages[index] = input.value;
-                    autoSave();
-                };
-                input.addEventListener('input', edit);
-                input.addEventListener('compositionend', edit);
-                const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'me-view-btn';
-                remove.textContent = 'Удалить'; remove.setAttribute('aria-label', `Удалить сообщение ${index + 1}`);
-                remove.onclick = () => { messages.splice(index, 1); renderResultMessages(); autoSave(); };
-                row.append(label, input, remove); list.appendChild(row);
-            });
-            const add = document.getElementById(`meAdd${kind}Message`);
-            if (add) add.disabled = messages.length >= 20;
-        }
+        gameView.messages = { Win: [...customWinMsg], Lose: [...customLoseMsg] };
+    }
+
+    function changeMessage(kind, index, value) {
+        const messages = kind === 'Win' ? customWinMsg : customLoseMsg;
+        if (index === messages.length && index >= 20) return;
+        if (value === null) messages.splice(index, 1);
+        else if (messages[index] !== value) messages[index] = value;
+        else return;
+        renderResultMessages();
+        autoSave();
     }
 
     function switchBotTriggerSlot(slot) {
@@ -204,9 +179,9 @@
 
     function openBotSettings(bots, slot = 0) {
         editingBots = bots.filter(bot => meObjects.includes(bot));
-        if (!editingBots.length || !botModal) return;
+        if (!editingBots.length) return;
         const first = editingBots[0], batch = editingBots.length > 1;
-        botTitle.textContent = batch ? `Настройки ботов: ${editingBots.length}` : 'Настройки бота';
+        gameView.botTitle = batch ? `Настройки ботов: ${editingBots.length}` : 'Настройки бота';
         botTriggerDrafts = Array.from({ length: 5 }, (_, index) => {
             const rule = index > 0 ? editingBots.map(bot => getBotTriggerSlots(bot)[index]).find(Boolean) : null;
             const draft = { values: {}, checked: {}, dirty: false, enabled: index === 0 || !!rule && rule.enabled !== false,
@@ -218,13 +193,12 @@
             return draft;
         });
         showBotTriggerSlot(slot);
-        botModal.style.display = 'flex';
+        gameView.botSettings = true;
         onMouseUp();
-        botTankSelect.focus();
     }
 
     function openBotSettingsAt(cx, cy) {
-        if (activeTool === 'erase' || activeTool === 'select' || !botModal) return false;
+        if (activeTool === 'erase' || activeTool === 'select') return false;
         const { wx, wy } = toWorld(cx, cy);
         const bot = meObjects.find(obj => (['enemy', 'ally'].includes(obj.type)) &&
             wx >= obj.x && wx < obj.x + obj.w && wy >= obj.y && wy < obj.y + obj.h);
@@ -237,6 +211,10 @@
 
     function applyBotTank() {
         captureBotTriggerDraft();
+        if (!botTriggerDrafts.some(draft => draft.dirty)) {
+            closeBotSettings();
+            return;
+        }
         const targets = editingBots.filter(bot => meObjects.includes(bot));
         if (!targets.length) return;
         const next = meObjects.map(bot => ({ ...bot }));
@@ -306,29 +284,24 @@
     }
 
     function refreshTriggersList() {
-        const list = document.getElementById('meTriggersList');
-        if (!list || document.getElementById('meSettingsModal')?.style.display === 'none') return;
-        list.replaceChildren();
-        if (!meTriggers.length) { list.textContent = 'Триггеров пока нет'; return; }
-        meTriggers.forEach((rule, index) => {
-            const row = document.createElement('div'); row.className = 'me-trigger-row';
-            const text = document.createElement('span');
+        if (!gameView.mapSettings) return;
+        gameView.triggers = meTriggers.map((rule, index) => {
             const source = meObjects.find(bot => bot.id === rule.sourceId);
-            text.textContent = `${index + 1}. ${rule.enabled === false ? 'Выключен · ' : ''}${rule.when === 'timer' ? `Через ${rule.seconds} с` : `После уничтожения: ${source?.customName || source?.id || 'бот удалён'}`} → ботов: ${rule.targets.length}`;
-            const edit = document.createElement('button'); edit.className = 'me-view-btn'; edit.textContent = 'Изменить';
-            edit.onclick = () => {
-                const bots = meObjects.filter(bot => rule.targets.includes(bot.id));
-                if (!bots.length) { showEditorToast('Боты этого триггера удалены.'); return; }
-                openBotSettings(bots, getBotTriggerSlots(bots[0]).indexOf(rule));
-            };
-            const remove = document.createElement('button'); remove.className = 'me-view-btn'; remove.textContent = 'Удалить';
-            remove.onclick = () => {
-                const rules = meTriggers.filter((_, ruleIndex) => ruleIndex !== index);
-                saveMap(mapKey(), meObjects, rules, () => {
-                    pushUndo(); meTriggers = rules; updateHUD();
-                });
-            };
-            row.append(text, edit, remove); list.appendChild(row);
+            return `${index + 1}. ${rule.enabled === false ? 'Выключен · ' : ''}${rule.when === 'timer' ? `Через ${rule.seconds} с` : `После уничтожения: ${source?.customName || source?.id || 'бот удалён'}`} → ботов: ${rule.targets.length}`;
+        });
+    }
+
+    function editTrigger(index) {
+        const rule = meTriggers[index];
+        const bots = meObjects.filter(bot => rule.targets.includes(bot.id));
+        if (!bots.length) { showEditorToast('Боты этого триггера удалены.'); return; }
+        openBotSettings(bots, getBotTriggerSlots(bots[0]).indexOf(rule));
+    }
+
+    function removeTrigger(index) {
+        const rules = meTriggers.filter((_, ruleIndex) => ruleIndex !== index);
+        saveMap(mapKey(), meObjects, rules, () => {
+            pushUndo(); meTriggers = rules; updateHUD();
         });
     }
 
@@ -342,7 +315,7 @@
 
     let activeKey, editVersion = 0;
     function mapKey() {
-        return activeKey ??= nameInput.value.trim() || 'my_map';
+        return activeKey ?? (nameInput.value.trim() || 'my_map');
     }
     function freeName(maps, excluded) {
         let key = 'my_map', n = 2;
@@ -351,7 +324,7 @@
     }
     function commitMaps(change, accept) {
         const version = editVersion;
-        return window.gameSession.commit(() => {
+        return gameSession.commit(() => {
             const maps = listMaps();
             if (change(maps) === false) return false;
             gameStorage.stageMaps(JSON.stringify(maps));
@@ -366,7 +339,7 @@
         const entry = { v: MEG_VERSION, name, worldW: curWorldW, worldH: curWorldH, objects, enemyMode, terrainType: editorTerrain, triggers, customWinMsg, customLoseMsg, savedAt: Date.now() };
         return commitMaps(maps => {
             if (previous !== name && Object.hasOwn(maps, name)) return rejectRename(previous);
-            if (!Object.hasOwn(maps, previous) && Object.keys(maps).length >= window.mapLimits.MAX_MAPS) {
+            if (!Object.hasOwn(maps, previous) && Object.keys(maps).length >= mapLimits.MAX_MAPS) {
                 showEditorToast('Достигнут лимит карт. Удали ненужную карту и сохрани ещё раз.');
                 return false;
             }
@@ -374,7 +347,7 @@
             maps[name] = entry;
         }, () => {
             activeKey = name;
-            nameInput.value = name;
+            if (previous !== name) nameInput.value = name;
             accept();
         });
     }
@@ -394,6 +367,7 @@
         return saveMap(name, meObjects, meTriggers, updateHUD);
     }
     function deleteMapByName(name) {
+        if (!finishPendingEdits()) return;
         let fresh;
         commitMaps(maps => {
             delete maps[name];
@@ -459,20 +433,16 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     function updateHUD() {
-        if (!objectCountEl) return;
         selectedBots = selectedBots.filter(bot => meObjects.includes(bot));
-        if (editSelectionBtn) {
-            editSelectionBtn.disabled = selectedBots.length === 0;
-            editSelectionBtn.textContent = `Настроить выбранных (${selectedBots.length})`;
-        }
+        gameView.selectedBotCount = selectedBots.length;
         refreshTriggersList();
         const physCount  = meObjects.filter(o => o.type === 'wall' || o.type === 'woodenWall' || o.type === 'box' || o.type === 'barrel').length;
         const enemyCount = meObjects.filter(o => o.type === 'enemy').length;
         const allyCount  = meObjects.filter(o => o.type === 'ally').length;
-        objectCountEl.innerHTML = `<span>Препятствия: ${physCount}/${MAX_OBJECTS}</span><span>Враги: ${enemyCount}/${MAX_ENEMIES}</span><span>Союзники: ${allyCount}/${MAX_ALLIES}</span>`;
-        if (undoBtn) undoBtn.disabled = undoStack.length === 0;
-        if (mapSummaryEl) mapSummaryEl.textContent = `${mapKey()} · ${curWorldW}×${curWorldH}`;
-        if (enemyHintEl) enemyHintEl.textContent = enemyMode === 'custom'
+        gameView.mapCounts = [`Препятствия: ${physCount}/${MAX_OBJECTS}`, `Враги: ${enemyCount}/${MAX_ENEMIES}`, `Союзники: ${allyCount}/${MAX_ALLIES}`];
+        gameView.undoDisabled = undoStack.length === 0;
+        gameView.mapSummary = `${mapKey()} · ${curWorldW}×${curWorldH}`;
+        gameView.enemyHint = enemyMode === 'custom'
             ? 'У врагов четыре команды. Назначь цвет в настройках бота: одинаковый цвет — одна команда.' : enemyMode === 'solo'
             ? 'Каждый враг сражается за себя, в том числе против других врагов.'
             : 'Все враги в одной команде против игрока и союзников.';
@@ -545,10 +515,10 @@
     function render() {
         if (!ctx) return;
         if (toolArtTerrain !== editorTerrain) { renderToolArt(); toolArtTerrain = editorTerrain; }
-        if (zoomLevelEl) zoomLevelEl.textContent = `${Math.round(zoom * 100)}%`;
-        if (zoomInBtn) zoomInBtn.disabled = zoom >= 4;
+        gameView.zoomLevel = `${Math.round(zoom * 100)}%`;
+        gameView.zoomInDisabled = zoom >= 4;
         const minZoom = Math.min(0.3, Math.min(canvas.width / curWorldW, canvas.height / curWorldH) * 0.9);
-        if (zoomOutBtn) zoomOutBtn.disabled = zoom <= minZoom + 0.0001;
+        gameView.zoomOutDisabled = zoom <= minZoom + 0.0001;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         ctx.save();
@@ -775,108 +745,55 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     function showEditorConfirm(msg, onYes, onNo) {
-        const overlay = document.getElementById('meConfirmOverlay');
-        const msgEl   = document.getElementById('meConfirmMsg');
-        const yesBtn  = document.getElementById('meConfirmYes');
-        const noBtn   = document.getElementById('meConfirmNo');
-        if (!overlay || !msgEl) {
-            // Native fallback if modal not in DOM yet
-            if (confirm(msg)) { if (onYes) onYes(); } else { if (onNo) onNo(); }
-            return;
-        }
-        msgEl.textContent = msg;
-        overlay.style.display = 'flex';
-        const cleanup = () => { overlay.style.display = 'none'; };
-        yesBtn.onclick = () => { cleanup(); if (onYes) onYes(); };
-        noBtn.onclick  = () => { cleanup(); if (onNo)  onNo();  };
+        gameView.confirmMap = { msg, onYes, onNo };
     }
-
-    // ─────────────────────────────────────────────────────────────────────────────
-    // MY MAPS MODAL
-    // ─────────────────────────────────────────────────────────────────────────────
 
     function openMapsModal() {
-        const mapsModal = document.getElementById('meMapsModal');
-        const listEl    = document.getElementById('meMapsList');
-        if (!mapsModal || !listEl) return;
-
+        if (!finishPendingEdits()) return;
         const maps = listMaps();
-        listEl.innerHTML = '';
-
-        const names = Object.keys(maps);
-        if (names.length === 0) {
-            listEl.innerHTML = '<div style="color:#aaa;text-align:center;padding:20px;">Нет сохранённых карт</div>';
-        } else {
-            names.forEach(name => {
-                const map = removeNeutralMapData(maps[name]);
-                const row = document.createElement('div');
-                row.className = 'me-map-card';
-
-                const info = document.createElement('span');
-                info.className = 'me-map-details';
-                const date = map.savedAt ? new Date(map.savedAt).toLocaleDateString('ru-RU') : '';
-                info.innerHTML = `<b>${escapeHtml(name)}</b><small>${map.objects.length} объектов${date ? ' · ' + date : ''}</small>`;
-
-                const loadBtn = document.createElement('button');
-                loadBtn.textContent = '✏️ Изменить';
-                loadBtn.className = 'btn me-btn me-btn-blue';
-                loadBtn.onclick = () => {
-                    meObjects = JSON.parse(JSON.stringify(map.objects));
-                    meTriggers = JSON.parse(JSON.stringify(map.triggers || []));
-                    activeKey = name; editVersion++;
-                    if (nameInput) nameInput.value = name;
-                    // Restore map dimensions
-                    if (map.worldW && map.worldH) {
-                        curWorldW = map.worldW; curWorldH = map.worldH;
-                        const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === map.worldW && s.h === map.worldH);
-                        if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
-                    }
-                    // Restore enemy mode
-                    enemyMode = map.enemyMode || 'group';
-                    editorTerrain = GameTerrain.normalize(map.terrainType);
-                    if (biomeSelect) biomeSelect.value = editorTerrain;
-                    if (enemyModeSelect) enemyModeSelect.value = enemyMode;
-                    // Restore custom messages
-                    customWinMsg = normalizeCustomMapMessages(map.customWinMsg);
-                    customLoseMsg = normalizeCustomMapMessages(map.customLoseMsg);
-                    renderResultMessages();
-                    undoStack = [];
-                    updateHUD(); fitMap();
-                    mapsModal.style.display = 'none';
-                    showEditorToast(`Карта «${name}» загружена`, false);
-                };
-                if (window.deviceModeMobile) loadBtn.style.display = 'none';
-
-                const playBtn = document.createElement('button');
-                playBtn.textContent = '▶ Играть';
-                playBtn.className = 'btn me-btn me-btn-green';
-                playBtn.onclick = () => {
-                    if (launchCustomMap(map.objects, map.worldW || 900, map.worldH || 700, map.terrainType || 'forest', map.triggers || [], map)) mapsModal.style.display = 'none';
-                };
-
-                const delBtn = document.createElement('button');
-                delBtn.textContent = '🗑️';
-                delBtn.className = 'btn me-btn me-btn-gray';
-                delBtn.setAttribute('aria-label', `Удалить карту «${name}»`);
-                delBtn.onclick = () => {
-                    showEditorConfirm(`Удалить карту «${name}»?`, () => {
-                        deleteMapByName(name);
-                    });
-                };
-
-                const actions = document.createElement('div');
-                actions.className = 'me-map-card-actions';
-                actions.append(loadBtn, playBtn, delBtn);
-                row.append(info, actions);
-                listEl.appendChild(row);
-            });
-        }
-
-        mapsModal.style.display = 'flex';
+        gameView.mapList = Object.keys(maps).map(name => {
+            const map = removeNeutralMapData(maps[name]);
+            const date = map.savedAt ? new Date(map.savedAt).toLocaleDateString('ru-RU') : '';
+            return { name, map, date };
+        });
     }
 
-    function escapeHtml(str) {
-        return str.replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    function editMap({ name, map }) {
+        if (!finishPendingEdits()) return;
+        meObjects = JSON.parse(JSON.stringify(map.objects));
+        meTriggers = JSON.parse(JSON.stringify(map.triggers || []));
+        activeKey = name; editVersion++;
+        if (nameInput) nameInput.value = name;
+        // Restore map dimensions
+        if (map.worldW && map.worldH) {
+            curWorldW = map.worldW; curWorldH = map.worldH;
+            const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === map.worldW && s.h === map.worldH);
+            if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
+        }
+        // Restore enemy mode
+        enemyMode = map.enemyMode || 'group';
+        editorTerrain = GameTerrain.normalize(map.terrainType);
+        if (biomeSelect) biomeSelect.value = editorTerrain;
+        if (enemyModeSelect) enemyModeSelect.value = enemyMode;
+        // Restore custom messages
+        customWinMsg = normalizeCustomMapMessages(map.customWinMsg);
+        customLoseMsg = normalizeCustomMapMessages(map.customLoseMsg);
+        renderResultMessages();
+        undoStack = [];
+        updateHUD(); fitMap();
+        gameView.mapList = null;
+        showEditorToast(`Карта «${name}» загружена`, false);
+    }
+
+    function playMap({ map }) {
+        if (!finishPendingEdits()) return;
+        if (launchCustomMap(map.objects, map.worldW || 900, map.worldH || 700, map.terrainType || 'forest', map.triggers || [], map)) {
+            gameView.mapList = null;
+        }
+    }
+
+    function deleteMap(name) {
+        showEditorConfirm(`Удалить карту «${name}»?`, () => deleteMapByName(name));
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -902,6 +819,9 @@
     function importMeg(file) {
         const version = ++editVersion;
         const reader = new FileReader();
+        reader.onerror = () => {
+            if (version === editVersion) showEditorToast('Не удалось прочитать файл карты.');
+        };
         reader.onload = (e) => {
             if (version !== editVersion) return;
             let data;
@@ -921,7 +841,7 @@
                 while (Object.prototype.hasOwnProperty.call(existingMaps, mapName)) {
                     mapName = `${baseName} (импорт ${copy++})`;
                 }
-                if (mapName.length > window.mapLimits.MAX_NAME || Object.keys(existingMaps).length >= window.mapLimits.MAX_MAPS) {
+                if (mapName.length > mapLimits.MAX_NAME || Object.keys(existingMaps).length >= mapLimits.MAX_MAPS) {
                     showEditorToast('Превышен лимит карт или длина названия.'); return false;
                 }
                 data.terrainType = GameTerrain.normalize(data.terrainType);
@@ -1068,12 +988,10 @@
         }
 
         const { wx, wy } = toWorld(cx, cy);
-        if (coordsEl) {
-            const bot = meObjects.find(obj => (['enemy', 'ally'].includes(obj.type)) &&
-                wx >= obj.x && wx < obj.x + obj.w && wy >= obj.y && wy < obj.y + obj.h);
-            coordsEl.textContent = `X: ${Math.floor(wx)}  Y: ${Math.floor(wy)}` +
-                (bot ? ` · ${OBJ_TYPES[bot.type].label}: ${spawnTankName(bot.tankType)}` : '');
-        }
+        const bot = meObjects.find(obj => (['enemy', 'ally'].includes(obj.type)) &&
+            wx >= obj.x && wx < obj.x + obj.w && wy >= obj.y && wy < obj.y + obj.h);
+        gameView.mapCoords = `X: ${Math.floor(wx)}  Y: ${Math.floor(wy)}` +
+            (bot ? ` · ${OBJ_TYPES[bot.type].label}: ${spawnTankName(bot.tankType)}` : '');
 
         if (wx >= 0 && wy >= 0 && wx < curWorldW && wy < curWorldH) {
             hoverCell = snapToGrid(wx, wy);
@@ -1134,10 +1052,7 @@
     function setTool(tool) {
         onMouseUp();
         activeTool = tool;
-        document.querySelectorAll('.me-tool-btn[data-tool]').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.tool === tool);
-            btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
-        });
+        gameView.tool = tool;
         const hints = {
             wall: 'Зажми левую кнопку мыши, чтобы рисовать стены.',
             woodenWall: 'Деревянная стена — разрушаемое укрытие. Зажми ЛКМ, чтобы рисовать.',
@@ -1149,8 +1064,8 @@
             erase: 'Зажми левую кнопку мыши, чтобы удалять объекты. Ctrl Z — отменить.',
             select: 'Обведи ботов рамкой. Ctrl / Shift + клик — добавить или убрать бота.'
         };
-        if (toolNameEl) toolNameEl.textContent = tool === 'select' ? 'Выделение ботов' : tool === 'erase' ? 'Ластик' : OBJ_TYPES[tool].label;
-        if (toolHintEl) toolHintEl.textContent = hints[tool];
+        gameView.toolName = tool === 'select' ? 'Выделение ботов' : tool === 'erase' ? 'Ластик' : OBJ_TYPES[tool].label;
+        gameView.toolHint = hints[tool];
         // Update canvas cursor
         if (canvasWrap) canvasWrap.style.cursor = tool === 'select' ? 'default' : 'crosshair';
         render();
@@ -1178,41 +1093,30 @@
             try { nameInput.value = activeKey = freeName(listMaps()); }
             catch { showEditorToast('Не удалось прочитать карты. Попробуй открыть редактор ещё раз.'); return; }
         }
-        // On mobile: show only import/load view
         if (window.deviceModeMobile) {
-            modal.style.display = 'flex';
-            const workspace = modal.querySelector('.me-workspace');
-            const header = modal.querySelector('.me-header');
-            if (workspace) workspace.style.display = 'none';
-            if (header) header.style.display = 'none';
             openMapsModal();
             return;
         }
-
-        // On desktop: show full editor
-        modal.style.display = 'flex';
-        const workspace = modal.querySelector('.me-workspace');
-        const header = modal.querySelector('.me-header');
-        if (workspace) workspace.style.display = 'flex';
-        if (header) header.style.display = 'flex';
         resizeCanvas();
 
         fitMap();
     }
 
+    function finishPendingEdits() {
+        if (gameSession.blocked) return false;
+        if (isDrawing || isPanning || selectionStart) onMouseUp();
+        if (gameSession.blocked) return false;
+        return !activeKey || nameInput.value.trim() === activeKey || renameMap();
+    }
+
     function closeEditor() {
-        onMouseUp();
-        if (window.gameSession.blocked) return;
+        if (!finishPendingEdits()) return;
         editVersion++;
         closeBotSettings();
-        modal.style.display = 'none';
-        // Return to main menu properly (works on mobile too)
-        if (typeof window.goToMenuNoReload === 'function') {
-            window.goToMenuNoReload();
-        } else {
-            const mainMenu = document.getElementById('mainMenu');
-            if (mainMenu) mainMenu.style.display = 'flex';
-        }
+        gameView.mapList = gameView.confirmMap = null;
+        gameView.mapSettings = false;
+        document.dispatchEvent(new Event('editor-closed'));
+        window.goToMenuNoReload();
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -1229,182 +1133,130 @@
         nameInput       = document.getElementById('meMapName');
         mapSizeSelect   = document.getElementById('meMapSize');
         enemyModeSelect = document.getElementById('meEnemyMode');
-        botModal = document.getElementById('meBotModal');
-        botTankSelect = document.getElementById('meBotTank');
-        botTitle = document.getElementById('meBotTitle');
-        document.querySelectorAll('[data-trigger-slot]').forEach(button => {
-            button.addEventListener('click', () => switchBotTriggerSlot(Number(button.dataset.triggerSlot)));
-        });
-        document.getElementById('meTriggerEnabled').addEventListener('change', () => { botTriggerDrafts[activeTriggerSlot].dirty = true; });
-        document.getElementById('meTriggerTime').addEventListener('input', () => {
+        function editTimer(enable) {
             botTriggerDrafts[activeTriggerSlot].dirty = true;
-            document.getElementById('meTriggerEnabled').checked = true;
-        });
+            if (enable) document.getElementById('meTriggerEnabled').checked = true;
+        }
         for (const [key, [inputId, checkId]] of Object.entries(BOT_FIELDS)) {
             botInputs[key] = document.getElementById(inputId);
             botChecks[key] = document.getElementById(checkId);
-            botInputs[key].addEventListener('input', () => {
-                botChecks[key].checked = true;
-                if (key === 'type') updateBotTeamFields();
-                if (activeTriggerSlot > 0) document.getElementById('meTriggerEnabled').checked = true;
-            });
-            if (key === 'type') botChecks[key].addEventListener('change', updateBotTeamFields);
+        }
+        function editField(key) {
+            botChecks[key].checked = true;
+            if (key === 'type') updateBotTeamFields();
+            if (activeTriggerSlot > 0) document.getElementById('meTriggerEnabled').checked = true;
         }
         biomeSelect = document.getElementById('meBiome');
-        biomeSelect?.addEventListener('change', () => {
+        function changeBiome() {
             editorTerrain = biomeSelect.value;
             render();
             autoSave();
-        });
-        editSelectionBtn = document.getElementById('meEditSelection');
-        editSelectionBtn?.addEventListener('click', () => openBotSettings(selectedBots));
-        document.getElementById('meSelectAll')?.addEventListener('click', () => selectBots());
-        document.getElementById('meSelectEnemies')?.addEventListener('click', () => selectBots('enemy'));
-        document.getElementById('meSelectAllies')?.addEventListener('click', () => selectBots('ally'));
-        const botTankTypes = [...Object.keys(tankMaxHpByType), ...Object.keys(window.mechMaxHpByType || {})].filter(isCustomMapTankType);
-        if (botTankSelect) {
-            for (const type of botTankTypes) {
-                const option = document.createElement('option');
-                option.value = type;
-                option.textContent = spawnTankName(type);
-                botTankSelect.appendChild(option);
-            }
         }
-        document.getElementById('meBotApply')?.addEventListener('click', applyBotTank);
-        document.getElementById('meBotCancel')?.addEventListener('click', closeBotSettings);
-        botModal?.addEventListener('click', e => { if (e.target === botModal) closeBotSettings(); });
-        for (const kind of ['Win', 'Lose']) document.getElementById(`meAdd${kind}Message`).addEventListener('click', () => {
-            const messages = kind === 'Win' ? customWinMsg : customLoseMsg;
-            if (messages.length >= 20) return;
-            messages.push(''); renderResultMessages(); autoSave();
-            document.getElementById(`me${kind}Message${messages.length - 1}`).focus();
-        });
+        const botTankTypes = [...Object.keys(tankMaxHpByType), ...Object.keys(window.mechMaxHpByType || {})].filter(isCustomMapTankType);
+        gameView.botTypes = botTankTypes.map(type => ({ type, name: spawnTankName(type) }));
         renderResultMessages();
-        objectCountEl   = document.getElementById('meObjectCount');
-        coordsEl        = document.getElementById('meCoords');
-        toolNameEl      = document.getElementById('meToolName');
-        toolHintEl      = document.getElementById('meToolHint');
-        enemyHintEl     = document.getElementById('meEnemyHint');
-        undoBtn         = document.getElementById('meUndoBtn');
-        zoomLevelEl     = document.getElementById('meZoomLevel');
-        zoomInBtn       = document.getElementById('meZoomIn');
-        zoomOutBtn      = document.getElementById('meZoomOut');
-        mapSummaryEl    = document.getElementById('meMapSummary');
-        nameInput.addEventListener('blur', event => {
-            if (event.relatedTarget?.id !== 'meSettingsClose') renameMap();
-        });
-        nameInput.addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); nameInput.blur(); }
-        });
-        zoomInBtn?.addEventListener('click', () => zoomAt(1.18));
-        zoomOutBtn?.addEventListener('click', () => zoomAt(0.85));
-        document.getElementById('meFitBtn')?.addEventListener('click', fitMap);
 
         // Resize observer
         const ro = new ResizeObserver(resizeCanvas);
         ro.observe(canvasWrap);
+        gameSession.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
 
-        // Canvas events
-        canvas.addEventListener('mousedown',  onMouseDown);
-        canvas.addEventListener('mousemove',  onMouseMove);
-        canvas.addEventListener('mouseup',    onMouseUp);
+        const canvasOptions = { passive: false, signal: gameSession.signal };
+        canvas.addEventListener('mousedown',  onMouseDown, canvasOptions);
+        canvas.addEventListener('mousemove',  onMouseMove, canvasOptions);
+        canvas.addEventListener('mouseup',    onMouseUp, canvasOptions);
         canvas.addEventListener('mouseleave', () => {
             onMouseUp();
             hoverCell = null;
 
-            if (coordsEl) coordsEl.textContent = 'X: — · Y: —';
+            gameView.mapCoords = 'X: — · Y: —';
             render();
-        });
-        canvas.addEventListener('wheel',      onWheel, { passive: false });
-        canvas.addEventListener('contextmenu', e => e.preventDefault());
-        canvas.addEventListener('touchstart', onTouchStart, { passive: false });
-        canvas.addEventListener('touchmove',  onTouchMove,  { passive: false });
-        canvas.addEventListener('touchend',   onTouchEnd);
-        canvas.addEventListener('touchcancel', onTouchEnd);
-        window.finishMapGesture = () => { if (isDrawing || isPanning || selectionStart) onMouseUp(); };
+        }, canvasOptions);
+        canvas.addEventListener('wheel',      onWheel, canvasOptions);
+        canvas.addEventListener('contextmenu', e => e.preventDefault(), canvasOptions);
+        canvas.addEventListener('touchstart', onTouchStart, canvasOptions);
+        canvas.addEventListener('touchmove',  onTouchMove, canvasOptions);
+        canvas.addEventListener('touchend',   onTouchEnd, canvasOptions);
+        canvas.addEventListener('touchcancel', onTouchEnd, canvasOptions);
+        document.addEventListener('maps-restored', () => {
+            resetWorkspace(freeName(listMaps()));
+        }, { signal: gameSession.signal });
+        window.finishMapGesture = () => modal.style.display === 'none' || finishPendingEdits();
 
-        // Tool buttons
-        document.querySelectorAll('.me-tool-btn[data-tool]').forEach(btn => {
-            btn.addEventListener('click', () => setTool(btn.dataset.tool));
-        });
+        document.dispatchEvent(new CustomEvent('editor-ready', { detail: {
+            setTool, switchBotTriggerSlot, selectBots, applyBotTank, closeBotSettings, undo,
+            editTimer, editField, updateBotTeamFields, changeBiome, changeSize, changeMode, renameMap,
+            editTrigger, removeTrigger, changeMessage,
+            editMap, playMap, deleteMap, handleNew, handleSettings, handleSettingsClose, handleSave, handleExport, handleImport, handleFileInput, handlePlay, handleClear, handleMapsClose,
+            closeEditor, openMapsModal, zoomAt, fitMap, editSelection: () => openBotSettings(selectedBots)
+        } }));
 
-        // Map size select
-        if (mapSizeSelect) {
-            mapSizeSelect.addEventListener('change', () => {
-                const sz = MAP_SIZES[mapSizeSelect.value];
-                if (sz) { curWorldW = sz.w; curWorldH = sz.h; updateHUD(); fitMap(); autoSave(); }
-            });
+        function changeSize() {
+            const sz = MAP_SIZES[mapSizeSelect.value];
+            if (sz) { curWorldW = sz.w; curWorldH = sz.h; updateHUD(); fitMap(); autoSave(); }
         }
 
-        // Enemy mode select
-        if (enemyModeSelect) {
-            enemyModeSelect.addEventListener('change', () => {
-                enemyMode = enemyModeSelect.value;
-                updateHUD(); autoSave();
-            });
+        function changeMode() {
+            enemyMode = enemyModeSelect.value;
+            updateHUD(); autoSave();
         }
 
         // Header buttons
-        document.getElementById('meNewBtn')?.addEventListener('click', () => {
+        function handleNew() {
+            if (!finishPendingEdits()) return;
             const doNew = () => {
                 closeBotSettings();
                 try { resetWorkspace(freeName(listMaps(), activeKey)); }
                 catch { showEditorToast('Не удалось создать карту. Проверь доступ к сохранениям.'); }
             };
-            if (meObjects.length) {
+            if (meObjects.length || meTriggers.length || customWinMsg.length || customLoseMsg.length) {
                 showEditorConfirm('Очистить текущую карту и начать новую?', doNew);
             } else {
                 doNew();
             }
-        });
+        }
 
-        document.getElementById('meSettingsBtn')?.addEventListener('click', () => {
-            document.getElementById('meSettingsModal').style.display = 'flex';
+        function handleSettings() {
+            gameView.mapSettings = true;
             refreshTriggersList();
-        });
-        document.getElementById('meSettingsClose')?.addEventListener('click', () => {
+        }
+        function handleSettingsClose() {
             const saved = nameInput.value.trim() === mapKey() ? autoSave() : renameMap();
             if (!saved) return;
             const name = mapKey();
-            document.getElementById('meSettingsModal').style.display = 'none';
+            gameView.mapSettings = false;
             showEditorToast(`Карта «${name}» сохранена`, false);
-        });
+        }
 
-        document.getElementById('meMapsBtn')?.addEventListener('click', openMapsModal);
-
-        document.getElementById('meSaveBtn')?.addEventListener('click', () => {
+        function handleSave() {
+            if (!(nameInput.value.trim() === mapKey() ? autoSave() : renameMap())) return;
             const name = mapKey();
-            if (!saveMap(name, meObjects)) return;
             showEditorToast(`Карта «${name}» сохранена`, false);
-        });
+        }
 
-        document.getElementById('meExportBtn')?.addEventListener('click', () => {
+        function handleExport() {
             if (meObjects.length === 0) { showEditorToast('Карта пустая — нечего экспортировать'); return; }
             // Auto-save before export
             if (autoSave()) exportMeg();
-        });
+        }
 
-        document.getElementById('meImportBtn')?.addEventListener('click', () => {
+        function handleImport() {
             document.getElementById('meFileInput')?.click();
-        });
+        }
 
-        document.getElementById('meFileInput')?.addEventListener('change', (e) => {
+        function handleFileInput(e) {
             const file = e.target.files[0];
-            if (file) importMeg(file);
+            if (file && finishPendingEdits()) importMeg(file);
             e.target.value = '';
-        });
+        }
 
-        document.getElementById('mePlayBtn')?.addEventListener('click', () => {
+        function handlePlay() {
             if (meObjects.length === 0) { showEditorToast('Карта пустая — нельзя играть'); return; }
             // Auto-save
             if (autoSave()) launchCustomMap(meObjects);
-        });
+        }
 
-        document.getElementById('meCloseBtn')?.addEventListener('click', () => {
-            closeEditor();
-        });
-
-        document.getElementById('meClearBtn')?.addEventListener('click', () => {
+        function handleClear() {
             if (meObjects.length === 0) return;
             showEditorConfirm('Очистить все объекты?', () => {
                 pushUndo();
@@ -1412,33 +1264,25 @@
                 meTriggers = [];
                 autoSave(); updateHUD(); render();
             });
-        });
+        }
 
-        document.getElementById('meUndoBtn')?.addEventListener('click', undo);
-
-        document.getElementById('meMapsClose')?.addEventListener('click', () => {
-            document.getElementById('meMapsModal').style.display = 'none';
+        function handleMapsClose() {
+            gameView.mapList = null;
             // On mobile: also close the editor overlay to avoid the orange border
             if (window.deviceModeMobile) closeEditor();
-        });
-
-        // Open editor button from main menu (desktop green button and mobile grey button)
-        document.getElementById('mapEditorBtn')?.addEventListener('click', openEditor);
-        document.getElementById('mapEditorMobileBtn')?.addEventListener('click', openEditor);
+        }
 
         function dismissEditorDialog(dismiss) {
-            if (botModal && botModal.style.display !== 'none') {
+            if (gameView.confirmMap) {
+                if (dismiss) document.getElementById('meConfirmNo').click();
+            } else if (gameView.botSettings) {
                 if (dismiss) closeBotSettings();
-                return true;
-            }
-            for (const [id, action] of [['meConfirmOverlay', 'meConfirmNo'], ['meMapsModal', 'meMapsClose'], ['meSettingsModal', 'meSettingsClose']]) {
-                const dialog = document.getElementById(id);
-                if (dialog && dialog.style.display !== 'none') {
-                    if (dismiss) document.getElementById(action).click();
-                    return true;
-                }
-            }
-            return false;
+            } else if (gameView.mapList) {
+                if (dismiss) handleMapsClose();
+            } else if (gameView.mapSettings) {
+                if (dismiss) handleSettingsClose();
+            } else return false;
+            return true;
         }
         window.editorBack = () => {
             if (modal.style.display === 'none' || !modal.offsetWidth) return false;
@@ -1446,7 +1290,7 @@
             return true;
         };
         document.addEventListener('keydown', (e) => {
-            if (modal.style.display === 'none' || window.gameSession?.blocked) return;
+            if (modal.style.display === 'none' || gameSession?.blocked) return;
             if (dismissEditorDialog(e.key === 'Escape')) {
                 if (e.key === 'Escape') e.preventDefault();
                 return;
@@ -1466,7 +1310,7 @@
             if (e.key === '7') setTool('ally');
             if (e.key === '8') setTool('select');
             if (e.key === '9') setTool('erase');
-        });
+        }, { signal: gameSession.signal });
 
         updateHUD();
     }
@@ -1475,12 +1319,6 @@
     // EXPOSE to main.js
     // ─────────────────────────────────────────────────────────────────────────────
     window.openMapEditor = openEditor;
-
-    // Boot when DOM is ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
+    init();
 
 })();

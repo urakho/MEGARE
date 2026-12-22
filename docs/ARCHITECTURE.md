@@ -4,13 +4,15 @@ This describes the running game. See [Vue migration](VUE_MIGRATION.md) for propo
 
 ## Hosting and distribution
 
-GitHub Pages serves the original game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from `main` under `/MEGARE/`. The migration branch uses [Vite](../vite.config.mjs) at the root path `/` for local development and preview. Vite processes HTML, CSS and linked assets. The build copies the classic scripts listed by the mode-filtered manifest plus `music/` and `pictures/` for runtime lookups. Vite bundles the Vue news entry. The dev server and beta build include developer features. The release build strips their markup and classic-script code before writing the output.
+GitHub Pages serves the original game at [urakho.github.io/MEGARE](https://urakho.github.io/MEGARE/) from `main` under `/MEGARE/`. The migration branch uses [Vite](../vite.config.mjs) at the root path `/` for local development and preview. Vite processes HTML, CSS and linked assets. The build copies the classic scripts listed by the mode-filtered manifest plus `music/` and `pictures/` for runtime lookups. Vite bundles the Vue shell. The dev server and beta build include developer features. The release build strips their markup and classic-script code before writing the output.
 
 Simulation, input, rendering and persistence run in the browser. See [Development](DEVELOPMENT.md) for local commands and the separate Render target.
 
 ## How modular is the game?
 
-MEGARE is one browser application with a single HTML document. Most screen changes already happen in place. Its files divide responsibilities, but the running game is one shared program. A function in a different file can read or replace the same arrays, call UI code and change the active profile without declaring those dependencies.
+MEGARE is one browser application with a single HTML document. Ordinary screen changes, profile switches and save imports stay in one document. Its files divide responsibilities, but the running game is one shared program. A function in a different file can read or replace the same arrays, call UI code and change the active profile without declaring those dependencies.
+
+### Historical inventory before migration
 
 The inventory at `cf7733c` counts physical lines including comments and blanks in [index.html](../index.html) and the files it loads.
 
@@ -25,13 +27,13 @@ The files fall into three groups by how much state they share.
 
 - **Local state with an explicit entry point.** `GameLoading`, `ContainerArt` and the editor use closures. Their public methods are visible on `window`. They still expect specific DOM elements and, for the editor, shared drawing and battle functions.
 - **Reusable logic with implicit inputs.** Navigation, physics and map generation have few direct DOM dependencies. They read world arrays, clocks, vehicle tables and functions from other scripts. Terrain combines gameplay queries and Canvas caches in the same closure.
-- **Shared orchestration.** `main.js` owns input, profiles, progression, audio and the loop. `tanks.js` renders and handles upgrades. `win-lose.js` both presents and grants rewards. These files cannot be turned into independent components by renaming them.
+- **Shared orchestration.** `main.js` owns input, profiles, progression, audio and the loop. `tanks.js` renders and handles upgrades. At that revision `win-lose.js` both presented and granted rewards. Today `settleBattle` grants them and `Combat.vue` presents the snapshot. These files cannot be turned into independent components by renaming them.
 
 The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), is absent from the entry page. At this revision `node --check` reports an unexpected end of input in that file. All 24 classic scripts loaded at that revision parsed individually. Use the actual entry list when packaging. Treat the unused file as a separate maintenance question.
 
 ## Loading and initialization
 
-[index.html](../index.html) defines the page, game canvas, menu and dialog elements, and loads [style.css](../style.css). The [bootstrap](../src/app.js) waits for the DOM and requests the exclusive `megare-saves` Web Lock without queuing. Only the owner recovers saves, initializes the writer and requests [classic scripts](../classic-scripts.mjs) with ordered execution. Other tabs keep the game inert and offer retry. On `pagehide` the owner completes a pending editor stroke, stops input, audio and the frame scheduler, closes the writer and releases the lock. A restored page reloads on persisted `pageshow` to reacquire ownership. [src/game-loading.js](../src/game-loading.js) controls the screen through preparation and the first rendered frame. The remaining external scripts execute in this order:
+[index.html](../index.html) provides the app and loading hosts, SVG symbols and [style.css](../style.css). The [bootstrap](../src/app.js) mounts [Shell.vue](../src/ui/Shell.vue) once, with a stable battlefield canvas under the inert game root and a loading panel teleported outside it. The bootstrap waits for the DOM and requests the exclusive `megare-saves` Web Lock without queuing. Only the owner recovers saves, initializes the writer and requests [classic scripts](../classic-scripts.mjs) with ordered execution. Other tabs keep the game inert and offer retry. On `pagehide` the owner completes a pending editor stroke, stops input, audio and the frame scheduler, closes the writer and releases the lock. A restored page reloads on persisted `pageshow` to reacquire ownership. [src/game-loading.js](../src/game-loading.js) controls the screen through preparation and the first rendered frame. The remaining external scripts execute in this order:
 
 1. `src/pause-menu.js`
 2. `src/terrain.js`
@@ -52,7 +54,9 @@ The 25th tracked script, [profile-avatar-art.js](../src/profile-avatar-art.js), 
 17. `src/mapeditor.js`
 18. `src/ui-icons.js`
 
-An inline script selects a random favicon during parsing. The bootstrap binds the information dialog after the classic scripts load. The separate [Vue entry](../src/app.js) mounts outside the menu and canvas. Vue Router uses memory history for the menu and the [news dialog](../src/ui/NewsDialog.vue). Opening news adds no browser history entry. The badge stays in the menu and the Vue root owns its click subscription. Each dialog mount focuses the close button and each dismissal returns focus to the badge. Vite leaves the classic scripts unbundled. Early scripts can reference later declarations inside callbacks. For example, pause actions call battle launchers, while mech metadata must already exist when `tanks.js` initializes.
+An inline script selects a random favicon. Vue Router uses hash history. Permanent paths are `/`, `/modes`, `/settings`, `/about`, `/privacy`, `/shop`, `/profiles`, `/collection/:vehicle?`, `/trophies`, `/achievements` and `/editor`. The shell tracks temporary dialogs and protects Back with same-address history entries. News consumes Alt+V. The session reports `root`, `handled` or `deferred` for Back. Reload never starts a battle.
+
+The first ordered classic script receives session bindings from the bootstrap through its script element. The session, map limits and result calculation are lexical bindings. The mutable world and canvases stay outside Vue. The shallow view publishes resources, profile data, dialog state, HUD snapshots and results. Vue renders the screen templates, reward text and actions. Classic scripts still draw reward artwork and the container strip, manage editor canvas gestures and read and populate native draft inputs. Vue renders editor tools, counters, bot slots and hints.
 
 [src/main.js](../src/main.js) obtains the Canvas 2D context, creates shared state and music objects, reads the active mirror, initializes progression and settings, and binds UI/input. Its `megare-ready` handler calls `draw()` and starts `gameLoop` after the bootstrap finishes loading dependencies. The loop initializes the menu exhibition on the first simulation step. Standard and custom battles prepare the map and navigation grid while the loading screen is visible. [src/tanks.js](../src/tanks.js) exposes `draw` and `window.renderActiveGameFrame`. The existing frame loop renders the first battle frame before dismissing the loading screen.
 
@@ -66,7 +70,7 @@ Roman banners and soldiers share the existing `playerDrones` and `enemyDrones` a
 
 `gameLoop(now)` requests one outstanding frame through [session.js](../src/session.js). The bootstrap creates this session once per locked document. The session also holds the latest immutable HUD values and serializes pending save retries. During unpaused play, an accumulator advances simulation in `1000 / 60` millisecond steps. It caps backlog at 1,000 ms and runs at most 12 steps per frame, breaking after a step if elapsed work reaches 8 ms. It increments `window.frameCount` before each `update()`, then renders once and checks the mobile HUD. These limits do not guarantee 60 displayed frames per second.
 
-During arena preparation the loop clears its backlog and reschedules without drawing. The visible menu runs `updateMenuBattle` with a separate four-step backlog cap. Other paused or inactive paths call `update()` for music and state guards. Hiding the document resets timing, drops held input, pauses music and opens pause during combat. Returning requires explicit resume. The in-memory Back command handles editor dialogs, pause and results. Browser history integration belongs to stage 4.
+During arena preparation the loop clears its backlog and reschedules without drawing. The visible menu runs `updateMenuBattle` with a separate four-step backlog cap. Other paused or inactive paths call `update()` for music and state guards. Hiding the document resets timing, drops held input, pauses music and opens pause during combat. Returning requires explicit resume. The in-memory Back command handles editor dialogs, pause and results. The shell consumes temporary history entries before allowing the router to change screens.
 
 The game canvas follows viewport resize events, including phone rotation, while world dimensions remain unchanged. Screen-space overlays and camera bounds use the resized canvas dimensions.
 
@@ -116,7 +120,7 @@ The arrows show main control paths; the scripts also read and mutate shared stat
 | [src/admin.js](../src/admin.js) | Local developer console and commands included in dev and beta builds; directly changes game/progress state. It is not server-side administration. |
 | [src/container-art.js](../src/container-art.js) | `window.ContainerArt` for container shop and opening artwork; reward generation remains in `main.js`. |
 | [src/cosmetic-shop.js](../src/cosmetic-shop.js) | Per-profile daily cosmetic offers, 08:00 UTC refresh, reveal UI, and purchases using existing progression state. |
-| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | The news module exports trusted release data for the Vue component. The currency observer skips the news mount via `data-keep-emoji`. The separate version dialog is bound in `main.js`. |
+| [src/news.js](../src/news.js), [src/ui-icons.js](../src/ui-icons.js) | Trusted release data for News and drawing helpers for currency piles. The shell owns version and news navigation. |
 
 Normal and custom battle startup share `loadBattle`, which sets the bot difficulty and unlocks interception and peek tracking at 10000 global trophies. Both stay fixed until the next battle starts. Interception uses the bot's existing sighting and velocity estimate, checks the projected path for both hulls, and reserves one interceptor per battle at a time. Peek tracking stores recent reappearances at one wall per bot and adjusts the turret aim while the player is behind cover. The menu exhibition uses full bot tactics.
 
@@ -138,8 +142,8 @@ Screen state is split between `gameState` (menu, playing, win, lose), `currentMo
 | --- | --- | --- |
 | Start or restart | `startGame` → `prepareBattle` or wrapped `startCustomMapMode` → `prepareCustomBattle`, both via `loadBattle` | Increment `battleSessionId`, reset the correct state, preserve custom parameters for both restart buttons, rebuild navigation and wait for first paint. |
 | Resolve a battle | Combat paths in `physics.js` and `main.js` → `syncResultOverlay` in `win-lose.js`. Update and render also check the result. | `settleBattle` freezes the outcome for the current battle ID. [results.js](../src/results.js) computes both trophy changes and tokens. The session stages mastery, achievements and balances through the original writer before presenting results. `lastResultState` suppresses repeated presentation. Immersion can delay defeat. |
-| Leave combat | Pause and result menu buttons normally use `goToMenuNoReload`. Training exit and Enter on results use `maybeReload`. | Restore the pre-trial vehicle, save progress, close overlays and resume the menu. `settingOffline` selects an in-page return instead of a reload in `maybeReload`. |
-| Change profiles | `switchProfile`, `createProfile` and `deleteProfile` restore flat keys and use `location.replace` with a timestamp query | Reload currently reconstructs globals, DOM caches, shop offers and profile-dependent initialization. A name/avatar edit alone stays in place. |
+| Leave combat | Pause, result, training exit and Enter call `goToMenuNoReload`. | Restore combat form before restoring a borrowed selection. Clear transient HUD and result state. |
+| Change profiles | The writer verifies the new slot and calls `refreshProfile`. | Replace the session writer, refresh profile-dependent data and rebind backup actions in place. |
 | Open the editor | `openMapEditor` → editor or saved-map list, depending on touch mode | Separate editor canvas, input handlers, undo history, local drafts, import via `FileReader` and export via a Blob URL. |
 
 The existing **Оффлайн** switch does not download assets. The HTML has mobile capability meta tags, viewport settings and a random favicon. CSS uses dynamic viewport units, safe-area insets and touch rules. There is no linked web app manifest, service worker registration or managed offline cache.
@@ -165,7 +169,7 @@ Container shop and opening artwork is drawn through Canvas in `container-art.js`
 
 Most UI structure is in `index.html`; styles are in `style.css`. Scripts also construct markup, set styles, and attach handlers. Container rewards temporarily mount the shared reward card in `containerRewardStage`; finishing restores it to the standalone reward overlay and clears reveal timers and previews. Music uses browser `Audio` objects pointing to local files in `music/`, with mode-based selection, saved volume, and retry after user interaction when autoplay is blocked.
 
-The free-container queue accepts legacy type strings and trophy-road entries containing a type and league color. Trophy colors persist with queued containers across profile reloads and apply only to that opening; ordinary free and paid containers retain their own artwork colors.
+The free-container queue accepts legacy type strings and trophy-road entries containing a type and league color. Trophy colors persist with queued containers across profile changes and apply only to that opening; ordinary free and paid containers retain their own artwork colors.
 
 ## Persistence
 
@@ -197,7 +201,7 @@ Main reads and confirms shared boolean strings `settingEffects` (default true), 
 
 The 2 MiB UTF-8 limit covers a measured 1,097,371-byte fixture with two profiles and 32 maps of 750 walls each. Limit collections to 256 maps and names to 128 UTF-16 code units, allowing imported suffixes beyond the 32-character editor input. Limits reject the entire file. Actual capacity is checked separately.
 
-`megare_operation` selects the rollback slot and tracks pending work. Under the lock the service writes and verifies exact previous strings or nulls plus a damage checksum in the spare `megare_snapshot0` or `megare_snapshot1`. It records pending state and probes quota with `megare_reserve` for positive net growth plus 131,072 code units (one measured map occupied 34,261 bytes). This includes existing origin usage, old rollback, new snapshot, state and active mirror. Shrinking keys first bounds mixed live size by the larger endpoint. Actual writes can still fail. After live verification, one state write commits the import and selects its previous data. Startup restores a pending operation before loading any game code and removes unreferenced slots after commit. Manual rollback keeps the original point selected. Profile changes journal only profile fields. All three reload the document. Service keys never enter portable files or snapshot payloads.
+`megare_operation` selects the rollback slot and tracks pending work. Under the lock the service writes and verifies exact previous strings or nulls plus a damage checksum in the spare `megare_snapshot0` or `megare_snapshot1`. It records pending state and probes quota with `megare_reserve` for positive net growth plus 131,072 code units (one measured map occupied 34,261 bytes). This includes existing origin usage, old rollback, new snapshot, state and active mirror. Shrinking keys first bounds mixed live size by the larger endpoint. Actual writes can still fail. After live verification, one state write commits the import and selects its previous data. Startup restores a pending operation before loading any game code and removes unreferenced slots after commit. Manual rollback keeps the original point selected. Profile changes journal only profile fields. All three use the same in-place refresh after verification. Service keys never enter portable files or snapshot payloads.
 
 `updateCoinDisplay()` compares coins, tokens, gems, trophies and parts with `_lastDisplayedResources` before updating cached DOM nodes. Resource rendering performs no writes. Changes to unlocks, upgrades or other saved data still depend on their explicit save calls.
 
@@ -212,4 +216,4 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Browser globals, timers and storage prevent running the full game as an independent Node.js simulation. Existing tests isolate functions or source fragments with mocks.
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
 
-The classic scripts still own the game session. The [roadmap](ROADMAP.md) tracks the remaining Vue screens, mobile PWA and longer-term desktop and multiplayer work. Known non-blocking debt and verification follow-ups are collected in [TECH_DEBT.md](TECH_DEBT.md).
+The bootstrap owns the session. Classic scripts retain the game loop and simulation. The [roadmap](ROADMAP.md) tracks remaining SPA verification, mobile PWA and longer-term desktop and multiplayer work. Known non-blocking debt and verification follow-ups are collected in [TECH_DEBT.md](TECH_DEBT.md).

@@ -188,7 +188,11 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
     let closed = false, queued = false, failed = false, revision = 0;
     const pending = new Map();
     function owner() {
-        return !closed && store.getItem(GENERATION) === generation && store.getItem(ACTIVE) === String(slot);
+        if (closed) return false;
+        if (store.getItem(GENERATION) === generation && store.getItem(ACTIVE) === String(slot)) return true;
+        closed = failed = true;
+        onError(new Error('Сохранение открыто в другой вкладке. Перезагрузите игру.'));
+        return false;
     }
     let staging = null;
     // Read first so a failed read can retry without partially applying rewards.
@@ -225,7 +229,10 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
         let before;
         try {
             if (!owner()) return false;
-            if (!pending.size) return true;
+            if (!pending.size) {
+                failed = false;
+                return true;
+            }
             const changes = Object.fromEntries(pending);
             if ([...pending.keys()].some(k => PROFILE_SAVE_KEYS.includes(k))) changes[PROFILES] = JSON.stringify(profiles());
             before = read(store, Object.keys(changes));

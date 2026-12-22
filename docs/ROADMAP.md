@@ -4,7 +4,7 @@
 
 | Status | Scope |
 | --- | --- |
-| Running today | One HTML page, classic JavaScript, Canvas 2D, DOM menus, local profiles and maps, browser audio, bot battles and GitHub Pages publication from `main`. The migration branch adds the Vue news dialog, release and beta builds, local save transfer and [desktop baseline measurements](../plans/STAGE_0_BASELINE.md). See [Architecture](ARCHITECTURE.md). |
+| Running today | One HTML page, classic JavaScript, Canvas 2D, DOM menus, local profiles and maps, browser audio, bot battles and GitHub Pages publication from `main`. The migration branch adds the Vue shell, hash routes and in-place profile switching, release and beta builds, local save transfer and [desktop baseline measurements](../plans/STAGE_0_BASELINE.md). See [Architecture](ARCHITECTURE.md). |
 | Requested direction | Move the interface to a Vue SPA. Support installation as a web app on iOS and Android in a later PWA release. Preserve the playable game, progression and map compatibility. |
 | Approved approach | Vue 3 and Vue Router from the first Vue mount in stage 1, JavaScript, Vite, incremental ES modules and a persistent Canvas game loop. A Render Static Site at `megare.epicvales.online` (EpicVales Studio), built from the repository root with manual deploys, replaces GitHub Pages as the target; the old game stays in `main`. See [Vue migration](VUE_MIGRATION.md) and the [decision register](../plans/VUE_MIGRATION_SPEC.md#2-approved-decisions-and-remaining-details). |
 | Open | Physical device verification of browser targets, the URL mode for later screens (the pilot uses memory history), performance limits after stage 0 measurements, the Render branch setting and release dates. |

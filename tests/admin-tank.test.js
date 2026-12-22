@@ -16,11 +16,11 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
         window: { MEGARE_DEV: true, addEventListener(name, callback) { this[name] = callback; } },
         document: { activeElement: null, querySelector: () => title, querySelectorAll: () => [mainMenu, commandModal, otherModal] },
         getComputedStyle: element => element.style,
-        mainMenu, commandModal, commandInput, keys: {}, gameState: 'menu'
+        mainMenu, commandModal, commandInput, gameSession: {}, keys: {}, gameState: 'menu'
     };
     vm.runInNewContext(handler, context);
-    const down = code => context.window.onkeydown({ code });
-    const up = code => context.window.onkeyup({ code });
+    const down = code => context.window.keydown({ code });
+    const up = code => context.window.keyup({ code });
     ['KeyA', 'KeyD', 'KeyM', 'KeyN'].forEach(code => { down(code); up(code); });
     assert.equal(commandModal.style.display, 'none');
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(code => { down(code); up(code); });

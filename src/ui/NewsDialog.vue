@@ -1,38 +1,7 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { newsData } from '../news.js';
-
-const router = useRouter();
-const closeButton = ref(null);
-const content = ref(null);
-const close = () => router.replace('/');
-
-function handleKey(event) {
-    // F5 also runs the game's normal return-to-menu handler.
-    if (event.key === 'F5') {
-        close();
-        return;
-    }
-    event.stopPropagation();
-    if (event.key === 'Escape') {
-        event.preventDefault();
-        close();
-    } else if (event.key === 'Tab') {
-        event.preventDefault();
-        const next = document.activeElement === closeButton.value ? content.value : closeButton.value;
-        next.focus();
-    }
-}
-
-onMounted(() => {
-    closeButton.value.focus();
-    document.addEventListener('keydown', handleKey, true);
-});
-onUnmounted(() => {
-    document.removeEventListener('keydown', handleKey, true);
-    document.getElementById('newsBadge')?.focus();
-});
+const emit = defineEmits(['close']);
+const close = () => emit('close');
 </script>
 
 <template>

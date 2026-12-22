@@ -12,9 +12,10 @@ export async function withOwnership(secure, locks, run) {
     });
 }
 
-export function loadScripts(doc, urls) {
-    return Promise.all(urls.map(url => new Promise((resolve, reject) => {
+export function loadScripts(doc, urls, services) {
+    return Promise.all(urls.map((url, index) => new Promise((resolve, reject) => {
         const script = doc.createElement('script');
+        if (index === 0) script.services = services;
         script.async = false;
         script.src = url;
         script.onload = resolve;

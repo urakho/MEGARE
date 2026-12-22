@@ -51,8 +51,13 @@ export function createSession(writer, report, frames = window) {
         schedule, commit, publishHud,
         get hud() { return hud; },
         signal: lifetime.signal,
-        get blocked() { return stopped || !!pending; },
+        get blocked() { return stopped || !!pending || !!writer.failed; },
         get retry() { return pending; },
+        replaceWriter(next) {
+            if (stopped || pending) throw new Error('Смена профиля сейчас недоступна.');
+            writer = next;
+            hud = undefined;
+        },
         stop() {
             if (stopped) return;
             stopped = true;

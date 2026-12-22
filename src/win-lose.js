@@ -1,14 +1,3 @@
-// Result overlay elements (win / lose)
-const resultOverlay = document.getElementById('resultOverlay');
-const resultStatus = document.getElementById('resultStatus');
-const resultModeLabel = document.getElementById('resultMode');
-const resultEmblem = document.getElementById('resultEmblem');
-const resultHeadline = document.getElementById('resultHeadline');
-const resultMessage = document.getElementById('resultMessage');
-const resultReward = document.getElementById('resultReward');
-const resultRestart = document.getElementById('resultRestart');
-const resultToMenu = document.getElementById('resultToMenu');
-const resultEditor = document.getElementById('resultEditor');
 let lastResultState = null;
 
 let immersionDeath = null;
@@ -535,37 +524,21 @@ function describeMode(mode) {
 }
 
 function syncResultOverlay(state = gameState) {
-    // Training mode: never show result overlays
-    if ((typeof currentMode !== 'undefined' ? currentMode : window.currentMode) === 'training') return;
+    if (currentMode === 'training') return;
     const summary = window.battleResult;
     if (summary && !summary.ready) return;
     if (summary && (state === 'win' || state === 'lose')) state = summary.won ? 'win' : 'lose';
-    // Debug: log what state we're showing
-    console.log('syncResultOverlay called with state:', state);
-    
-    // GUARD: Don't update if this state was already shown
-    if (lastResultState === state) {
-        console.log('State already shown, skipping update');
-        return;
-    }
-    
-    if (!resultOverlay) {
-        console.error('resultOverlay element not found!');
-        return;
-    }
-
+    if (lastResultState === state) return;
     if (delayImmersionDefeat(state)) {
-        resultOverlay.style.display = 'none';
+        gameView.result = null;
         return;
     }
-
     if (state === 'win' || state === 'lose') {
-        console.log('Showing result overlay for:', state);
         const isWin = state === 'win';
         const outcomeType = summary?.kind ?? (!isWin && immersionDeath ? immersionDeath.outcomeType : determineOutcomeType(isWin));
         const trophyRewards = BATTLE_TROPHY_REWARDS[currentMode];
         const specialVictory = isWin && ['fast', 'hard', 'crushing'].includes(outcomeType);
-        
+
         // Determine rewards
         let rewardText = '';
         if (isWin) {
@@ -596,127 +569,32 @@ function syncResultOverlay(state = gameState) {
                         : '-' + loss + ' трофе' + (loss === 1 ? 'й' : loss >= 5 ? 'ев' : 'я');
             }
         }
-
-        console.log('Reward text:', rewardText);
-        
-        resultOverlay.style.display = 'flex';
-        
-        // Show "Редактор" button only for custom maps; hide for normal games
-        if (resultEditor) {
-            resultEditor.style.display = window._customMapActive ? 'block' : 'none';
-        }
-        
-        // Update status (WIN/LOSE)
-        if (resultStatus) {
-            resultStatus.textContent = isWin ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ';
-            resultStatus.style.color = isWin ? '#2ecc71' : '#e74c3c';
-            console.log('Set resultStatus to:', resultStatus.textContent);
-        }
-        
-        // Update mode label
-        if (resultModeLabel) {
-            resultModeLabel.textContent = describeMode(currentMode);
-        }
-        
-        // Update emblem
-        if (resultEmblem) {
-            resultEmblem.innerHTML = isWin
-                ? '<span class="currency-icon currency-icon--trophy" aria-hidden="true"></span>'
-                : '☠️';
-        }
-
-        // Update headline  
-        if (resultHeadline) {
-            resultHeadline.textContent = isWin ? 'ЗОНА ОЧИЩЕНА' : 'БОЙ ПРОИГРАН';
-            resultHeadline.style.color = isWin ? '#ffffff' : '#e74c3c';
-        }
-
-        console.log('Outcome type:', outcomeType);
-        
-        // Update message with outcome type
-        let selectedMsg = '';
-        if (resultMessage) {
-            try {
-                // Clear the message element first
-                resultMessage.textContent = '';
-                
-                const allMessages = getResultMessages();
-                const modeMessages = allMessages[currentMode] || allMessages.single;
-                
-                // Structure is: mode -> win/lose -> outcomeType -> [messages]
-                const winLoseCategory = isWin ? 'win' : 'lose';
-                const outcomeMessages = modeMessages[winLoseCategory] || {};
-                const messages = outcomeMessages[outcomeType] || outcomeMessages.normal || [];
-                
-                console.log('Mode:', currentMode, 'Win/Lose:', winLoseCategory, 'Outcome:', outcomeType);
-                console.log('Found', messages.length, 'messages');
-                
-                if (messages && messages.length > 0) {
-                    const randomIdx = Math.floor(Math.random() * messages.length);
-                    selectedMsg = messages[randomIdx];
-                    console.log('Selected message:', selectedMsg);
-                } else {
-                    console.log('No messages found!');
-                    selectedMsg = '';
-                }
-                
-                // Set the SINGLE selected message
-                resultMessage.textContent = selectedMsg;
-                // Custom map: override with player-defined message if set, otherwise use defaults
-                if (window._customMapActive) {
-                    const customMsgArray = isWin ? window._customMapWinMsg : window._customMapLoseMsg;
-                    if (customMsgArray && Array.isArray(customMsgArray) && customMsgArray.length > 0) {
-                        // Use ONLY custom messages if they exist
-                        const randomIdx = Math.floor(Math.random() * customMsgArray.length);
-                        resultMessage.textContent = customMsgArray[randomIdx];
-                    } else {
-                        // Use simple defaults if no custom messages
-                        resultMessage.textContent = isWin ? 'Ты победил!' : 'К сожалению, ты проиграл...';
-                    }
-                }
-            } catch (err) {
-                console.error('Error setting message:', err);
-                resultMessage.textContent = '';
-            }
-        }
-
-        // Update reward/penalty display
-        if (resultReward) {
-            resultReward.textContent = rewardText;
-            resultReward.style.color = isWin ? '#f1c40f' : '#e74c3c';
-            console.log('Set resultReward to:', rewardText);
-        } else {
-            console.error('resultReward element not found!');
-        }
-        
-        if (isWin && !window._customMapActive && typeof VICTORY_TOKEN_REWARDS !== 'undefined' && VICTORY_TOKEN_REWARDS[currentMode]) {
-            const tokenReward = summary?.delta?.tokens ?? (VICTORY_TOKEN_REWARDS[currentMode] +
+        let pile = '';
+        if (isWin && !window._customMapActive && VICTORY_TOKEN_REWARDS[currentMode]) {
+            const tokens = summary?.delta?.tokens ?? (VICTORY_TOKEN_REWARDS[currentMode] +
                 (currentMode === 'bossfight' && specialVictory ? BOSS_BONUS_TOKENS : 0));
-            rewardText += `, +${tokenReward} жетонов`;
-            if (resultReward) {
-                resultReward.textContent = rewardText;
-                const pile = window.rewardPileMarkup?.('token', tokenReward);
-                if (pile) resultReward.insertAdjacentHTML('afterbegin', pile);
-            }
+            rewardText += ', +' + tokens + ' жетонов';
+            pile = window.rewardPileMarkup?.('token', tokens) || '';
         }
-
-        lastResultState = state;
+        let messages;
+        if (window._customMapActive) {
+            messages = isWin ? window._customMapWinMsg : window._customMapLoseMsg;
+            if (!Array.isArray(messages) || !messages.length) messages = [isWin ? 'Ты победил!' : 'К сожалению, ты проиграл...'];
+        } else {
+            const all = getResultMessages();
+            const variants = (all[currentMode] || all.single)[state] || {};
+            messages = variants[outcomeType] || variants.normal || [];
+        }
+        gameView.result = {
+            isWin, mode: describeMode(currentMode), custom: !!window._customMapActive,
+            message: messages[Math.floor(Math.random() * messages.length)] || '', rewardText, pile
+        };
     } else {
-        // Hide overlay for non-result states
-        console.log('Hiding result overlay');
-        resultOverlay.style.display = 'none';
-        lastResultState = state;
+        gameView.result = null;
     }
+    lastResultState = state;
 }
 
 window.syncResultOverlay = syncResultOverlay;
-
-resultRestart?.addEventListener('click', () => window.restartBattle(battleSessionId));
-resultToMenu?.addEventListener('click', () => window.goToMenuNoReload());
-resultEditor?.addEventListener('click', () => {
-    if (window.gameSession.blocked || !window._customMapActive) return;
-    window.goToMenuNoReload();
-    window.openMapEditor();
-});
 
 syncResultOverlay('menu');

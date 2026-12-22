@@ -24,7 +24,7 @@
         const canvas = document.createElement('canvas');
         canvas.width = 640;
         canvas.height = 300;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.scale(2, 2);
         const [shadow, ground, light] = palettes[id];
         let seed = id + 1;

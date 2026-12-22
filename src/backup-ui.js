@@ -11,39 +11,32 @@ function summary(values) {
     };
 }
 
-export function bindBackup(saves, catalog) {
-    const id = key => document.getElementById(key);
-    const dialog = id('backupDialog'), status = id('backupStatus'), file = id('backupFile');
-    const confirm = id('confirmBackup'), rollback = id('rollbackBackup');
+export function backupActions(saves, catalog, state) {
     let request = 0;
     function clear() {
-        confirm.hidden = true;
-        confirm.onclick = null;
-        status.textContent = '';
+        state.confirm = null;
+        state.status = '';
         return ++request;
     }
     function report(error) {
         clear();
-        status.textContent = error.name === 'Error' ? error.message : 'Не удалось прочитать данные. Проверьте файл и доступ к хранилищу.';
+        state.status = error.name === 'Error' ? error.message : 'Не удалось прочитать данные. Проверьте файл и доступ к хранилищу.';
     }
-    id('openBackup').onclick = () => {
+    function open() {
         clear();
-        dialog.showModal();
-        try { rollback.disabled = !saves.rollback(); } catch (error) { rollback.disabled = true; report(error); }
-    };
-    id('closeBackup').onclick = () => dialog.close();
-    dialog.onclose = clear;
-    id('downloadBackup').onclick = () => {
+        try { state.rollback = !!saves.rollback(); } catch (error) { state.rollback = false; report(error); }
+    }
+    function download(version) {
         clear();
         try {
-            const blob = exportBackup(saves.current(), catalog, id('versionText').textContent);
+            const blob = exportBackup(saves.current(), catalog, version);
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
             link.download = 'megare-' + Date.now() + '.json';
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 30000);
         } catch (error) { report(error); }
-    };
+    }
     async function preview(input) {
         const token = clear();
         try {
@@ -55,23 +48,21 @@ export function bindBackup(saves, catalog) {
             const names = new Set(incoming.names);
             const maps = new Set(incoming.maps);
             const conflicts = [...current.names.filter(n => names.has(n)), ...current.maps.filter(n => maps.has(n))];
-            status.textContent = [
+            state.status = [
                 'Сейчас — ' + current.text, 'После замены — ' + incoming.text,
                 'Совпадающие имена — ' + (conflicts.join(', ') || 'нет'),
-                input ? 'Все профили, настройки и карты будут заменены. Игра перезагрузится.' :
-                    'Прогресс после импорта будет потерян. Игра перезагрузится.',
+                input ? 'Все профили, настройки и карты будут заменены.' :
+                    'Прогресс после импорта будет потерян.',
                 'Старые выборы наград и хроматические варианты не переносятся. Местные значения сохранятся.'
             ].join('\n');
-            confirm.hidden = false;
-            confirm.onclick = () => {
+            state.confirm = () => {
+                if (request !== token) return;
                 try {
                     if (!catalog.inMenu()) throw new Error('Вернитесь в главное меню для замены сохранений.');
-                    saves.restore(values, revision, !input);
+                    if (saves.restore(values, revision, !input)) document.dispatchEvent(new Event('maps-restored'));
                 } catch (error) { report(error); }
             };
         } catch (error) { if (token === request) report(error); }
     }
-    id('selectBackup').onclick = () => { clear(); file.value = ''; file.click(); };
-    file.onchange = () => { if (file.files[0]) preview(file.files[0]); };
-    rollback.onclick = () => preview();
+    return { clear, open, preview, download };
 }
