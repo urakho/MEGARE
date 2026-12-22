@@ -537,6 +537,9 @@ function describeMode(mode) {
 function syncResultOverlay(state = gameState) {
     // Training mode: never show result overlays
     if ((typeof currentMode !== 'undefined' ? currentMode : window.currentMode) === 'training') return;
+    const summary = window.battleResult;
+    if (summary && !summary.ready) return;
+    if (summary && (state === 'win' || state === 'lose')) state = summary.won ? 'win' : 'lose';
     // Debug: log what state we're showing
     console.log('syncResultOverlay called with state:', state);
     
@@ -559,7 +562,7 @@ function syncResultOverlay(state = gameState) {
     if (state === 'win' || state === 'lose') {
         console.log('Showing result overlay for:', state);
         const isWin = state === 'win';
-        const outcomeType = !isWin && immersionDeath ? immersionDeath.outcomeType : determineOutcomeType(isWin);
+        const outcomeType = summary?.kind ?? (!isWin && immersionDeath ? immersionDeath.outcomeType : determineOutcomeType(isWin));
         const trophyRewards = BATTLE_TROPHY_REWARDS[currentMode];
         const specialVictory = isWin && ['fast', 'hard', 'crushing'].includes(outcomeType);
         
@@ -569,7 +572,7 @@ function syncResultOverlay(state = gameState) {
             if (currentMode === 'custom' || window._customMapActive) {
                 rewardText = 'Своя карта — без наград';
             } else if (trophyRewards) {
-                const total = trophyRewards.win + (specialVictory ? trophyRewards.bonus : 0);
+                const total = summary?.delta?.total ?? (trophyRewards.win + (specialVictory ? trophyRewards.bonus : 0));
                 rewardText = `+${total} ${total <= 4 ? 'трофея' : 'трофеев'}`;
             } else if (currentMode === 'trial') {
                 rewardText = 'Испытание пройдено! (без наград)';
@@ -585,18 +588,12 @@ function syncResultOverlay(state = gameState) {
             } else if (currentMode === 'custom' || window._customMapActive) {
                 rewardText = 'Своя карта — трофеи не снимаются';
             } else {
-                const rLoss = trophyRewards?.loss ?? 1;
-                
-                let curTankTrophies = 0;
-                if (typeof getTankTrophies === 'function' && typeof tankType !== 'undefined') {
-                    curTankTrophies = getTankTrophies(tankType);
-                }
-                
-                if (getMinimumTrophyLevel() >= trophies && curTankTrophies <= 0) {
-                    rewardText = 'Защищен от потери трофеев';
-                } else {
-                    rewardText = `-${rLoss} трофе${rLoss === 1 ? 'й' : (rLoss >= 5 ? 'ев' : 'я')}`;
-                }
+                const delta = summary?.delta;
+                const loss = delta ? -delta.total : trophyRewards?.loss ?? 1;
+                rewardText = delta && !loss && !delta.personal ? 'Защищен от потери трофеев'
+                    : delta && delta.personal !== delta.total
+                        ? 'Общие трофеи: ' + delta.total + ', личные: ' + delta.personal
+                        : '-' + loss + ' трофе' + (loss === 1 ? 'й' : loss >= 5 ? 'ев' : 'я');
             }
         }
 
@@ -692,14 +689,9 @@ function syncResultOverlay(state = gameState) {
             console.error('resultReward element not found!');
         }
         
-        if (specialVictory && trophyRewards && !window._customMapActive) {
-            awardVictoryTrophies(currentMode, true);
-            if (currentMode === 'bossfight') awardVictoryTokens(currentMode, true);
-        }
-        
         if (isWin && !window._customMapActive && typeof VICTORY_TOKEN_REWARDS !== 'undefined' && VICTORY_TOKEN_REWARDS[currentMode]) {
-            let tokenReward = VICTORY_TOKEN_REWARDS[currentMode];
-            if (currentMode === 'bossfight' && specialVictory) tokenReward += BOSS_BONUS_TOKENS;
+            const tokenReward = summary?.delta?.tokens ?? (VICTORY_TOKEN_REWARDS[currentMode] +
+                (currentMode === 'bossfight' && specialVictory ? BOSS_BONUS_TOKENS : 0));
             rewardText += `, +${tokenReward} жетонов`;
             if (resultReward) {
                 resultReward.textContent = rewardText;
@@ -708,18 +700,6 @@ function syncResultOverlay(state = gameState) {
             }
         }
 
-        // Track battle wins for achievements (excluding trial and custom map modes)
-        if (isWin && currentMode !== 'trial' && !window._customMapActive) {
-            if (typeof window.onBattleWin === 'function') window.onBattleWin();
-        }
-
-        // Save progress after battle ends
-        if (typeof saveProgress === 'function') {
-            saveProgress();
-        } else if (typeof window.saveProgress === 'function') {
-            window.saveProgress();
-        }
-        
         lastResultState = state;
     } else {
         // Hide overlay for non-result states
@@ -731,29 +711,12 @@ function syncResultOverlay(state = gameState) {
 
 window.syncResultOverlay = syncResultOverlay;
 
-if (resultRestart) resultRestart.addEventListener('click', () => {
-    if (window._customMapActive && window._customMapParams) {
-        // Restart the custom map
-        const p = window._customMapParams;
-        window.startCustomMapMode(p.customObjects, p.worldW, p.worldH, p.enemySpawns, p.allySpawns, p.playerSpawn, p.enemyMode, p.customWinMsg, p.customLoseMsg, p.terrainType, p.triggers);
-    } else {
-        startGame(currentMode);
-    }
-});
-if (resultToMenu) resultToMenu.addEventListener('click', () => {
-    // Always go to main menu
-    window._customMapActive = false;
-    if (typeof saveProgress === 'function') saveProgress();
-    if (typeof window.goToMenuNoReload === 'function') window.goToMenuNoReload();
-    else if (typeof maybeReload === 'function') maybeReload();
-    else window.goToMenuNoReload?.() || location.reload();
-});
-
-if (resultEditor) resultEditor.addEventListener('click', () => {
-    if (typeof window.openMapEditor === 'function') {
-        window.openMapEditor();
-        window._customMapActive = false;
-    }
+resultRestart?.addEventListener('click', () => window.restartBattle(battleSessionId));
+resultToMenu?.addEventListener('click', () => window.goToMenuNoReload());
+resultEditor?.addEventListener('click', () => {
+    if (window.gameSession.blocked || !window._customMapActive) return;
+    window.goToMenuNoReload();
+    window.openMapEditor();
 });
 
 syncResultOverlay('menu');

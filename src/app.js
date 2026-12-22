@@ -1,3 +1,6 @@
+import { createSession } from './session.js';
+import { resultDeltas } from './results.js';
+import { MAX_MAPS, MAX_NAME } from './backup.js';
 import { createApp, h, onMounted, onUnmounted } from 'vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import NewsDialog from './ui/NewsDialog.vue';
@@ -32,14 +35,21 @@ function mount() {
 }
 
 const byId = id => document.getElementById(id);
-let hidden = false;
+let hidden = false, started = false;
 let release;
 const lifetime = new Promise(resolve => { release = resolve; });
 
 window.addEventListener('pagehide', () => {
     hidden = true;
     byId('gameRoot').inert = true;
-    try { window.gameStorage?.close(); } finally { release(); }
+    try {
+        window.finishMapGesture?.();
+        window.stopGame?.();
+        if (started) app.unmount();
+    } finally {
+        window.gameSession?.stop();
+        try { window.gameStorage?.close(); } finally { release(); }
+    }
 });
 window.addEventListener('pageshow', event => {
     if (event.persisted) location.reload();
@@ -61,6 +71,7 @@ function block(error, retry, manual) {
     button.onclick = () => {
         if (!retry) return location.reload();
         if (retry()) {
+            if (!started) return location.reload();
             screen.hidden = true;
             screen.classList.remove('game-loading-error');
             button.hidden = true;
@@ -81,7 +92,7 @@ function block(error, retry, manual) {
 async function start(manual = false) {
     if (hidden) return;
     try {
-        window.gameStorage = openSaves(localStorage, { manual, onError: block });
+        window.gameStorage = openSaves(localStorage, { manual, onError: (error, retry) => block(error, window.gameSession?.retry || retry) });
     } catch (error) {
         let fallback;
         try { if (recoveryCopy(localStorage)) fallback = () => start(true); } catch { /* No usable copy. */ }
@@ -92,6 +103,9 @@ async function start(manual = false) {
     byId('gameLoadingRetry').hidden = true;
     byId('gameLoading').classList.remove('game-loading-error');
     byId('gameLoadingStatus').textContent = 'Загрузка игры…';
+    window.gameSession = createSession(window.gameStorage, block);
+    window.resultDeltas = resultDeltas;
+    window.mapLimits = { MAX_MAPS, MAX_NAME };
     window.mapRules = mapRules;
     window.removeNeutralMapData = mapRules.removeNeutralMapData;
     let failed;
@@ -113,7 +127,10 @@ async function start(manual = false) {
         mount();
         document.dispatchEvent(new Event('megare-ready'));
         if (failed) throw failed;
-        byId('gameRoot').inert = false;
+        if (!window.gameStorage.failed && !window.GameLoading?.preparing) {
+            started = true;
+            byId('gameRoot').inert = false;
+        }
     } catch (error) {
         console.error(error);
         block(new Error('Не удалось загрузить игру. Перезагрузите страницу.'));

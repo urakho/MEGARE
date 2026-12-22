@@ -96,7 +96,7 @@ test('one loop renders and catches up after a slow frame, without simulating pau
     let updates = 0, renders = 0, hudUpdates = 0, paused = false, now = 0;
     const frames = [], listeners = {};
     const ctx = vm.createContext({
-        window: { isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
+        window: { addEventListener() {}, gameSession: { schedule: fn => frames.push(fn) }, isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
         gameState: 'playing', performance: { now: () => now },
         requestAnimationFrame: fn => { frames.push(fn); },
         document: { addEventListener: (event, fn) => { listeners[event] = fn; } },
@@ -195,7 +195,7 @@ test('blocked music waits for interaction before retrying', async () => {
         };
     }
     const ctx = vm.createContext({
-        ...tracks, window: { musicVolume: 0.5 }, gameState: 'menu', currentMode: 'single', enemies: [],
+        ...tracks, window: { musicVolume: 0.5, gameSession: { signal: new AbortController().signal } }, gameState: 'menu', currentMode: 'single', enemies: [],
         performance: { now: () => 100 }, document: { addEventListener: (event, fn) => { listeners[event] = fn; } }
     });
     vm.runInContext(section(main, "let _lastMusicKey = '';", '// Opt-in measurements'), ctx);

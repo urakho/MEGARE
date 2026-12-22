@@ -180,10 +180,16 @@
                 const input = document.createElement('textarea'); input.className = 'me-input'; input.rows = 2; input.maxLength = 200;
                 input.value = message; input.id = `me${kind}Message${index}`; label.htmlFor = input.id;
                 input.placeholder = kind === 'Win' ? 'Поздравляю, ты выиграл!' : 'Попробуй ещё раз!';
-                input.addEventListener('input', () => { messages[index] = input.value; });
+                const edit = event => {
+                    if (event?.isComposing || messages[index] === input.value) return;
+                    messages[index] = input.value;
+                    autoSave();
+                };
+                input.addEventListener('input', edit);
+                input.addEventListener('compositionend', edit);
                 const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'me-view-btn';
                 remove.textContent = 'Удалить'; remove.setAttribute('aria-label', `Удалить сообщение ${index + 1}`);
-                remove.onclick = () => { messages.splice(index, 1); renderResultMessages(); };
+                remove.onclick = () => { messages.splice(index, 1); renderResultMessages(); autoSave(); };
                 row.append(label, input, remove); list.appendChild(row);
             });
             const add = document.getElementById(`meAdd${kind}Message`);
@@ -278,20 +284,19 @@
         if (next.filter(o => o.type === 'enemy').length > MAX_ENEMIES || next.filter(o => o.type === 'ally').length > MAX_ALLIES) {
             showEditorToast('Превышен лимит врагов или союзников.'); return;
         }
-        const name = nameInput.value.trim() || 'my_map';
-        try { saveMap(name, next, nextRules); }
-        catch { showEditorToast('Не удалось сохранить карту в браузере. Освободи место и попробуй ещё раз.'); return; }
-        if (botTriggerDrafts.some(draft => draft.dirty)) {
-            pushUndo(true);
-            meObjects.forEach((bot, index) => {
-                for (const key of Object.keys(BOT_FIELDS)) if (!Object.hasOwn(next[index], key)) delete bot[key];
-                Object.assign(bot, next[index]);
-            });
-            meTriggers = nextRules;
-        }
-        updateHUD(); render();
-        closeBotSettings();
-        showEditorToast('Все 5 слотов сохранены вместе с картой', false);
+        saveMap(mapKey(), next, nextRules, () => {
+            if (botTriggerDrafts.some(draft => draft.dirty)) {
+                pushUndo();
+                meObjects.forEach((bot, index) => {
+                    for (const key of Object.keys(BOT_FIELDS)) if (!Object.hasOwn(next[index], key)) delete bot[key];
+                    Object.assign(bot, next[index]);
+                });
+                meTriggers = nextRules;
+            }
+            updateHUD(); render();
+            closeBotSettings();
+            showEditorToast('Все 5 слотов сохранены вместе с картой', false);
+        });
     }
 
     function selectBots(type) {
@@ -319,9 +324,9 @@
             const remove = document.createElement('button'); remove.className = 'me-view-btn'; remove.textContent = 'Удалить';
             remove.onclick = () => {
                 const rules = meTriggers.filter((_, ruleIndex) => ruleIndex !== index);
-                try { saveMap(nameInput.value.trim() || 'my_map', meObjects, rules); }
-                catch { showEditorToast('Не удалось сохранить удаление триггера.'); return; }
-                pushUndo(true); meTriggers = rules; updateHUD();
+                saveMap(mapKey(), meObjects, rules, () => {
+                    pushUndo(); meTriggers = rules; updateHUD();
+                });
             };
             row.append(text, edit, remove); list.appendChild(row);
         });
@@ -335,16 +340,68 @@
         return Object.assign(Object.create(null), JSON.parse(gameStorage.getItem(STORAGE_KEY) ?? '{}'));
     }
 
-    function saveMap(name, objects, triggers = meTriggers) {
-        const maps = listMaps();
-        maps[name] = { v: MEG_VERSION, name, worldW: curWorldW, worldH: curWorldH, objects, enemyMode, terrainType: editorTerrain, triggers, customWinMsg, customLoseMsg, savedAt: Date.now() };
-        gameStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
+    let activeKey, editVersion = 0;
+    function mapKey() {
+        return activeKey ??= nameInput.value.trim() || 'my_map';
     }
-
+    function freeName(maps, excluded) {
+        let key = 'my_map', n = 2;
+        while (key === excluded || Object.hasOwn(maps, key)) key = 'my_map_' + n++;
+        return key;
+    }
+    function commitMaps(change, accept) {
+        const version = editVersion;
+        return window.gameSession.commit(() => {
+            const maps = listMaps();
+            if (change(maps) === false) return false;
+            gameStorage.stageMaps(JSON.stringify(maps));
+        }, () => {
+            if (version !== editVersion) return;
+            editVersion++;
+            accept();
+        });
+    }
+    function saveMap(name, objects, triggers = meTriggers, accept = () => {}) {
+        const previous = mapKey();
+        const entry = { v: MEG_VERSION, name, worldW: curWorldW, worldH: curWorldH, objects, enemyMode, terrainType: editorTerrain, triggers, customWinMsg, customLoseMsg, savedAt: Date.now() };
+        return commitMaps(maps => {
+            if (previous !== name && Object.hasOwn(maps, name)) return rejectRename(previous);
+            if (!Object.hasOwn(maps, previous) && Object.keys(maps).length >= window.mapLimits.MAX_MAPS) {
+                showEditorToast('Достигнут лимит карт. Удали ненужную карту и сохрани ещё раз.');
+                return false;
+            }
+            if (previous !== name) delete maps[previous];
+            maps[name] = entry;
+        }, () => {
+            activeKey = name;
+            nameInput.value = name;
+            accept();
+        });
+    }
+    function autoSave() {
+        return saveMap(mapKey(), meObjects);
+    }
+    function rejectRename(previous) {
+        nameInput.value = previous;
+        showEditorToast('Выбери свободное название карты до 32 символов.');
+        return false;
+    }
+    function renameMap() {
+        const name = nameInput.value.trim();
+        const current = mapKey();
+        if (name === current) { nameInput.value = current; return true; }
+        if (!name || name.length > nameInput.maxLength) return rejectRename(current);
+        return saveMap(name, meObjects, meTriggers, updateHUD);
+    }
     function deleteMapByName(name) {
-        const maps = listMaps();
-        delete maps[name];
-        gameStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
+        let fresh;
+        commitMaps(maps => {
+            delete maps[name];
+            fresh = freeName(maps, name);
+        }, () => {
+            if (activeKey === name) resetWorkspace(fresh);
+            openMapsModal();
+        });
     }
 
     function loadMapByName(name) {
@@ -378,8 +435,8 @@
     // UNDO
     // ─────────────────────────────────────────────────────────────────────────────
 
-    function pushUndo(persist = false) {
-        undoStack.push(JSON.stringify({ objects: meObjects, triggers: meTriggers, persist }));
+    function pushUndo() {
+        undoStack.push(JSON.stringify({ objects: meObjects, triggers: meTriggers }));
         if (undoStack.length > 50) undoStack.shift();
         updateHUD();
     }
@@ -387,15 +444,14 @@
     function undo() {
         if (!undoStack.length) return;
         const snapshot = JSON.parse(undoStack[undoStack.length - 1]);
-        if (snapshot.persist) {
-            try { saveMap(nameInput.value.trim() || 'my_map', snapshot.objects, snapshot.triggers); }
-            catch { showEditorToast('Не удалось сохранить отмену. Попробуй ещё раз.'); return; }
-        }
-        undoStack.pop();
-        meObjects = snapshot.objects;
-        meTriggers = snapshot.triggers;
-        updateHUD();
-        render();
+        saveMap(mapKey(), snapshot.objects, snapshot.triggers, () => {
+            undoStack.pop();
+            meObjects = snapshot.objects;
+            meTriggers = snapshot.triggers;
+            selectedBots = [];
+            updateHUD();
+            render();
+        });
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -415,7 +471,7 @@
         const allyCount  = meObjects.filter(o => o.type === 'ally').length;
         objectCountEl.innerHTML = `<span>Препятствия: ${physCount}/${MAX_OBJECTS}</span><span>Враги: ${enemyCount}/${MAX_ENEMIES}</span><span>Союзники: ${allyCount}/${MAX_ALLIES}</span>`;
         if (undoBtn) undoBtn.disabled = undoStack.length === 0;
-        if (mapSummaryEl) mapSummaryEl.textContent = `${nameInput.value.trim() || 'my_map'} · ${curWorldW}×${curWorldH}`;
+        if (mapSummaryEl) mapSummaryEl.textContent = `${mapKey()} · ${curWorldW}×${curWorldH}`;
         if (enemyHintEl) enemyHintEl.textContent = enemyMode === 'custom'
             ? 'У врагов четыре команды. Назначь цвет в настройках бота: одинаковый цвет — одна команда.' : enemyMode === 'solo'
             ? 'Каждый враг сражается за себя, в том числе против других врагов.'
@@ -767,6 +823,7 @@
                 loadBtn.onclick = () => {
                     meObjects = JSON.parse(JSON.stringify(map.objects));
                     meTriggers = JSON.parse(JSON.stringify(map.triggers || []));
+                    activeKey = name; editVersion++;
                     if (nameInput) nameInput.value = name;
                     // Restore map dimensions
                     if (map.worldW && map.worldH) {
@@ -804,7 +861,6 @@
                 delBtn.onclick = () => {
                     showEditorConfirm(`Удалить карту «${name}»?`, () => {
                         deleteMapByName(name);
-                        openMapsModal();
                     });
                 };
 
@@ -828,7 +884,7 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     function exportMeg() {
-        const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
+        const name = mapKey();
         const data = { v: MEG_VERSION, name, worldW: curWorldW, worldH: curWorldH, objects: meObjects, enemyMode, terrainType: editorTerrain, triggers: meTriggers, customWinMsg, customLoseMsg, savedAt: Date.now() };
         const error = validateMegData(data);
         if (error) { showEditorToast(error); return; }
@@ -844,8 +900,10 @@
     }
 
     function importMeg(file) {
+        const version = ++editVersion;
         const reader = new FileReader();
         reader.onload = (e) => {
+            if (version !== editVersion) return;
             let data;
             try { data = JSON.parse(e.target.result); }
             catch { showEditorToast('\u041e\u0448\u0438\u0431\u043a\u0430: \u043d\u0435\u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u0442\u044c \u0444\u0430\u0439\u043b'); return; }
@@ -854,46 +912,55 @@
             const err = validateMegData(data);
             if (err) { showEditorToast(`\u041e\u0448\u0438\u0431\u043a\u0430: ${err}`); return; }
 
-            pushUndo();
-            meObjects = data.objects;
-            meTriggers = data.triggers || [];
+
             const baseName = (typeof data.name === 'string' && data.name.trim()) || 'imported_map';
-            const existingMaps = listMaps();
-            let mapName = baseName;
-            let copy = 2;
-            while (Object.prototype.hasOwnProperty.call(existingMaps, mapName)) {
-                mapName = `${baseName} (импорт ${copy++})`;
-            }
-            if (nameInput) nameInput.value = mapName;
-            // Restore map size
-            if (data.worldW && data.worldH) {
-                curWorldW = data.worldW; curWorldH = data.worldH;
-                const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === data.worldW && s.h === data.worldH);
-                if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
-            }
-            // Restore enemy mode
-            enemyMode = data.enemyMode || 'group';
-            editorTerrain = GameTerrain.normalize(data.terrainType);
-            if (biomeSelect) biomeSelect.value = editorTerrain;
-            if (enemyModeSelect) enemyModeSelect.value = enemyMode;
-            // Restore custom messages
-            customWinMsg = normalizeCustomMapMessages(data.customWinMsg);
-            customLoseMsg = normalizeCustomMapMessages(data.customLoseMsg);
-            renderResultMessages();
-            undoStack = [];
+            let mapName;
+            commitMaps(existingMaps => {
+                mapName = baseName;
+                let copy = 2;
+                while (Object.prototype.hasOwnProperty.call(existingMaps, mapName)) {
+                    mapName = `${baseName} (импорт ${copy++})`;
+                }
+                if (mapName.length > window.mapLimits.MAX_NAME || Object.keys(existingMaps).length >= window.mapLimits.MAX_MAPS) {
+                    showEditorToast('Превышен лимит карт или длина названия.'); return false;
+                }
+                data.terrainType = GameTerrain.normalize(data.terrainType);
+                data.name = mapName;
+                data.savedAt = Date.now();
+                data.customWinMsg = normalizeCustomMapMessages(data.customWinMsg);
+                data.customLoseMsg = normalizeCustomMapMessages(data.customLoseMsg);
+                existingMaps[mapName] = data;
+            }, () => {
+                activeKey = mapName;
+                meObjects = data.objects;
+                meTriggers = data.triggers || [];
+                if (nameInput) nameInput.value = mapName;
+                // Restore map size
+                if (data.worldW && data.worldH) {
+                    curWorldW = data.worldW; curWorldH = data.worldH;
+                    const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === data.worldW && s.h === data.worldH);
+                    if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
+                }
+                // Restore enemy mode
+                enemyMode = data.enemyMode || 'group';
+                editorTerrain = GameTerrain.normalize(data.terrainType);
+                if (biomeSelect) biomeSelect.value = editorTerrain;
+                if (enemyModeSelect) enemyModeSelect.value = enemyMode;
+                // Restore custom messages
+                customWinMsg = normalizeCustomMapMessages(data.customWinMsg);
+                customLoseMsg = normalizeCustomMapMessages(data.customLoseMsg);
+                renderResultMessages();
+                undoStack = [];
+                updateHUD();
+                if (!window.deviceModeMobile) fitMap();
 
-            // Auto-save imported map so it appears in the list
-            saveMap(mapName, meObjects);
+                showEditorToast(`Карта «${mapName}» загружена`, false);
 
-            updateHUD();
-            if (!window.deviceModeMobile) fitMap();
-
-            showEditorToast(`Карта «${mapName}» загружена`, false);
-
-            // On mobile: refresh the maps list so the imported map appears
-            if (window.deviceModeMobile) {
-                openMapsModal();
-            }
+                // On mobile: refresh the maps list so the imported map appears
+                if (window.deviceModeMobile) {
+                    openMapsModal();
+                }
+            });
         };
         reader.readAsText(file);
     }
@@ -923,17 +990,8 @@
 
         const playerSpawn = playerSpawns[0];
 
-        // Close editor
-        closeBotSettings();
-        modal.style.display = 'none';
-
-        // Close main menu if open
-        const mainMenu = document.getElementById('mainMenu');
-        if (mainMenu) mainMenu.style.display = 'none';
-
-        // Hand off to game
         if (typeof window.startCustomMapMode === 'function') {
-            window.startCustomMapMode(
+            return window.startCustomMapMode(
                 JSON.parse(JSON.stringify(physicsObjs)),
                 worldW, worldH,
                 JSON.parse(JSON.stringify(enemySpawns)),
@@ -945,26 +1003,8 @@
                 terrainType,
                 triggers
             );
-            return true;
-        } else {
-            // Fallback: direct injection
-            if (typeof objects !== 'undefined') {
-                objects.length = 0;
-                JSON.parse(JSON.stringify(physicsObjs)).forEach(o => {
-                    objects.push({ ...o, color: OBJ_TYPES[o.type] ? OBJ_TYPES[o.type].color : '#888' });
-                });
-            }
-            if (typeof gameState !== 'undefined') {
-                window._customMapActive = true;
-                if (typeof startMode === 'function') {
-                    startMode('single');
-                } else {
-                    // eslint-disable-next-line no-global-assign
-                    gameState = 'playing';
-                }
-            }
-            return true;
         }
+        return false;
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -1046,7 +1086,13 @@
     }
 
     function onMouseUp() {
+        const changed = isDrawing;
         isDrawing = false; isPanning = false;
+        if (changed) {
+            const after = JSON.stringify({ objects: meObjects, triggers: meTriggers });
+            if (undoStack.at(-1) === after) { undoStack.pop(); updateHUD(); }
+            else autoSave();
+        }
         selectionStart = null; selectionBox = null;
         if (canvasWrap) canvasWrap.style.cursor = activeTool === 'select' ? 'default' : 'crosshair';
         render();
@@ -1078,7 +1124,7 @@
     }
 
     function onTouchEnd(e) {
-        isDrawing = false;
+        onMouseUp();
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -1114,8 +1160,24 @@
     // OPEN / CLOSE EDITOR
     // ─────────────────────────────────────────────────────────────────────────────
 
+    function resetWorkspace(key) {
+        editVersion++;
+        nameInput.value = activeKey = key;
+        meObjects = []; meTriggers = []; undoStack = []; selectedBots = [];
+        customWinMsg = []; customLoseMsg = [];
+        curWorldW = 900; curWorldH = 700;
+        mapSizeSelect.value = 'small';
+        enemyModeSelect.value = enemyMode = 'group';
+        biomeSelect.value = editorTerrain = 'forest';
+        renderResultMessages(); updateHUD(); fitMap();
+    }
+
     function openEditor() {
         closeBotSettings();
+        if (!activeKey) {
+            try { nameInput.value = activeKey = freeName(listMaps()); }
+            catch { showEditorToast('Не удалось прочитать карты. Попробуй открыть редактор ещё раз.'); return; }
+        }
         // On mobile: show only import/load view
         if (window.deviceModeMobile) {
             modal.style.display = 'flex';
@@ -1140,6 +1202,8 @@
 
     function closeEditor() {
         onMouseUp();
+        if (window.gameSession.blocked) return;
+        editVersion++;
         closeBotSettings();
         modal.style.display = 'none';
         // Return to main menu properly (works on mobile too)
@@ -1190,8 +1254,7 @@
         biomeSelect?.addEventListener('change', () => {
             editorTerrain = biomeSelect.value;
             render();
-            try { saveMap(nameInput.value.trim() || 'my_map', meObjects); }
-            catch { showEditorToast('Не удалось сохранить биом. Попробуй сохранить карту ещё раз.'); }
+            autoSave();
         });
         editSelectionBtn = document.getElementById('meEditSelection');
         editSelectionBtn?.addEventListener('click', () => openBotSettings(selectedBots));
@@ -1213,7 +1276,7 @@
         for (const kind of ['Win', 'Lose']) document.getElementById(`meAdd${kind}Message`).addEventListener('click', () => {
             const messages = kind === 'Win' ? customWinMsg : customLoseMsg;
             if (messages.length >= 20) return;
-            messages.push(''); renderResultMessages();
+            messages.push(''); renderResultMessages(); autoSave();
             document.getElementById(`me${kind}Message${messages.length - 1}`).focus();
         });
         renderResultMessages();
@@ -1227,7 +1290,12 @@
         zoomInBtn       = document.getElementById('meZoomIn');
         zoomOutBtn      = document.getElementById('meZoomOut');
         mapSummaryEl    = document.getElementById('meMapSummary');
-        nameInput?.addEventListener('input', updateHUD);
+        nameInput.addEventListener('blur', event => {
+            if (event.relatedTarget?.id !== 'meSettingsClose') renameMap();
+        });
+        nameInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); nameInput.blur(); }
+        });
         zoomInBtn?.addEventListener('click', () => zoomAt(1.18));
         zoomOutBtn?.addEventListener('click', () => zoomAt(0.85));
         document.getElementById('meFitBtn')?.addEventListener('click', fitMap);
@@ -1243,7 +1311,7 @@
         canvas.addEventListener('mouseleave', () => {
             onMouseUp();
             hoverCell = null;
-            routeHover = null;
+
             if (coordsEl) coordsEl.textContent = 'X: — · Y: —';
             render();
         });
@@ -1252,6 +1320,8 @@
         canvas.addEventListener('touchstart', onTouchStart, { passive: false });
         canvas.addEventListener('touchmove',  onTouchMove,  { passive: false });
         canvas.addEventListener('touchend',   onTouchEnd);
+        canvas.addEventListener('touchcancel', onTouchEnd);
+        window.finishMapGesture = () => { if (isDrawing || isPanning || selectionStart) onMouseUp(); };
 
         // Tool buttons
         document.querySelectorAll('.me-tool-btn[data-tool]').forEach(btn => {
@@ -1262,7 +1332,7 @@
         if (mapSizeSelect) {
             mapSizeSelect.addEventListener('change', () => {
                 const sz = MAP_SIZES[mapSizeSelect.value];
-                if (sz) { curWorldW = sz.w; curWorldH = sz.h; updateHUD(); fitMap(); }
+                if (sz) { curWorldW = sz.w; curWorldH = sz.h; updateHUD(); fitMap(); autoSave(); }
             });
         }
 
@@ -1270,7 +1340,7 @@
         if (enemyModeSelect) {
             enemyModeSelect.addEventListener('change', () => {
                 enemyMode = enemyModeSelect.value;
-                updateHUD();
+                updateHUD(); autoSave();
             });
         }
 
@@ -1278,24 +1348,8 @@
         document.getElementById('meNewBtn')?.addEventListener('click', () => {
             const doNew = () => {
                 closeBotSettings();
-                // Auto-save current map with messages before creating new
-                if (meObjects.length > 0) {
-                    const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-                    saveMap(name, meObjects);
-                }
-                pushUndo();
-                meObjects = [];
-                meTriggers = [];
-                undoStack = [];
-                if (nameInput) nameInput.value = 'my_map';
-                if (mapSizeSelect) { mapSizeSelect.value = 'small'; curWorldW = 900; curWorldH = 700; }
-                // Clear custom win/lose messages for the new map
-                customWinMsg = [];
-                customLoseMsg = [];
-                editorTerrain = 'forest';
-                if (biomeSelect) biomeSelect.value = editorTerrain;
-                renderResultMessages();
-                updateHUD(); fitMap();
+                try { resetWorkspace(freeName(listMaps(), activeKey)); }
+                catch { showEditorToast('Не удалось создать карту. Проверь доступ к сохранениям.'); }
             };
             if (meObjects.length) {
                 showEditorConfirm('Очистить текущую карту и начать новую?', doNew);
@@ -1309,9 +1363,9 @@
             refreshTriggersList();
         });
         document.getElementById('meSettingsClose')?.addEventListener('click', () => {
-            const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-            try { saveMap(name, meObjects); }
-            catch { showEditorToast('Не удалось сохранить настройки карты.'); return; }
+            const saved = nameInput.value.trim() === mapKey() ? autoSave() : renameMap();
+            if (!saved) return;
+            const name = mapKey();
             document.getElementById('meSettingsModal').style.display = 'none';
             showEditorToast(`Карта «${name}» сохранена`, false);
         });
@@ -1319,17 +1373,15 @@
         document.getElementById('meMapsBtn')?.addEventListener('click', openMapsModal);
 
         document.getElementById('meSaveBtn')?.addEventListener('click', () => {
-            const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-            saveMap(name, meObjects);
+            const name = mapKey();
+            if (!saveMap(name, meObjects)) return;
             showEditorToast(`Карта «${name}» сохранена`, false);
         });
 
         document.getElementById('meExportBtn')?.addEventListener('click', () => {
             if (meObjects.length === 0) { showEditorToast('Карта пустая — нечего экспортировать'); return; }
             // Auto-save before export
-            const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-            saveMap(name, meObjects);
-            exportMeg();
+            if (autoSave()) exportMeg();
         });
 
         document.getElementById('meImportBtn')?.addEventListener('click', () => {
@@ -1345,18 +1397,10 @@
         document.getElementById('mePlayBtn')?.addEventListener('click', () => {
             if (meObjects.length === 0) { showEditorToast('Карта пустая — нельзя играть'); return; }
             // Auto-save
-            const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-            saveMap(name, meObjects);
-            launchCustomMap(meObjects);
+            if (autoSave()) launchCustomMap(meObjects);
         });
 
         document.getElementById('meCloseBtn')?.addEventListener('click', () => {
-            // Auto-save on close if there are objects
-            if (meObjects.length > 0) {
-                const name = (nameInput ? nameInput.value.trim() : '') || 'my_map';
-                saveMap(name, meObjects);
-                showEditorToast(`Карта «${name}» сохранена`, false);
-            }
             closeEditor();
         });
 
@@ -1366,7 +1410,7 @@
                 pushUndo();
                 meObjects = [];
                 meTriggers = [];
-                updateHUD(); render();
+                autoSave(); updateHUD(); render();
             });
         });
 
@@ -1382,24 +1426,30 @@
         document.getElementById('mapEditorBtn')?.addEventListener('click', openEditor);
         document.getElementById('mapEditorMobileBtn')?.addEventListener('click', openEditor);
 
-        // Keyboard shortcut: Ctrl+Z
-        document.addEventListener('keydown', (e) => {
-            if (modal.style.display === 'none') return;
+        function dismissEditorDialog(dismiss) {
             if (botModal && botModal.style.display !== 'none') {
-                if (e.key === 'Escape') { e.preventDefault(); closeBotSettings(); }
-                return;
+                if (dismiss) closeBotSettings();
+                return true;
             }
-            for (const id of ['meConfirmOverlay', 'meMapsModal', 'meSettingsModal']) {
+            for (const [id, action] of [['meConfirmOverlay', 'meConfirmNo'], ['meMapsModal', 'meMapsClose'], ['meSettingsModal', 'meSettingsClose']]) {
                 const dialog = document.getElementById(id);
                 if (dialog && dialog.style.display !== 'none') {
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        if (id === 'meConfirmOverlay') document.getElementById('meConfirmNo').click();
-                        else if (id === 'meMapsModal') document.getElementById('meMapsClose').click();
-                        else document.getElementById('meSettingsClose').click();
-                    }
-                    return;
+                    if (dismiss) document.getElementById(action).click();
+                    return true;
                 }
+            }
+            return false;
+        }
+        window.editorBack = () => {
+            if (modal.style.display === 'none' || !modal.offsetWidth) return false;
+            if (!dismissEditorDialog(true)) closeEditor();
+            return true;
+        };
+        document.addEventListener('keydown', (e) => {
+            if (modal.style.display === 'none' || window.gameSession?.blocked) return;
+            if (dismissEditorDialog(e.key === 'Escape')) {
+                if (e.key === 'Escape') e.preventDefault();
+                return;
             }
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
             if (e.ctrlKey || e.metaKey) {

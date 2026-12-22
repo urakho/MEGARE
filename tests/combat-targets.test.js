@@ -721,6 +721,8 @@ test('a wounded Burovoy emerges behind cover away from an ongoing fight', () => 
 
 test('battle launch snapshots the shared trophy tier at every boundary', () => {
     const battle = makeTacticalBattle();
+    Object.assign(battle, { restoreCombatForm() {}, document: {}, pauseAfterLoad: false, tankType: 'normal' });
+    battle.window.renderActiveGameFrame = () => {};
     battle.window.GameLoading = { run: prepare => prepare() };
     const start = main.indexOf('function loadBattle(');
     const end = main.indexOf('function prepareBattle(', start);

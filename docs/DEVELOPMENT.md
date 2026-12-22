@@ -74,6 +74,7 @@ Use the relevant existing regression tests when changing these systems:
 | --- | --- |
 | Profiles, generation, injected storage errors, file boundaries and crash recovery | [saves.test.js](../tests/saves.test.js), [backup.test.js](../tests/backup.test.js) |
 | Startup, script readiness and rotation | [startup.test.js](../tests/startup.test.js) |
+| Frame lifetime, failed writes and reward boundaries | [session.test.js](../tests/session.test.js), [results.test.js](../tests/results.test.js) |
 | Profile changes, legacy saves, settings, one-time battle rewards and pause | [critical-fixes.test.js](../tests/critical-fixes.test.js) |
 | Shops, containers and progression | [cosmetic-shop.test.js](../tests/cosmetic-shop.test.js), [container-rebalance.test.js](../tests/container-rebalance.test.js), [trophy-leagues.test.js](../tests/trophy-leagues.test.js), [league-rewards.test.js](../tests/league-rewards.test.js), [tank-road.test.js](../tests/tank-road.test.js) |
 | Paralysis, ice freeze, mech power depletion | [paralysis.test.js](../tests/paralysis.test.js), [combat-targets.test.js](../tests/combat-targets.test.js) |
@@ -116,7 +117,7 @@ Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the exist
 | Area | Compare before and after each affected change |
 | --- | --- |
 | Bootstrap | Clean and returning profile, loading screen through first frame, menu exhibition, repeated open/close of previews and dialogs. Count active loops and listeners. Check for console errors and missing dynamic assets. |
-| Combat | Run each [supported mode](GAME_DESIGN.md#battle-modes-and-objectives). Compare standard and custom restarts from pause and results. Verify held input, release, hidden tab, trial restoration, training exit, valid target selection, time-based effects and absence of menu rewards. |
+| Combat | Run each [supported mode](GAME_DESIGN.md#battle-modes-and-objectives). Compare standard and custom restarts from pause and results. Exercise `window.sessionBack()` before browser routing in stage 4. Verify held input, release, hidden tab, trial restoration, training exit, valid target selection, time-based effects and absence of menu rewards. |
 | Economy | Compare full before/after balances for normal and bonus wins, defeat floors, repeated result display and no-reward modes. Exercise purchases, upgrades, daily offers, pending containers, achievement and road claims. |
 | Saves | Cover a legacy flat save, two profiles, equal balances with different selections, corrupt values, storage write failure, transfer to a fresh origin, a repeated import and rollback. Check `.meg` compatibility separately. |
 | Navigation and editor | Count document loads across profile and screen changes, including Enter on results. Exercise Escape/Back and text fields. Repeat the editor checks above, including an unsaved draft, import, restart and undo. |

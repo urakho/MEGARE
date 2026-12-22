@@ -90,7 +90,48 @@ let currentMode = 'menu';
 window.currentMode = currentMode;
 let duelState = null;
 let battleSessionId = 0;
-let trophyLossBattleId = null;
+let battleVehicle, pendingSelection;
+
+function restoreCombatForm() {
+    if (tank.imitatorActive) tankType = tank.originalTankType || 'imitator';
+    tank.imitatorActive = false;
+    tank.originalTankType = null;
+}
+
+function settleBattle(won) {
+    if (currentMode === 'training' || gameState === 'menu') return;
+    if (window.battleResult && window.battleResult.id === battleSessionId) {
+        gameState = window.battleResult.won ? 'win' : 'lose';
+        return;
+    }
+    const id = battleSessionId, vehicle = battleVehicle || tankType, mode = currentMode;
+    const result = window.battleResult = { id, vehicle, mode, won, ready: false, kind: determineOutcomeType(won) };
+    const rewards = BATTLE_TROPHY_REWARDS[mode] || (mode === 'war' && !won ? { loss: 1 } : null);
+    if (!rewards || window._customMapActive) {
+        result.ready = true;
+        return;
+    }
+    const total = trophies, initialTokens = tokens, floor = getMinimumTrophyLevel();
+    const writer = gameStorage;
+    window.gameSession.commit(() => writer.stageProfile(() => {
+        const data = JSON.parse(gameStorage.getItem('tankTrophiesData') || '{}');
+        const personal = data[vehicle] ?? 0;
+        if (!Number.isSafeInteger(personal) || personal < 0) throw new Error('Ошибка данных трофеев');
+        const delta = window.resultDeltas({ won, kind: result.kind, rewards,
+            tokens: VICTORY_TOKEN_REWARDS[mode], bossBonus: mode === 'bossfight' ? BOSS_BONUS_TOKENS : 0,
+            total, personal, floor });
+        result.delta = delta;
+        data[vehicle] = personal + delta.personal;
+        window.recordTankRoadProgress?.(vehicle, Math.max(personal, data[vehicle]));
+        gameStorage.setItem('tankTrophiesData', JSON.stringify(data));
+        trophies = total + delta.total;
+        tokens = initialTokens + delta.tokens;
+        if (won) window.onBattleWin(vehicle);
+        saveProgress();
+    }), () => {
+        if (writer === gameStorage && battleSessionId === id && window.battleResult === result) result.ready = true;
+    });
+}
 
 // Battle metrics tracking
 let gameStartTime = null;
@@ -290,19 +331,6 @@ const BATTLE_TROPHY_REWARDS = {
 };
 const BOSS_BONUS_TOKENS = 35;
 const CONTAINER_TOKEN_PRICES = { mini: 10, bronze: 40, glitch: 180, legendary: 220, mythic: 380, omega: 650, alpha: 2000, mechParts: 180 };
-function awardVictoryTokens(mode, bonus = false) {
-    tokens += bonus ? BOSS_BONUS_TOKENS : (VICTORY_TOKEN_REWARDS[mode] || 0);
-}
-
-function awardVictoryTrophies(mode, bonus = false) {
-    if (window._customMapActive) return;
-    const rewards = BATTLE_TROPHY_REWARDS[mode];
-    if (!rewards) return;
-    const amount = bonus ? rewards.bonus : rewards.win;
-    trophies += amount;
-    addIndividualTankTrophies(tankType, amount);
-}
-
 let gems = parseInt(gameStorage.getItem('tankGems')) || 0;
 // Новая валюта: детали (пока недоступны в наградах)
 let parts = parseInt(gameStorage.getItem('tankParts')) || 0;
@@ -541,49 +569,6 @@ function getMinimumTrophyLevel() {
     return maxClaimedLevel;
 }
 
-// Функция для безопасного снятия глобальных трофеев (с защитой от опускания ниже полученных наград)
-function loseTrophies(amount = 1) {
-    if (window._isProfileSwitching) return;
-    const minLevel = getMinimumTrophyLevel();
-    const newTrophyCount = Math.max(minLevel, trophies - amount);
-    let changed = false;
-    
-    if (newTrophyCount < trophies) {
-        trophies = newTrophyCount;
-        changed = true;
-        console.log(`Трофеи снижены до ${trophies} (минимум: ${minLevel})`);
-    }
-    
-    if (loseIndividualTankTrophies(tankType, amount)) {
-        changed = true;
-    }
-    
-    if (changed) {
-        saveProgress();
-    }
-}
-
-// Снятие трофеев с конкретного танка (возвращает true если трофеи убавились)
-function loseIndividualTankTrophies(tType, amount) {
-    if (window._isProfileSwitching) return false;
-    try {
-        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {};
-        let currentTankTrophies = tankTrophiesData[tType] || 0;
-        if (window.recordTankRoadProgress) window.recordTankRoadProgress(tType, currentTankTrophies);
-        let newTankTrophies = Math.max(0, currentTankTrophies - amount);
-        
-        if (newTankTrophies < currentTankTrophies) {
-            tankTrophiesData[tType] = newTankTrophies;
-            gameStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
-            console.log(`Танку ${tType} снято ${currentTankTrophies - newTankTrophies} трофеев (всего: ${newTankTrophies})`);
-            return true;
-        }
-    } catch (e) {
-        console.error('Error saving tank trophies:', e);
-    }
-    return false;
-}
-
 // Get per-tank trophies from gameStorage
 function getTankTrophies(tankType) {
     try {
@@ -672,28 +657,8 @@ function _autoUnlockExistingTitles() {
     } catch(e) {}
 }
 _autoUnlockExistingTitles();
-function addIndividualTankTrophies(tankType, amount) {
-    if (window._isProfileSwitching) return;
-    try {
-        const tankTrophiesData = JSON.parse(gameStorage.getItem('tankTrophiesData')) || {};
-        const prevTrophies = tankTrophiesData[tankType] || 0;
-        tankTrophiesData[tankType] = prevTrophies + amount;
-        gameStorage.setItem('tankTrophiesData', JSON.stringify(tankTrophiesData));
-        console.log(`Танку ${tankType} добавлено ${amount} трофеев (всего: ${tankTrophiesData[tankType]})`);
-
-    } catch (e) {
-        console.error('Error saving tank trophies:', e);
-    }
-}
-
 function loseModeTrophies() {
-    if (currentMode === 'training') return;
-    if (currentMode === 'trial') return; // no trophy loss on trial
-    if (window._customMapActive) return; // no trophy loss on custom maps
-    // A direct hit and its explosion can both report the same defeat.
-    if (trophyLossBattleId === battleSessionId) return;
-    trophyLossBattleId = battleSessionId;
-    loseTrophies(BATTLE_TROPHY_REWARDS[currentMode]?.loss ?? 1);
+    settleBattle(false);
 }
 
 function saveProgress() {
@@ -711,6 +676,8 @@ function saveProgress() {
     gameStorage.setItem('tankTrophies', trophies);
     gameStorage.setItem('tankClaimedRewards', JSON.stringify(claimedRewards));
     gameStorage.setItem('tankUnlockedTanks', JSON.stringify(unlockedTanks));
+    if (typeof checkTrophyRewards === 'function') checkTrophyRewards();
+    if (typeof scheduleNegativeResourceCheck === 'function') scheduleNegativeResourceCheck();
     // Persist into the active profile slot
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
@@ -1015,7 +982,6 @@ function updateMyasnoyEyeAttackSweep(unit) {
         if (enemy.hp <= 0) {
             if (typeof spawnExplosion === 'function') spawnExplosion(enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, 40, 'tank', enemy);
             enemies.splice(index, 1);
-            if (typeof gainTrophies === 'function') gainTrophies(1);
         }
     }
     forEachHostileDrone(unit.team, drone => {
@@ -1203,7 +1169,11 @@ window.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || editingCommand) adminShortcutIndex = 0;
     if (editingCommand) return;
     // @enddev
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.ctrlKey || e.metaKey || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (window.gameSession?.blocked || window.GameLoading?.preparing) {
+        if (e.code === 'F5') e.preventDefault();
+        return;
+    }
     keys[e.code] = true;
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
     // V + Alt для открытия информации о версии
@@ -1355,11 +1325,14 @@ window.offlineMode = gameStorage.getItem('settingOffline') === 'true';
     };
 
     window.goToMenuNoReload = function() {
+        if (window.gameSession?.blocked) return;
+        restoreCombatForm();
+        window.battleResult = null;
+        window.releaseInputs?.();
         // Restore original tank if returning from a trial/preview battle
         if (window._preTankType) { tankType = window._preTankType; window._preTankType = null; }
-        if (typeof saveProgress === 'function') saveProgress();
         try {
-            if (typeof window.closePauseMenu === 'function') window.closePauseMenu();
+            if (window.isPaused?.()) window.closePauseMenu();
             window._customMapActive = false;
             gameState = 'menu';
             window.currentTerrain = 'forest';
@@ -1449,12 +1422,17 @@ function _tryPlayMusic(track) {
     try {
         Promise.resolve(track.play()).then(() => {
             if (_musicPendingTrack === track) _musicPendingTrack = null;
+            if (document.hidden || window.gameSession.signal.aborted) track.pause();
             if (_getMusicTrack(_lastMusicKey) === track) _musicRetryAt = 0;
         }, failed);
     } catch (error) { failed(error); }
 }
 
+let backgroundMuted = false;
+let pauseAfterLoad = false;
 function updateMusic() {
+    if (document.hidden || (backgroundMuted && window.isPaused?.())) return;
+    backgroundMuted = false;
     const vol = window.musicVolume;
     const targetKey = (vol > 0) ? _getTargetMusicKey() : 'none';
     const track = _getMusicTrack(targetKey);
@@ -1752,9 +1730,8 @@ let updateMobileHud = null;
         }
     }
 
-    function updateUltHud() {
+    function updateUltHud(status = getPlayerUltStatus()) {
         if (!ultZone || !ultChargeBarFill || !ultChargeText || !ultBase) return;
-        const status = getPlayerUltStatus();
         const ultVisible = status.visible ? 'flex' : 'none';
         if (lastUltVisible !== ultVisible) {
             ultZone.style.display = ultVisible;
@@ -1786,12 +1763,23 @@ let updateMobileHud = null;
         }
     }
 
+    let abilityTimer;
+    window.resetTouch = () => {
+        clearTimeout(abilityTimer);
+        joystickTouchId = attackTouchId = ultTouchId = null;
+        ultMoved = false;
+        resetKnob(joystickKnob);
+        resetKnob(attackKnob);
+        if (ultKnob) resetKnob(ultKnob);
+        attackBase.style.borderColor = '';
+    };
     function fireMobileUlt() {
         if (typeof gameState !== 'undefined' && gameState !== 'playing') return;
         const status = getPlayerUltStatus();
         if (!status.visible || !status.ready) return;
         keys['KeyE'] = true;
-        setTimeout(() => { keys['KeyE'] = false; }, 80);
+        clearTimeout(abilityTimer);
+        abilityTimer = setTimeout(() => { keys['KeyE'] = false; }, 80);
     }
 
     attackZone.addEventListener('touchstart', (e) => {
@@ -1916,13 +1904,20 @@ let updateMobileHud = null;
             keys['Space'] = false;
             keys['KeyE'] = false;
         }
-        updateUltHud();
+        const status = getPlayerUltStatus();
+        window.gameSession.publishHud({
+            state: gameState, paused: !!window.isPaused?.(), hp: tank.hp, energy: tank.mechEnergy, charge: status.ratio,
+            cooldown: tank.fireCooldown, ability: status.text, coins, tokens, gems, parts, trophies
+        });
+        updateUltHud(status);
     };
 })();
 
 window.addEventListener('wheel', (e) => {
-    tank.turretAngle += e.deltaY * 0.0015;
-});
+    if (gameState === 'playing' && !window.isPaused?.() && !window.gameSession.blocked) {
+        tank.turretAngle += e.deltaY * 0.0015;
+    }
+}, { signal: window.gameSession.signal });
 
 
 // Preview canvas drawing
@@ -2018,15 +2013,45 @@ const modeCancel = document.getElementById('modeCancel');
 const modeOneVsAll = document.getElementById('modeOneVsAll');
 
 function startGame(mode) {
-    loadBattle(() => prepareBattle(mode));
+    return loadBattle(() => prepareBattle(mode));
 }
 
-function loadBattle(prepare) {
-    window.GameLoading.run(() => {
-        setBattleBotDifficulty(trophies);
-        prepare();
-        buildNavGrid();
-        navNeedsRebuild = false;
+window.restartBattle = function(id) {
+    if (id !== battleSessionId || window.gameSession.blocked) return false;
+    if (!window.isPaused() && gameState !== 'win' && gameState !== 'lose') return false;
+    const p = window._customMapParams;
+    const accepted = window._customMapActive && p
+        ? window.startCustomMapMode(p.customObjects, p.worldW, p.worldH, p.enemySpawns, p.allySpawns,
+            p.playerSpawn, p.enemyMode, p.customWinMsg, p.customLoseMsg, p.terrainType, p.triggers)
+        : startGame(currentMode);
+    if (accepted) window.closePauseMenu();
+    return accepted;
+};
+
+function loadBattle(prepare, custom = false) {
+    return window.GameLoading.run(() => {
+        restoreCombatForm();
+        const previous = tankType;
+        window.releaseInputs?.();
+        window.battleResult = null;
+        pendingSelection = false;
+        try {
+            setBattleBotDifficulty(trophies);
+            prepare();
+            battleVehicle = tankType;
+            buildNavGrid();
+            navNeedsRebuild = false;
+            window.renderActiveGameFrame();
+            if (document.hidden || pauseAfterLoad) window.openPauseMenu();
+            pauseAfterLoad = false;
+            if (pendingSelection) gameStorage.setItem('tankSelected', tankType);
+        } catch (error) {
+            pauseAfterLoad = false;
+            tankType = window._preTankType || previous;
+            window.goToMenuNoReload();
+            if (custom) window.openMapEditor?.();
+            throw error;
+        }
     });
 }
 
@@ -2051,8 +2076,7 @@ function prepareBattle(mode) {
     if (mode !== 'trial' && mode !== 'training') {
         if (tankType !== 'normal' && !unlockedTanks.includes(tankType)) {
             tankType = 'normal';
-            gameStorage.setItem('tankSelected', 'normal');
-            if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
+            pendingSelection = true;
         }
     }
 
@@ -2325,7 +2349,6 @@ function prepareBattle(mode) {
     
     _lastMusicKey = ''; // force music switch on next updateMusic()
     navNeedsRebuild = true;
-    if (typeof draw === 'function') draw();
 }
 
 // ─── Custom Map Mode (Map Editor → Play) ────────────────────────────────────
@@ -2556,11 +2579,10 @@ window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns,
     _lastMusicKey = '';
     navGrid = null;
     navNeedsRebuild = true;
-    if (typeof draw === 'function') draw();
 };
 
 const prepareCustomBattle = window.startCustomMapMode;
-window.startCustomMapMode = (...args) => loadBattle(() => prepareCustomBattle(...args));
+window.startCustomMapMode = (...args) => loadBattle(() => prepareCustomBattle(...args), true);
 
 function validateCustomMapTriggers(rules, markers) {
     if (!Array.isArray(rules) || rules.length > 500) return 'Слишком много триггеров на карте';
@@ -4416,7 +4438,6 @@ function update() {
         if (gameState === 'win' || gameState === 'lose') {
             // Do not restart on Space — use Enter to restart instead
             if (keys['Enter']) {
-                saveProgress(); // Save before reload
                 maybeReload();
                 keys['Enter'] = false;
             }
@@ -5105,16 +5126,11 @@ function update() {
                     if (typeof objects !== 'undefined') objects.push({ type: 'shockwave', x: _ex, y: _ey, radius: 5, speed: 18, life: 20, maxLife: 20, color: '#00e5ff' });
                     if (typeof spawnExplosion === 'function') spawnExplosion(_ex, _ey, 50, 'tank', _oe);
                     enemies.splice(_oi, 1);
-                    if (typeof gainTrophies === 'function') gainTrophies(1);
                     // Trigger win immediately if this was the last enemy alive
                     // (updatePhysics win-check may not fire correctly for kills originating outside physics.js)
                     if (enemies.length === 0 && gameState === 'playing' && currentMode !== 'training' && currentMode !== 'war') {
                         gameState = 'win';
-                        if (!window._customMapActive) {
-                            awardVictoryTrophies(currentMode);
-                            awardVictoryTokens(currentMode);
-                            if (typeof saveProgress === 'function') saveProgress();
-                        }
+                        settleBattle(true);
                         if (typeof syncResultOverlay === 'function') syncResultOverlay('win');
                     }
                 }
@@ -5322,6 +5338,7 @@ function update() {
                 if (tank.hp <= 0 && gameState === 'playing') {
                     tank.alive = false;
                     gameState = 'lose';
+                    loseModeTrophies();
                     if (typeof syncResultOverlay === 'function') syncResultOverlay('lose');
                 }
             }
@@ -5954,13 +5971,6 @@ function updateCoinDisplay() {
         trophyBarFill.style.width = pct + '%';
     }
 
-    // Check for new available trophy rewards
-    checkTrophyRewards();
-
-    saveProgress();
-
-    // Trigger negative resource check 2 seconds after detection
-    scheduleNegativeResourceCheck();
 }
 
 // Track whether a negative-resource warning is already scheduled
@@ -6434,10 +6444,10 @@ function updateMenuBattle() {
 }
 
 function gameLoop(now) {
-    if (window.GameLoading?.preparing) {
+    if (window.GameLoading?.preparing || window.gameSession.blocked || document.hidden) {
         lastGameLoopTime = now;
         gameLoopAccumulator = 0;
-        requestAnimationFrame(gameLoop);
+        window.gameSession.schedule(gameLoop);
         return;
     }
     const delta = Math.max(0, Math.min(MAX_CATCHUP_MS, now - lastGameLoopTime));
@@ -6467,31 +6477,61 @@ function gameLoop(now) {
         gameLoopAccumulator = 0;
         update();
     }
+    if (window.gameSession.blocked) {
+        window.gameSession.schedule(gameLoop);
+        return;
+    }
     if (typeof window.renderActiveGameFrame === 'function') {
         _measureGamePhase('render', window.renderActiveGameFrame);
         window.GameLoading?.frameRendered();
     }
-    const mobileHudState = `${typeof gameState === 'undefined' ? '' : gameState}|${!!window.deviceModeMobile}`;
-    if (typeof updateMobileHud === 'function' && ((typeof gameState !== 'undefined' && gameState === 'playing') || mobileHudState !== lastMobileHudState)) updateMobileHud();
+    const mobileHudState = `${gameState}|${!!window.deviceModeMobile}|${typeof _lastDisplayedResources === 'string' ? _lastDisplayedResources : ''}`;
+    if (typeof updateMobileHud === 'function' && (gameState === 'playing' || mobileHudState !== lastMobileHudState)) updateMobileHud();
     lastMobileHudState = mobileHudState;
-    requestAnimationFrame(gameLoop);
+    window.gameSession.schedule(gameLoop);
 }
 
+window.releaseInputs = () => {
+    for (const key of Object.keys(keys)) keys[key] = false;
+    window.resetTouch?.();
+};
+window.stopGame = () => {
+    window.releaseInputs();
+    backgroundMuted = true;
+    _getMusicTrack(_lastMusicKey)?.pause();
+};
+window.sessionBack = () => {
+    if (window.gameSession.blocked || window.GameLoading.preparing) return;
+    if (window.editorBack?.()) return;
+    if (gameState === 'playing') window.openPauseMenu();
+    else if (window.battleResult?.ready && lastResultState === gameState) window.goToMenuNoReload();
+};
+window.addEventListener('blur', () => {
+    window.finishMapGesture?.();
+    window.releaseInputs();
+}, { signal: window.gameSession.signal });
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        window.finishMapGesture?.();
+        window.stopGame();
+        if (window.GameLoading?.preparing) pauseAfterLoad = true;
+        if (gameState === 'playing') window.openPauseMenu();
+    }
     gameLoopAccumulator = 0;
     lastGameLoopTime = performance.now();
-});
+}, { signal: window.gameSession.signal });
 
 document.addEventListener('megare-ready', () => {
+    if (window.gameSession.blocked) return;
     window.GameLoading?.menuReady();
     try {
         draw();
         lastGameLoopTime = performance.now();
-        requestAnimationFrame(gameLoop);
+        window.gameSession.schedule(gameLoop);
     } catch (error) {
         window.GameLoading?.fail('Не удалось загрузить игру.', error);
     }
-});
+}, { once: true, signal: window.gameSession.signal });
 
 // Function to set selected tank (called from tanks.js)
 window.setSelectedTank = function(selectedType) {
@@ -6641,6 +6681,7 @@ document.addEventListener('megare-ready', () => {
     if (tankDetailTry) {
         tankDetailTry.addEventListener('click', () => {
             const trialTank = window._currentDetailTankType || 'normal';
+            restoreCombatForm();
             window._preTankType = tankType;
             tankType = trialTank;
             // Show try mode selection modal instead of launching directly
@@ -6764,6 +6805,8 @@ function unlockRandomTankNew(fromSuper = false, options = {}) {
 
 // Initialize trophy system on game load
 initializeTrophySystem();
+checkTrophyRewards();
+scheduleNegativeResourceCheck();
 updateCoinDisplay();
 
 
@@ -7049,11 +7092,11 @@ function _refreshSpecialIconButtons() {
 })();
 
 // Called from win-lose.js after every battle win
-window.onBattleWin = function() {
+window.onBattleWin = function(vehicle) {
     if (!achievementData.totalWins) achievementData.totalWins = 0;
     achievementData.totalWins++;
     // Track per-tank wins
-    const curTank = gameStorage.getItem('tankSelected') || tankType;
+    const curTank = vehicle || gameStorage.getItem('tankSelected') || tankType;
     if (!achievementData.tankWins) achievementData.tankWins = {};
     achievementData.tankWins[curTank] = (achievementData.tankWins[curTank] || 0) + 1;
     checkAchievements();

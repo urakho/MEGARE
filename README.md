@@ -91,6 +91,12 @@ The published GitHub Pages game also saves progress in your browser. Saves from 
 
 The current **Оффлайн** setting avoids page reloads on some returns to the menu. It does not prepare the game for a fresh launch without a connection. A `.meg` export contains one map. It does not back up your profiles or progression.
 
+### Battles and map editing on the migration branch
+
+Switching tabs pauses combat and music. Resume with **Продолжить** or Escape. Browser Back still uses browser history until the router migration. The game applies each battle result once, even if you reopen the result screen.
+
+The desktop editor automatically saves strokes, undo, clearing, map settings, messages and applied bot changes in **Мои карты**. Renaming moves the existing map. An occupied name leaves both maps intact. If storage fills up, keep the tab open, free space and press **Повторить**. After recovery, start play or export again. Closing the tab can lose unconfirmed changes.
+
 ### Transfer saves on the migration branch
 
 Open the game over HTTPS or localhost in a browser with Web Locks. Only one tab can use a save area. Close the first tab and press **Повторить** in the second to load the latest progress. For phones see [local device setup](docs/DEVELOPMENT.md#run-the-game).

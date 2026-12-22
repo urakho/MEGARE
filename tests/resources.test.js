@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'ut
 const start = source.indexOf('let _lastDisplayedResources = null;');
 const end = source.indexOf('// Track whether a negative-resource warning', start);
 
-test('resource display saves only when a resource changes', () => {
+test('resource display never saves during rendering', () => {
     let saves = 0;
     const coinDisplay = { textContent: '' };
     const context = vm.createContext({
@@ -27,10 +27,10 @@ test('resource display saves only when a resource changes', () => {
     vm.runInContext(source.slice(start, end), context);
     context.updateCoinDisplay();
     context.updateCoinDisplay();
-    assert.equal(saves, 1);
+    assert.equal(saves, 0);
     assert.equal(coinDisplay.textContent, 10);
     context.coins = 15;
     context.updateCoinDisplay();
-    assert.equal(saves, 2);
+    assert.equal(saves, 0);
     assert.equal(coinDisplay.textContent, 15);
 });

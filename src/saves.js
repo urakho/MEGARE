@@ -190,8 +190,26 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
     function owner() {
         return !closed && store.getItem(GENERATION) === generation && store.getItem(ACTIVE) === String(slot);
     }
+    let staging = null;
+    // Read first so a failed read can retry without partially applying rewards.
+    function stageProfile(apply) {
+        const snapshot = read(store, PROFILE_SAVE_KEYS);
+        for (const key of ['tankTrophiesData', 'achievementData', 'tankRoadProgress']) {
+            if (snapshot[key] !== null) check(record(JSON.parse(snapshot[key])), key);
+        }
+        if (snapshot.playerTitleUnlocks !== null) check(Array.isArray(JSON.parse(snapshot.playerTitleUnlocks)), 'playerTitleUnlocks');
+        staging = snapshot;
+        try { apply(); } finally { staging = null; }
+    }
+    function stageMaps(value) {
+        if (value === getItem('me_maps')) return;
+        pending.set('me_maps', value);
+        revision++;
+    }
     function getItem(key) {
-        return pending.has(key) ? pending.get(key) : store.getItem(key);
+        if (pending.has(key)) return pending.get(key);
+        if (staging && Object.hasOwn(staging, key)) return staging[key];
+        return store.getItem(key);
     }
     function profiles() {
         const list = JSON.parse(getItem(PROFILES));
@@ -233,7 +251,7 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
             [PROFILES, 'me_maps', 'maintenanceBypassTime'].includes(key), key);
         const next = value === null ? null : String(value);
         try {
-            if (!owner() || getItem(key) === next) return;
+            if ((!staging && !owner()) || getItem(key) === next) return;
         } catch (error) {
             // Keep this action in memory. Only a verified owner may flush it.
             failed = true;
@@ -260,7 +278,7 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
     }
     return {
         get failed() { return failed; },
-        slot, profiles, getItem, setItem, removeItem: key => setItem(key, null), schedule: enqueue, flush,
+        slot, profiles, stageMaps, stageProfile, getItem, setItem, removeItem: key => setItem(key, null), schedule: enqueue, flush,
         get revision() { return revision; },
         close() { try { flush(); } finally { closed = true; } },
         activate(list, index) {

@@ -29,7 +29,7 @@ test('game loop waits until later scripts have loaded', () => {
     const rendered = [];
     const context = vm.createContext({
         document: { addEventListener: (event, handler) => { if (event === 'megare-ready') onReady = handler; } },
-        window: {
+        window: { addEventListener() {}, gameSession: { schedule: fn => frames.push(fn) },
             renderActiveGameFrame: () => rendered.push('frame'),
             GameLoading: { menuReady() {}, frameRendered: () => rendered.push('dismiss') }
         },

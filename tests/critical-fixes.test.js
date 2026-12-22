@@ -108,7 +108,7 @@ test('tank titles are restored from trophies and saved for the active profile', 
         snapshots.push(gameStorage.getItem('playerTitleUnlocks'));
     } }, console, escapeHtml: value => value, showNotification() {} });
     vm.runInContext(section(main, 'const COSMETIC_SHOP_TITLES =', 'function _profilesLoad()'), ctx);
-    vm.runInContext(section(main, 'function _getUnlockedTitles()', 'function addIndividualTankTrophies('), ctx);
+    vm.runInContext(section(main, 'function _getUnlockedTitles()', 'function loseModeTrophies('), ctx);
     assert.deepEqual(JSON.parse(gameStorage.getItem('playerTitleUnlocks')), ['shop-steel-storm', 'fire']);
     assert.deepEqual(JSON.parse(snapshots[0]), ['shop-steel-storm', 'fire']);
 
@@ -313,7 +313,7 @@ function containerContext(gameStorage) {
         getRandomInt: () => 1, showNotification: () => {}, updateCoinDisplay: () => {},
         openMiniContainer: () => { vm.runInContext('coins += 10', ctx); return { type: 'coins', amount: 10 }; }
     });
-    vm.runInContext(section(main, 'const CONTAINER_TOKEN_PRICES =', 'function awardVictoryTokens'), ctx);
+    vm.runInContext(section(main, 'const CONTAINER_TOKEN_PRICES =', 'let gems ='), ctx);
     vm.runInContext(section(main, 'let containerDropTimers = [];', 'if (containerFlowPreview) containerFlowPreview.addEventListener'), ctx);
     vm.runInContext('animateContainerDrops = () => {}', ctx);
     return ctx;
@@ -501,6 +501,15 @@ test('standard victory awards trophies and tokens once, while trial and custom m
             addIndividualTankTrophies: (type, amount) => vehicleAwards.push([type, amount])
         });
         vm.runInContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), ctx);
+        Object.assign(ctx, {
+            battleSessionId: 1, battleVehicle: 'normal', determineOutcomeType: () => 'normal',
+            getMinimumTrophyLevel: () => 0,
+            gameStorage: { stageProfile: fn => fn(), getItem: () => null,
+                setItem: (_, value) => vehicleAwards.push(['normal', JSON.parse(value).normal]) }
+        });
+        Object.assign(ctx.window, { resultDeltas: require('../src/results.js').resultDeltas,
+            onBattleWin() {}, gameSession: { commit(stage, done) { stage(); done(); } } });
+        vm.runInContext(section(main, 'function settleBattle(won)', '// Battle metrics tracking'), ctx);
         vm.runInContext(`function finishBattle() { ${physics.slice(start, end)} }`, ctx);
         ctx.finishBattle();
         ctx.finishBattle();
@@ -513,9 +522,15 @@ test('standard victory awards trophies and tokens once, while trial and custom m
 
 test('two lethal effects in one battle apply the mode penalty once, and the next battle can deduct again', () => {
     const deductions = [];
-    const ctx = vm.createContext({ window: {}, currentMode: 'duel', battleSessionId: 1, trophyLossBattleId: null,
-        loseTrophies: amount => deductions.push(amount) });
+    const ctx = vm.createContext({ currentMode: 'duel', battleSessionId: 1, battleVehicle: 'imitator',
+        gameState: 'lose', trophies: 50, tokens: 0, getMinimumTrophyLevel: () => 0,
+        determineOutcomeType: () => 'normal', saveProgress() {},
+        gameStorage: { stageProfile: fn => fn(), getItem: () => '{"imitator":50}',
+            setItem: (_, value) => deductions.push(50 - JSON.parse(value).imitator) },
+        window: { resultDeltas: require('../src/results.js').resultDeltas,
+            gameSession: { commit(stage, done) { stage(); done(); } } } });
     vm.runInContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), ctx);
+    vm.runInContext(section(main, 'function settleBattle(won)', '// Battle metrics tracking'), ctx);
     vm.runInContext(section(main, 'function loseModeTrophies()', 'function saveProgress()'), ctx);
     ctx.loseModeTrophies();
     ctx.loseModeTrophies();

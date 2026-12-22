@@ -8,19 +8,19 @@ function createGame(count, claimed = []) {
     const ctx = vm.createContext({ trophies: count, claimedRewards: claimed, window: {}, console,
         gameStorage: { getItem: () => null }, tankType: 'normal', loseIndividualTankTrophies: () => false, saveProgress() {} });
     vm.runInContext(section('const trophyRoadRewards = [', '// Unlocked tanks list'), ctx);
-    vm.runInContext(section('function getMinimumTrophyLevel()', '// Снятие трофеев с конкретного танка'), ctx);
+    vm.runInContext(section('function getMinimumTrophyLevel()', '// Get per-tank trophies'), ctx);
     return ctx;
 }
 test('league boundaries protect progress without claiming a road reward', () => {
     for (const boundary of [100, 400, 900, 1600, 2500, 3500, 5000, 6500, 8000, 10000, 50000, 100000]) {
         const ctx = createGame(boundary + 1);
-        vm.runInContext('loseTrophies(15)', ctx);
+        ctx.trophies += require('../src/results.js').resultDeltas({ rewards: { loss: 15 }, total: ctx.trophies, personal: 0, floor: ctx.getMinimumTrophyLevel() }).total;
         assert.equal(ctx.trophies, boundary);
     }
 });
 test('existing claimed reward floor and indices remain valid', () => {
     const ctx = createGame(127, [14]);
-    vm.runInContext('loseTrophies(15)', ctx);
+    ctx.trophies += require('../src/results.js').resultDeltas({ rewards: { loss: 15 }, total: ctx.trophies, personal: 0, floor: ctx.getMinimumTrophyLevel() }).total;
     assert.equal(ctx.trophies, 125);
     assert.equal(vm.runInContext('trophyRoadRewards[14].tank', ctx), 'ice');
     assert.equal(vm.runInContext('Math.max(...trophyRoadRewards.map(r => r.trophies))', ctx), 125000);

@@ -37,6 +37,7 @@
     let pausedAt = 0;
 
     function clearPressedKeys() {
+        window.releaseInputs?.();
         if (typeof keys !== 'undefined') Object.keys(keys).forEach(key => { keys[key] = false; });
     }
 
@@ -74,36 +75,16 @@
     // Resume
     if (resumeBtn) resumeBtn.addEventListener('click', closePause);
 
-    // Restart – call startGame if it exists
-    if (restartBtn) restartBtn.addEventListener('click', () => {
+    restartBtn?.addEventListener('click', () => window.restartBattle(battleSessionId));
+    toMenuBtn?.addEventListener('click', () => {
+        if (window.gameSession?.blocked) return;
         closePause();
-        if (window._customMapActive && window._customMapParams && typeof window.startCustomMapMode === 'function') {
-            const p = window._customMapParams;
-            window.startCustomMapMode(p.customObjects, p.worldW, p.worldH, p.enemySpawns, p.allySpawns, p.playerSpawn, p.enemyMode, p.customWinMsg, p.customLoseMsg, p.terrainType, p.triggers);
-            return;
-        }
-        if (typeof startGame === 'function') startGame(typeof currentMode === 'string' && currentMode ? currentMode : 'single');
-    });
-
-    // Return to main menu
-    if (toMenuBtn) toMenuBtn.addEventListener('click', () => {
-        closePause();
-        if (typeof window.goToMenuNoReload === 'function') {
-            window.goToMenuNoReload();
-            return;
-        }
-        const mainMenu = document.getElementById('mainMenu');
-        if (mainMenu) mainMenu.style.display = 'flex';
-        // Stop game loop if possible
-        if (typeof gameRunning !== 'undefined') window.gameRunning = false;
-        // Hide canvas overlays
-        const canvas = document.getElementById('gameCanvas');
-        if (canvas) canvas.style.display = '';
+        window.goToMenuNoReload();
     });
 
     // Keyboard: Escape toggles pause (only during gameplay)
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || window.gameSession?.blocked || window.GameLoading?.preparing) return;
         if (typeof gameState !== 'undefined' && gameState !== 'playing') return;
         const mainMenu = document.getElementById('mainMenu');
         const mainVisible = mainMenu && mainMenu.style.display !== 'none';

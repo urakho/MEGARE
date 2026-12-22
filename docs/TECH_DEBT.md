@@ -20,13 +20,11 @@ Export runs the same strict checks as import, so one value outside current catal
 
 Action: test with a broad legacy profile and populated catalogs. Either report the blocking profile, map or field explicitly, or validate structure and limits on export while keeping full catalog checks on import. Related: TD-3.
 
-### TD-3 — Map editor does not enforce backup limits
+### TD-3 — Legacy maps can exceed backup limits
 
 `src/mapeditor.js` (`saveMap`, `importMeg`), `src/map-validation.js`, `src/backup.js` (`MAX_NAME`, `MAX_MAPS`).
 
-The editor input caps names at 32 characters, but `importMeg` accepts `data.name` of any length, the collision suffix (` (импорт N)`) can push long names past 128, and the saved map count is unbounded. Such maps play normally but make every backup export fail.
-
-Action: enforce the same 128-code-unit name and 256-map limits on import and save, with Russian messages, or align both paths on one set of limits. Test boundary names and suffix growth.
+Stage 3 checks the 256-map limit on new entries and the 128-code-unit limit after adding an import suffix. The editor field still caps typed names at 32 characters. Older oversized collections can still prevent backup export. Keep them intact and provide guidance under TD-2.
 
 ### TD-4 — Backup validation coverage for titles, achievements and the cosmetic shop
 
@@ -40,7 +38,6 @@ Action: extend the catalog mock and add a profile fixture with those fields so r
 
 - `src/saves.js`: `restore` calls `this.rollback()`. Read the snapshot directly or keep the method bound if the API is ever destructured.
 - `src/saves.js`: `transition` returns `false` without a message when `owner()` becomes `false` inside `flush`; `src/backup-ui.js` ignores that return. Only an external generation or active-slot change triggers it.
-- `src/app.js`: a successful retry clears `inert` on `#gameRoot` even when startup has not finished. A flush failure during startup followed by an immediate retry can unlock the DOM early.
 - `src/app.js`: malformed `megare_operation` JSON raises `SyntaxError`, which falls into the generic storage message in `block()`.
 - `src/backup-ui.js`: closing `#backupDialog` does not restore focus to the opener. Finish with the Vue dialog stack in 4.1.
 
@@ -60,7 +57,7 @@ A non-owner tab blocks startup and makes no writes, but the module bundle still 
 
 `plans/VUE_MIGRATION_PLAN.md` (stage 1 verification table), `src/app.js`, `src/saves.js`, `vite.config.mjs`.
 
-Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms: the repeat menu was 76.6 ms (about 24 %) slower while the entry added 176 KB of Vue and Vue Router. Stage 2 then replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount, and the local release entry bundle now measures 198.40 kB (64.98 kB gzip), but stage 2 verification records no timings. The current startup cost and the cause of the repeat regression are unknown, and Q2 thresholds remain open in 0.7.
+Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms: the repeat menu was 76.6 ms (about 24 %) slower while the entry added 176 KB of Vue and Vue Router. Stage 2 then replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount, and the local release entry bundle now measures 198.40 kB (64.98 kB gzip), but stage 2 verification records no timings. The [stage 3 baseline](../plans/STAGE_3_BASELINE.md) records end-to-end preview samples. Phase attribution and Q2 thresholds remain open in 0.7.
 
 Action: repeat the [stage 0 startup protocol](../plans/STAGE_0_BASELINE.md#startup-and-transfer) on the stage 2 release preview for cold and repeat menu and Solo, recording timings and transfer bytes. Profile whether module evaluation, lock and recovery, or dynamic script loading causes the overhead. Do this before stage 4 grows the Vue bundle and before approving limits in 0.7.
 
