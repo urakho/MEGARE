@@ -1,0 +1,11 @@
+# Use LF in the index and working tree on every platform.
+* text=auto eol=lf
+
+# Preserve binary assets and archives byte for byte.
+*.jpg -text
+*.jpeg -text
+*.png -text
+*.webp -text
+*.mp3 -text
+*.wav -text
+*.tgz -text

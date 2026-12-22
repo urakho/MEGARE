@@ -22,7 +22,7 @@ Run `git ls-files --eol src/physics.js tests/combat-targets.test.js`, `node --te
 | LF clone, `core.autocrlf=false` | 116/116 | 409/409 | 0 |
 | CRLF clone, `core.autocrlf=true` | 116/116 | 409/409 | 0 |
 
-Two separate local clones of `b7a408f` received only the amended test file in the corresponding checkout format. Git reported `w/lf` and `w/crlf` respectively. The harness normalizes CRLF in the string read from `physics.js` before locating the literal multiline marker. No external preprocessing of the game and no assertion changes.
+Two separate local clones of `b7a408f` received only the amended test file in the corresponding checkout format. Git reported `w/lf` and `w/crlf` respectively. The harness normalizes CRLF in the string read from `physics.js` before locating the literal multiline marker. No external preprocessing of the game and no assertion changes. This is historical evidence. The later [repository LF policy](../docs/DEVELOPMENT.md#line-endings) removed the temporary source-read normalization and the requirement for a second checkout.
 
 ## Synthetic data and expected results
 

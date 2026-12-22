@@ -47,6 +47,8 @@ npm ci
 | `npm run preview` | Serve the most recent build locally, normally at `http://localhost:4173/`. | Depends on the build |
 | `npm test` | Run the automated regression tests. | — |
 
+Tracked text files use LF on Windows, Linux and macOS. Git and EditorConfig enforce the same format. One normal test run is sufficient. See [development conventions](docs/DEVELOPMENT.md#line-endings).
+
 To test the production release locally:
 
 ```sh

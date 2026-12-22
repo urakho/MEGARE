@@ -42,19 +42,25 @@ The migration targets a Render Static Site at `https://megare.epicvales.online`,
 
 The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered manifest. Render deployment belongs to stage 5.
 
+## Line endings
+
+All tracked text files use LF in both the Git index and the working tree. [`.gitattributes`](../.gitattributes) applies `text=auto eol=lf` and preserves binary assets. [`.editorconfig`](../.editorconfig) sets LF for editors that support it.
+
+For this repository, use `git config --local core.autocrlf false` and `git config --local core.eol lf`. These settings affect only the current clone. The committed attributes also enforce LF when another machine has `core.autocrlf=true`. Use `git ls-files --eol` to verify that tracked text has neither CRLF nor mixed line endings in the index or working tree.
+
+Existing clones with CRLF files need a one-time normalization of tracked text while preserving local edits and binary assets. Future checkouts use LF automatically.
+
 ## Tests
 
 Tests use Node.js with the built-in `node:test`, `node:assert/strict`, `node:fs`, `node:path`, and `node:vm` facilities.
 
-From the repository root:
+From the repository root, run the complete suite once:
 
 ```text
-node --test tests/*.test.js
+npm test
 ```
 
-**Stage 0** — At `b7a408f`, Node 24.24.0 reproduced the original 294 passes and 115 failures in 409 cases on Windows with a CRLF checkout of [physics.js](../src/physics.js). Check with `git ls-files --eol src/physics.js`. All failures were in [combat-targets.test.js](../tests/combat-targets.test.js), where the source marker between a comment and the bullet loop used a literal LF.
-
-The test now normalizes CRLF when reading the source. The [LF and CRLF checkout runs](../plans/STAGE_0_BASELINE.md) both passed 409/409 without modifying the game or the assertions.
+This runs `node --test tests/*.test.js`. The [stage 0 baseline](../plans/STAGE_0_BASELINE.md) records the historical CRLF failures and both 409/409 reruns. Repository-wide LF now replaces the temporary source-read normalization and dual-checkout procedure.
 
 For a focused check:
 

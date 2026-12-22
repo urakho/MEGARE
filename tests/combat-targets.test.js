@@ -4,8 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// The multiline source marker below must also match Windows checkouts.
-const physics = fs.readFileSync(path.join(__dirname, '..', 'src', 'physics.js'), 'utf8').replace(/\r\n/g, '\n');
+const physics = fs.readFileSync(path.join(__dirname, '..', 'src', 'physics.js'), 'utf8');
 const bot = fs.readFileSync(path.join(__dirname, '..', 'src', 'bot.js'), 'utf8');
 const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
 

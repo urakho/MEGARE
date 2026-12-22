@@ -34,6 +34,7 @@ Reusable development workflows are available in `.agents/skills/`; choose the re
 
 ## Development rules
 
+- Use LF line endings in tracked text files on every platform. Follow `.gitattributes` and `.editorconfig`. Run the regression suite once without a separate CRLF checkout.
 - Use CodeGraph to search and explore game code and its relationships when available; verify relevant source and use other search tools when needed.
 - Inspect the actual code and Git status before editing. Preserve pre-existing modifications, untracked work, and test artifacts; avoid unrelated changes.
 - Follow existing conventions unless there is a concrete reason to improve them. Understand script order, shared state, callers, and subsystem dependencies before refactoring.

@@ -131,7 +131,7 @@ These are logical states. Keep the dialog stack, active profile and offline stat
 
 ## 7. Quality and sign-off
 
-**Q1 — Regression evidence.** Run the existing suite with LF and CRLF checkouts. Preserve behavioral coverage as source-slicing tests move to module imports. Record the exact command, runtime, counts and failure details. Use the [browser matrix](../docs/DEVELOPMENT.md#migration-verification) for real interactions. Node tests alone cannot establish visual or device acceptance.
+**Q1 — Regression evidence.** Run `npm test` once from the repository's LF working tree. Use the [line ending policy](../docs/DEVELOPMENT.md#line-endings). Preserve behavioral coverage as source-slicing tests move to module imports. Record the exact command, runtime, counts and failure details. Use the [browser matrix](../docs/DEVELOPMENT.md#migration-verification) for real interactions. Node tests alone cannot establish visual or device acceptance.
 
 **Q2 — Comparable measurements.** Before migration, record build, hardware, OS, browser, viewport, input, scenario, settings, save fixture and network/cache conditions. Proposed protocol per target follows.
 
