@@ -10574,16 +10574,7 @@ function renderGameFrame() {
     updateCoinDisplay();
 }
 
-let drawLoopStarted = false;
-function draw() {
-    if (drawLoopStarted) return;
-    drawLoopStarted = true;
-    renderGameFrame();
-}
-
-// Ensure global access
-window.draw = draw;
-window.renderActiveGameFrame = () => { if (drawLoopStarted) renderGameFrame(); };
+window.renderActiveGameFrame = renderGameFrame;
 
 // ─── Upgrade costs per level (1→2→3) ─────────────────────────────────────────
 const UPGRADE_COSTS = [150, 350, 500]; // cost to reach level 1, 2, 3 (in parts)

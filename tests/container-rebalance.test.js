@@ -146,7 +146,7 @@ test('glitch artwork renders in the shop and opening flow', () => {
         return () => {};
     }});
     const canvas = { width: 240, height: 200, dataset: { containerArt: 'glitch' }, getContext: () => drawing };
-    const ctx = vm.createContext({ window: { matchMedia: () => ({ matches: true }) },
+    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
@@ -166,7 +166,7 @@ test('mini containers keep the shop palette while other league containers use th
         return () => {};
     }, set(target, key, value) { if (key === 'fillStyle' || key === 'strokeStyle') colors.push(value); target[key] = value; return true; } });
     const canvas = { width: 240, height: 200, dataset: { containerArt: 'mini' }, getContext: () => drawing };
-    const ctx = vm.createContext({ window: { matchMedia: () => ({ matches: true }) },
+    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);

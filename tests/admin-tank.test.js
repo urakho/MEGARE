@@ -8,15 +8,13 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
     const handler = source.slice(source.indexOf('const adminShortcutKeys = ['), source.indexOf('// SETTINGS', source.indexOf('const adminShortcutKeys = [')));
     const title = { addEventListener(name, callback) { this[name] = callback; } };
-    const mainMenu = { style: { display: 'flex' }, querySelector: () => title };
     const commandModal = { style: { display: 'none' } };
-    const otherModal = { style: { display: 'none' } };
     const commandInput = { value: '', focus() { this.focused = true; } };
     const context = {
         window: { MEGARE_DEV: true, addEventListener(name, callback) { this[name] = callback; } },
-        document: { activeElement: null, querySelector: () => title, querySelectorAll: () => [mainMenu, commandModal, otherModal] },
+        document: { activeElement: null, querySelector: () => title, getElementById: () => null },
         getComputedStyle: element => element.style,
-        mainMenu, commandModal, commandInput, gameSession: {}, keys: {}, gameState: 'menu'
+        gameView: {}, commandModal, commandInput, gameSession: {}, keys: {}, gameState: 'menu'
     };
     vm.runInNewContext(handler, context);
     const down = code => context.window.keydown({ code });
@@ -36,12 +34,12 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     title.click();
     assert.equal(commandModal.style.display, 'flex');
     commandModal.style.display = 'none';
-    otherModal.style.display = 'flex';
+    context.gameView.dialogOpen = true;
     for (let i = 0; i < 5; i++) tap();
     assert.equal(commandModal.style.display, 'none');
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);
     assert.equal(commandModal.style.display, 'none');
-    otherModal.style.display = 'none';
+    context.gameView.dialogOpen = false;
     context.gameState = 'playing';
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN', 'Slash'].forEach(down);
     assert.equal(commandModal.style.display, 'none');

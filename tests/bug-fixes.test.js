@@ -31,25 +31,15 @@ function loadMapStorage(context) {
 
 function editorBotForm(context) {
     context.gameView = {};
-    const fields = vm.runInNewContext(section(editor, '    const BOT_FIELDS = {', '    // Preset map sizes') + '\nBOT_FIELDS;');
-    const elements = {};
-    const element = id => elements[id] ||= { value: '', checked: false, style: { display: 'none' },
-        focus() {}, replaceChildren() {}, appendChild() {}, querySelector: () => ({}), classList: { toggle() {} } };
-    context.BOT_FIELDS = fields;
-    context.botInputs = {}; context.botChecks = {};
-    for (const [key, [input, check]] of Object.entries(fields)) {
-        context.botInputs[key] = element(input); context.botChecks[key] = element(check);
-    }
-    context.botTankSelect = element('meBotTank');
-    context.document = { getElementById: element, createElement: () => ({}), querySelectorAll: () => [] };
-    context.botModal.classList = { toggle() {} };
+    context.BOT_FIELDS = vm.runInNewContext(section(editor, '    const BOT_FIELDS = [', '    // Preset map sizes') + '\nBOT_FIELDS;');
+    context.form = { name: context.form?.name || 'Test map', bot: {}, checked: {} };
+    context.document = { createElement: () => ({}) };
     context.editingBots = []; context.selectedBots = []; context.meTriggers = [];
     context.botTriggerDrafts = []; context.activeTriggerSlot = 0;
     context.onMouseUp = () => {};
     context.editorTerrain = 'forest';
     context.spawnTankName = type => type || 'Случайный';
     context.OBJ_TYPES = { enemy: { label: 'Враг' }, ally: { label: 'Союзник' } };
-    context.nameInput ||= { value: 'Test map' };
     context.STORAGE_KEY = 'me_maps'; context.MEG_VERSION = 1;
     context.curWorldW ||= 900; context.curWorldH ||= 700;
     context.enemyMode ||= 'group'; context.customWinMsg ||= ''; context.customLoseMsg ||= '';
@@ -57,7 +47,7 @@ function editorBotForm(context) {
     context.gameStorage ||= { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } };
     loadMapRules(context);
     loadMapStorage(context);
-    return elements;
+    return context.form;
 }
 function section(source, first, last) {
     const start = source.indexOf(first), end = source.indexOf(last, start + first.length);
@@ -208,7 +198,7 @@ test('custom map restart resets mech combat state and preserves placed obstacles
 
 test('bot team controls follow enemy and ally sides', () => {
     const context = { meObjects: [{ type: 'enemy' }, { type: 'ally', allyTeam: 2 }],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {} };
+        updateHUD() {}, render() {} };
     editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     for (const bot of context.meObjects) {
@@ -237,30 +227,30 @@ test('bulk bot edits change only checked fields and undo includes trigger creati
     const ally = { type: 'ally', x: 100, y: 0, w: 50, h: 50, tankType: 'ice' };
     const other = { type: 'enemy', x: 200, y: 0, w: 50, h: 50, tankType: 'normal' };
     const context = { window: {}, meObjects: [enemy, ally, other], undoStack: [], activeTool: 'select',
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: type => ['normal', 'pyro', 'ice'].includes(type) };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings([enemy, ally]);
-    form.meUseHealth.checked = true; form.meBotHealth.value = '850';
-    form.meUseName.checked = true; form.meBotName.value = 'Squad';
+    form.checked.health = true; form.bot.health = '850';
+    form.checked.customName = true; form.bot.customName = 'Squad';
     context.applyBotTank();
     assert.equal(enemy.health, 850); assert.equal(ally.health, 850);
     assert.equal(enemy.tankType, 'pyro'); assert.equal(ally.tankType, 'ice');
     assert.equal(enemy.type, 'enemy'); assert.equal(ally.type, 'ally');
     assert.equal(other.customName, undefined);
     context.openBotSettings([enemy, ally]);
-    form.meUseSide.checked = true; form.meBotSide.value = 'ally';
+    form.checked.type = true; form.bot.type = 'ally';
     context.applyBotTank();
     assert.equal(enemy.type, 'ally'); assert.equal(other.type, 'enemy');
     context.undo();
     assert.equal(context.meObjects[0].type, 'enemy');
     context.openBotSettings(context.meObjects.slice(0, 2));
     context.switchBotTriggerSlot(1);
-    context.document.getElementById('meTriggerEnabled').checked = true;
-    context.document.getElementById('meTriggerTime').value = '5';
-    form.meUseLabel.checked = true; form.meBotLabel.value = 'Reinforcements';
+    context.form.enabled = true;
+    context.form.seconds = '5';
+    form.checked.customLabel = true; form.bot.customLabel = 'Reinforcements';
     context.applyBotTank();
     assert.equal(context.meTriggers.length, 2);
     assert.equal(new Set(context.meTriggers.flatMap(rule => rule.targets)).size, 2);
@@ -307,25 +297,25 @@ test('custom map triggers pause, fire once, retain dead sources and move bots be
 test('all five bot slots survive switching, saving and reopening from local storage', () => {
     const stored = {};
     const context = { window: {}, meObjects: [{ type: 'enemy', x: 100, y: 100, w: 50, h: 50 }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: type => type === 'normal',
         STORAGE_KEY: 'me_maps', MEG_VERSION: 1, curWorldW: 900, curWorldH: 700,
-        enemyMode: 'group', customWinMsg: '', customLoseMsg: '', nameInput: { value: 'Persistent' },
+        enemyMode: 'group', customWinMsg: '', customLoseMsg: '', form: { name: 'Persistent' },
         gameStorage: { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } } };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     loadMapStorage(context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings(context.meObjects);
-    form.meBotHealth.value = '400';
+    form.bot.health = '400';
     for (let slot = 1; slot <= 4; slot++) {
         context.switchBotTriggerSlot(slot);
-        context.document.getElementById('meTriggerEnabled').checked = true;
-        context.document.getElementById('meTriggerTime').value = String(slot * 10);
-        form.meUseHealth.checked = true; form.meBotHealth.value = String(700 + slot);
+        context.form.enabled = true;
+        context.form.seconds = String(slot * 10);
+        form.checked.health = true; form.bot.health = String(700 + slot);
     }
     context.switchBotTriggerSlot(0);
-    assert.equal(form.meBotHealth.value, '400', 'switching slots must retain the first draft');
+    assert.equal(form.bot.health, '400', 'switching slots must retain the first draft');
     context.applyBotTank();
     assert.ok(stored.me_maps, 'Save in the bot dialog must persist without another click on the map Save button');
     const saved = JSON.parse(stored.me_maps).Persistent;
@@ -336,57 +326,57 @@ test('all five bot slots survive switching, saving and reopening from local stor
     context.openBotSettings(context.meObjects);
     for (let slot = 1; slot <= 4; slot++) {
         context.switchBotTriggerSlot(slot);
-        assert.equal(form.meBotHealth.value, String(700 + slot));
-        assert.equal(form.meUseHealth.checked, true);
-        assert.equal(Number(context.document.getElementById('meTriggerTime').value), slot * 10);
-        assert.equal(context.document.getElementById('meTriggerEnabled').checked, true);
+        assert.equal(form.bot.health, String(700 + slot));
+        assert.equal(form.checked.health, true);
+        assert.equal(Number(context.form.seconds), slot * 10);
+        assert.equal(context.form.enabled, true);
     }
-    context.switchBotTriggerSlot(2); form.meBotHealth.value = '999'; context.applyBotTank();
+    context.switchBotTriggerSlot(2); form.bot.health = '999'; context.applyBotTank();
     assert.equal(context.meTriggers.length, 4, 'editing a slot must replace it rather than append another trigger');
     assert.equal(context.meTriggers.find(rule => rule.slot === 3).changes.health, 999);
     assert.equal(context.meTriggers.find(rule => rule.slot === 5).changes.health, 704);
     context.undo();
     assert.equal(JSON.parse(stored.me_maps).Persistent.triggers.find(rule => rule.slot === 3).changes.health, 702, 'undo must update the saved map too');
     context.openBotSettings(context.meObjects, 4);
-    context.document.getElementById('meTriggerEnabled').checked = false;
+    context.form.enabled = false;
     context.applyBotTank();
     context.openBotSettings(context.meObjects, 4);
-    assert.equal(context.document.getElementById('meTriggerEnabled').checked, false);
-    assert.equal(form.meBotHealth.value, '704', 'disabled slots must keep their configuration');
-    form.meBotHealth.value = '1234'; context.switchBotTriggerSlot(1); context.closeBotSettings();
+    assert.equal(context.form.enabled, false);
+    assert.equal(form.bot.health, '704', 'disabled slots must keep their configuration');
+    form.bot.health = '1234'; context.switchBotTriggerSlot(1); context.closeBotSettings();
     context.openBotSettings(context.meObjects, 4);
-    assert.equal(form.meBotHealth.value, '704', 'Cancel must discard all unsaved slot drafts');
+    assert.equal(form.bot.health, '704', 'Cancel must discard all unsaved slot drafts');
 });
 
 test('a storage failure leaves trigger drafts open and does not claim they were saved', () => {
     const messages = [];
     const context = { window: {}, meObjects: [{ type: 'enemy', x: 0, y: 0, w: 50, h: 50, health: 100 }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast: msg => messages.push(msg),
+        updateHUD() {}, render() {}, showEditorToast: msg => messages.push(msg),
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: () => true };
     const form = editorBotForm(context);
     context.gameStorage.setItem = () => { throw new Error('Storage full'); };
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings(context.meObjects);
-    form.meBotHealth.value = '900'; context.applyBotTank();
+    form.bot.health = '900'; context.applyBotTank();
     assert.equal(context.meObjects[0].health, 100);
     assert.equal(context.undoStack.length, 0);
     assert.equal(context.gameView.botSettings, true);
-    assert.equal(form.meBotHealth.value, '900');
+    assert.equal(form.bot.health, '900');
     assert.equal(messages.length, 1);
     assert.match(messages[0], /Storage full/);
 });
 
 test('editing one bot slot preserves the other targets of a shared trigger', () => {
     const context = { window: {}, meObjects: [{ type: 'enemy', id: 'a' }, { type: 'ally', id: 'b' }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: () => true };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.meTriggers = [{ when: 'timer', slot: 2, seconds: 10, targets: ['a', 'b'], changes: { health: 800, customName: 'Shared' } }];
     context.openBotSettings([context.meObjects[0]], 1);
-    form.meBotHealth.value = '900'; context.applyBotTank();
+    form.bot.health = '900'; context.applyBotTank();
     assert.equal(context.meTriggers.length, 2);
     assert.equal(context.meTriggers.find(rule => rule.targets.includes('a')).changes.health, 900);
     assert.equal(context.meTriggers.find(rule => rule.targets.includes('b')).changes.health, 800);
@@ -439,7 +429,6 @@ test('a bot accepts four timed triggers and rejects a fifth', () => {
 test('editor assigns, replaces, undoes and saves each bot vehicle independently', () => {
     const saved = {};
     const context = { window: {}, meObjects: [], undoStack: [], activeTool: 'enemy', gridSize: 50, curWorldW: 900, curWorldH: 700,
-        botModal: { style: { display: 'none' } }, botTankSelect: { value: '', focus() {} }, botTitle: {}, selectedBot: null,
         isDrawing: false, isPanning: false, tankMaxHpByType: { pyro: 420, ice: 300, mechRocket: 600 },
         toWorld: (x, y) => ({ wx: x, wy: y }), snapToGrid: (x, y) => ({ gx: Math.floor(x / 50) * 50, gy: Math.floor(y / 50) * 50 }),
         showEditorToast() {}, updateHUD() {}, render() {}, MAX_ENEMIES: 75, MAX_ALLIES: 50, MAX_OBJECTS: 750,
@@ -459,16 +448,16 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     context.activeTool = 'wall';
     assert.equal(context.openBotSettingsAt(25, 25), true, 'click selects a bot independently of the placement tool');
     const undoBeforeCancel = context.undoStack.length;
-    context.botTankSelect.value = 'pyro'; context.closeBotSettings();
+    context.form.bot.tankType = 'pyro'; context.closeBotSettings();
     assert.equal(context.meObjects[0].tankType, undefined, 'cancel leaves the bot unchanged');
     assert.equal(context.undoStack.length, undoBeforeCancel);
-    context.openBotSettingsAt(25, 25); context.botTankSelect.value = 'pyro'; context.applyBotTank();
-    context.openBotSettingsAt(75, 25); context.botTankSelect.value = 'ice'; context.applyBotTank();
+    context.openBotSettingsAt(25, 25); context.form.bot.tankType = 'pyro'; context.applyBotTank();
+    context.openBotSettingsAt(75, 25); context.form.bot.tankType = 'ice'; context.applyBotTank();
     assert.equal(context.meObjects[0].tankType, 'pyro');
     assert.equal(context.meObjects[1].tankType, 'ice');
     context.openBotSettingsAt(25, 25);
-    assert.equal(context.botTankSelect.value, 'pyro', 'picker restores this particular bot’s current vehicle');
-    context.botTankSelect.value = 'mechRocket'; context.applyBotTank();
+    assert.equal(context.form.bot.tankType, 'pyro', 'picker restores this particular bot’s current vehicle');
+    context.form.bot.tankType = 'mechRocket'; context.applyBotTank();
     assert.equal(context.meObjects.length, 2);
     assert.equal(context.meObjects[0].tankType, 'mechRocket');
     assert.equal(context.meObjects[1].tankType, 'ice');
@@ -481,7 +470,7 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     context.URL = { createObjectURL: () => 'blob:map', revokeObjectURL() {} };
     const createElement = context.document.createElement;
     context.document.createElement = () => ({ click() {} });
-    context.nameInput = { value: 'Typed map' };
+    context.form.name = 'Typed map';
     vm.runInNewContext(section(editor, '    function exportMeg()', '    function importMeg(file)'), context);
     context.exportMeg();
     context.document.createElement = createElement;
@@ -489,7 +478,7 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     assert.equal(exported.terrainType, 'forest');
     assert.equal(exported.triggers.length, 0);
     assert.equal(exported.objects[0].tankType, 'pyro'); assert.equal(exported.objects[1].tankType, 'ice');
-    context.openBotSettingsAt(25, 25); context.botTankSelect.value = ''; context.applyBotTank();
+    context.openBotSettingsAt(25, 25); context.form.bot.tankType = ''; context.applyBotTank();
     assert.equal(context.meObjects[0].tankType, undefined, 'random choice removes the fixed type');
     context.activeTool = 'erase';
     assert.equal(context.openBotSettingsAt(25, 25), false, 'eraser still removes bots instead of opening the picker');
@@ -524,16 +513,15 @@ test('editor fits large maps and keeps the zoom anchor at the same world positio
 test('editor shortcuts leave dialogs and text entry in control', () => {
     let keydown, undos = 0, closes = 0, tool = 'wall', cancels = 0;
     const gameView = {};
-    const dialogs = { meConfirmNo: { click() { cancels++; gameView.confirmMap = null; } } };
     const context = { window: {}, gameSession: {}, gameView, modal: { style: { display: 'flex' } },
         handleSettingsClose() { gameView.mapSettings = false; }, handleMapsClose() { gameView.mapList = null; },
-        document: { getElementById: id => dialogs[id], addEventListener(type, handler) { keydown = handler; } },
+        document: { addEventListener(type, handler) { keydown = handler; } },
         closeBotSettings() {}, closeEditor() { closes++; }, undo() { undos++; }, setTool(value) { tool = value; } };
     vm.runInNewContext(section(editor, "        function dismissEditorDialog(", '        updateHUD();'), context);
     const press = (key, extra = {}) => keydown({ key, target: { tagName: 'BUTTON' }, preventDefault() {}, ...extra });
     press('6'); assert.equal(tool, 'enemy');
     for (const id of ['mapSettings', 'mapList', 'confirmMap']) {
-        gameView[id] = true;
+        gameView[id] = id === 'confirmMap' ? { onNo() { cancels++; } } : true;
         press('1'); assert.equal(tool, 'enemy');
         press('z', { ctrlKey: true }); assert.equal(undos, 0);
         press('Escape'); assert.ok(!gameView[id]);
@@ -624,8 +612,7 @@ test('importing a map with an existing name keeps both maps', () => {
     class FileReaderMock { readAsText(file) { this.onload({ target: { result: file } }); } }
     const context = { gameStorage: storage, STORAGE_KEY: 'me_maps', MEG_VERSION: 1,
         FileReader: FileReaderMock, Date, MAP_SIZES: { small: { w: 900, h: 700 } },
-        nameInput: { value: '' }, mapSizeSelect: { value: '' }, enemyModeSelect: { value: '' },
-        biomeSelect: { value: '' }, editorTerrain: 'forest', meTriggers: [],
+        form: { name: '', biome: '' }, editorTerrain: 'forest', meTriggers: [],
         winMsgInput: { value: '' }, loseMsgInput: { value: '' },
         window: { deviceModeMobile: false }, validateMegData: () => null,
         pushUndo() {}, updateHUD() {}, render() {}, fitMap() {}, showEditorToast() {}, renderResultMessages() {}
@@ -642,9 +629,9 @@ test('importing a map with an existing name keeps both maps', () => {
     assert.ok(maps.Arena);
     assert.ok(maps['Arena (импорт 2)']);
     assert.deepEqual(maps['Arena (импорт 2)'].customWinMsg, ['Новая победа']);
-    assert.equal(context.nameInput.value, 'Arena (импорт 2)');
+    assert.equal(context.form.name, 'Arena (импорт 2)');
     assert.equal(maps['Arena (импорт 2)'].terrainType, 'forest');
-    assert.equal(context.biomeSelect.value, 'forest');
+    assert.equal(context.form.biome, 'forest');
     assert.equal(maps['Arena (импорт 2)'].objects[1].tankType, 'pyro');
     assert.equal(maps['Arena (импорт 2)'].objects[2].tankType, 'mechRocket');
     assert.equal(maps['Arena (импорт 2)'].objects[1].health, 2000);
@@ -664,7 +651,7 @@ test('finishing map settings saves the biome, including empty drafts, and retain
                 if (fail) throw new Error('Storage full');
                 saved = value;
             } },
-            STORAGE_KEY: 'me_maps', MEG_VERSION: 1, nameInput: { value: 'Arena' },
+            STORAGE_KEY: 'me_maps', MEG_VERSION: 1, form: { name: 'Arena' },
             meObjects: objects, meTriggers: [], editorTerrain: 'snow', curWorldW: 900, curWorldH: 700,
             enemyMode: 'group', customWinMsg: '', customLoseMsg: '', showEditorToast: message => notices.push(message)
         };
@@ -686,7 +673,7 @@ test('playing a saved map uses its biome and messages without changing the draft
     let launched;
     const runtime = { map: { enemyMode: 'solo', terrainType: 'night', customWinMsg: 'Победа карты', customLoseMsg: 'Поражение карты',
             objects: [], worldW: 900, worldH: 700 }, mapsModal: { style: {} },
-        enemyMode: 'group', editorTerrain: 'snow', biomeSelect: { value: 'snow' }, customWinMsg: 'Старое сообщение', customLoseMsg: 'Старое поражение',
+        enemyMode: 'group', editorTerrain: 'snow', form: { biome: 'snow' }, customWinMsg: 'Старое сообщение', customLoseMsg: 'Старое поражение',
         gameView: {}, finishPendingEdits: () => true };
     loadTerrain(runtime);
     runtime.launchCustomMap = (_objects, _width, _height, biome, _triggers, settings) => { launched = [settings.customWinMsg, settings.customLoseMsg, biome]; return true; };
@@ -694,20 +681,19 @@ test('playing a saved map uses its biome and messages without changing the draft
     runtime.playMap(runtime);
     assert.deepEqual(launched, ['Победа карты', 'Поражение карты', 'night']);
     assert.equal(runtime.editorTerrain, 'snow');
-    assert.equal(runtime.biomeSelect.value, 'snow');
+    assert.equal(runtime.form.biome, 'snow');
     assert.equal(runtime.customWinMsg, 'Старое сообщение');
     assert.equal(runtime.enemyMode, 'group');
 });
 
 test('changing a biome saves immediately before finishing the settings dialog', () => {
     let saved;
-    const context = { biomeSelect: { value: 'rain' },
-        document: { getElementById() { return context.biomeSelect; } }, nameInput: { value: 'Weather' },
+    const context = { form: { biome: 'rain', name: 'Weather' },
         meObjects: [], meTriggers: [], editorTerrain: 'forest', STORAGE_KEY: 'me_maps', MEG_VERSION: 1,
         curWorldW: 900, curWorldH: 700, enemyMode: 'group', customWinMsg: [], customLoseMsg: [], render() {},
         gameStorage: { getItem: () => saved || null, setItem: (_key, value) => { saved = value; } }, showEditorToast() {} };
     loadMapStorage(context);
-    vm.runInNewContext(section(editor, "        biomeSelect = document.getElementById('meBiome');", "        const botTankTypes ="), context);
+    vm.runInNewContext(section(editor, "        function changeBiome()", "        const botTankTypes ="), context);
     context.changeBiome();
     assert.equal(JSON.parse(saved).Weather.terrainType, 'rain');
 });
@@ -890,7 +876,7 @@ test('editor places one-cell barrels and keeps cell placement and erasing consis
 
 test('reading the editor summary before first touch open does not reserve an existing map', () => {
     const context = {
-        STORAGE_KEY: 'me_maps', nameInput: { value: '' }, window: { deviceModeMobile: true },
+        STORAGE_KEY: 'me_maps', form: { name: '' }, window: { deviceModeMobile: true },
         gameStorage: { getItem: () => '{"my_map":{"objects":[]}}' },
         gameView: {}, closeBotSettings() {}, removeNeutralMapData: map => map,
         isDrawing: false, isPanning: false, selectionStart: null
@@ -900,7 +886,7 @@ test('reading the editor summary before first touch open does not reserve an exi
         section(editor, '    function openMapsModal()', '    function editMap('), context);
     assert.equal(context.mapKey(), 'my_map');
     context.openEditor();
-    assert.equal(context.nameInput.value, 'my_map_2');
+    assert.equal(context.form.name, 'my_map_2');
     assert.equal(context.gameView.mapList[0].name, 'my_map');
 });
 
@@ -908,7 +894,7 @@ test('editor keeps one key across a rename, conflict, undo and interrupted strok
     let writes = 0;
     let bytes = JSON.stringify({ Taken: { objects: [] } });
     const context = {
-        STORAGE_KEY: 'me_maps', MEG_VERSION: 1, nameInput: { value: 'Arena', maxLength: 32 },
+        STORAGE_KEY: 'me_maps', MEG_VERSION: 1, form: { name: 'Arena' },
         gameStorage: { getItem: () => bytes, setItem(_, value) { bytes = value; writes++; } },
         meObjects: [], meTriggers: [], undoStack: [], editorTerrain: 'forest',
         curWorldW: 900, curWorldH: 700, enemyMode: 'group', customWinMsg: [], customLoseMsg: [],
@@ -923,12 +909,12 @@ test('editor keeps one key across a rename, conflict, undo and interrupted strok
     context.onMouseUp();
     context.onMouseUp();
     assert.equal(writes, 1);
-    context.nameInput.value = '__proto__';
+    context.form.name = '__proto__';
     assert.equal(context.renameMap(), true);
-    for (const invalid of ['Taken', '  ']) {
-        context.nameInput.value = invalid;
+    for (const invalid of ['Taken', '  ', 'a'.repeat(33)]) {
+        context.form.name = invalid;
         assert.equal(context.renameMap(), false);
-        assert.equal(context.nameInput.value, '__proto__');
+        assert.equal(context.form.name, '__proto__');
     }
     context.undo();
     assert.equal(writes, 3);

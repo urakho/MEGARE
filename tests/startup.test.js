@@ -29,7 +29,7 @@ test('game loop waits until later scripts have loaded', () => {
     const rendered = [];
     const context = vm.createContext({
         document: { addEventListener: (event, handler) => { if (event === 'megare-ready') onReady = handler; } },
-        gameSession: { schedule: fn => frames.push(fn) }, window: { addEventListener() {},
+        gameSession: { signal: new AbortController().signal, schedule: fn => frames.push(fn) }, window: { addEventListener() {},
             renderActiveGameFrame: () => rendered.push('frame'),
             GameLoading: { menuReady() {}, frameRendered: () => rendered.push('dismiss') }
         },
@@ -40,16 +40,16 @@ test('game loop waits until later scripts have loaded', () => {
         update: () => {},
         updateMobileHud: () => { mobileHudUpdates++; },
         generateMap: () => {},
-        draw: () => {},
         drawCharacterPreviews: () => {},
         console
     });
     vm.runInContext(source.slice(start, end), context);
     assert.equal(frames.length, 0);
     onReady();
+    assert.deepEqual(rendered, ['frame']);
     assert.equal(frames.length, 1);
     frames.shift()(101);
-    assert.deepEqual(rendered, ['frame', 'dismiss']);
+    assert.deepEqual(rendered, ['frame', 'frame', 'dismiss']);
     assert.equal(mobileHudUpdates, 1);
     assert.equal(frames.length, 1);
 });

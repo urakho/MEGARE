@@ -132,6 +132,8 @@ Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the exist
 | Delivery | Serve production output at the approved root base `/`. Test refresh and a missing asset. Inspect the published files, response types and cache headers. Test a real update from a previous build. |
 | Mobile and PWA (stages 6–7) | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
 
+For the [stage 4 journey](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification), start with a fresh profile per input mode. Count document requests and retain the original battlefield canvas. Compare pending animation frames and Chrome DOM listener counts at the same idle menu after cycles 1, 5 and 10. Record session IDs and trophy deltas before and after repeated settlement. Press Enter on the initial result focus and verify that the menu returns without another battle. Label simulated outcomes explicitly.
+
 At the baseline revision all 28 test files read files directly and 27 use `vm`. Module moves and changes in declaration order can break the harness. As logic becomes importable, port the corresponding assertions to call its public functions. Keep integration checks for the remaining classic entry point. Browser tests should exercise the built app as well as the development server.
 
 ## Performance diagnosis

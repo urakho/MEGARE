@@ -242,13 +242,11 @@ window.saveActiveProfile = function() { gameStorage.schedule(); };
 
 /** Switch to profile at index, persisting current first */
 window.switchProfile = function(idx) {
-    if (window._isProfileSwitching) return false;
     return gameStorage.activate(_profilesLoad(), idx);
 };
 
 /** Create a new profile with given name and avatar */
 window.createProfile = function(name, avatar, background) {
-    if (window._isProfileSwitching) return;
     
     const profiles = _profilesLoad();
     // New blank profile — absolutely no resources, only normal tank unlocked
@@ -271,14 +269,8 @@ window.editProfile = function(idx, newName, newAvatar, background) {
     _profilesSave(profiles);
 };
 
-/** Rename profile at index (kept for backwards compat) */
-window.renameProfile = function(idx, newName) {
-    window.editProfile(idx, newName, null);
-};
-
 /** Delete profile at index (cannot delete if only one left) */
 window.deleteProfile = function(idx) {
-    if (window._isProfileSwitching) return false;
     const profiles = _profilesLoad() || [];
     if (profiles.length <= 1 || !profiles[idx]) return false;
     profiles.splice(idx, 1);
@@ -307,18 +299,6 @@ window.getProfileList = function() {
     });
 };
 
-/** Get active profile index */
-window.getActiveProfileIdx = function() { return _getActiveIdx(); };
-
-/** Get active profile name */
-window.getActiveProfileName = function() {
-    const profiles = _profilesLoad() || [];
-    const idx = _getActiveIdx();
-    return (profiles[idx] && profiles[idx].name) || 'Игрок';
-};
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Глобальная валюта
 let coins = parseInt(gameStorage.getItem('tankCoins')) || 0;
 let tokens = Math.max(0, parseInt(gameStorage.getItem('tankTokens'), 10) || 0);
 const VICTORY_TOKEN_REWARDS = { single: 10, team: 15, duel: 5, onevsall: 25, bossfight: 100 };
@@ -342,7 +322,6 @@ function getTankUpgrade(type, stat) {
     return (tankUpgrades[type] && tankUpgrades[type][stat]) || 0;
 }
 function saveTankUpgrades() {
-    if (window._isProfileSwitching) return;
     gameStorage.setItem('tankUpgrades', JSON.stringify(tankUpgrades));
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
@@ -663,7 +642,6 @@ function loseModeTrophies() {
 }
 
 function saveProgress() {
-    if (window._isProfileSwitching) return;
     for (const league of TROPHY_LEAGUES) {
         if (league.discoveryKey && trophies >= league.revealAt && gameStorage.getItem(league.discoveryKey) !== 'true') {
             gameStorage.setItem(league.discoveryKey, 'true');
@@ -1133,10 +1111,8 @@ let adminShortcutIndex = 0;
 let adminTitleTaps = 0;
 let lastAdminTitleTap = 0;
 function canOpenAdminCommands() {
-    return gameState === 'menu' && mainMenu && getComputedStyle(mainMenu).display !== 'none' &&
-        window.MEGARE_DEV &&
-        !Array.from(document.querySelectorAll('.modal-overlay')).some(modal =>
-            modal !== mainMenu && getComputedStyle(modal).display !== 'none');
+    return window.MEGARE_DEV && gameState === 'menu' && !gameView.screen && !gameView.dialogOpen &&
+        getComputedStyle(commandModal).display === 'none' && !document.getElementById('helpModal')?.offsetWidth;
 }
 function openAdminCommands() {
     if (!commandModal || !commandInput) return;
@@ -1153,14 +1129,14 @@ if (adminTitle) adminTitle.addEventListener('pointerup', (e) => {
     const now = Date.now();
     adminTitleTaps = now - lastAdminTitleTap <= 2000 ? adminTitleTaps + 1 : 1;
     lastAdminTitleTap = now;
-});
+}, { signal: gameSession.signal });
 // Open after the touch click has a target so it cannot dismiss the new overlay.
 if (adminTitle) adminTitle.addEventListener('click', () => {
     if (adminTitleTaps === 5) {
         adminTitleTaps = 0;
         if (Date.now() - lastAdminTitleTap <= 2000 && canOpenAdminCommands()) openAdminCommands();
     }
-});
+}, { signal: gameSession.signal });
 // @enddev
 window.addEventListener('keydown', e => {
     // Не регистрировать клавишу если зажаты модификаторы (Ctrl, Cmd) или если фокус на командном вводе
@@ -1173,6 +1149,10 @@ window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     if (gameSession?.blocked || window.GameLoading?.preparing) {
         if (e.code === 'F5') e.preventDefault();
+        return;
+    }
+    if (gameView.result && e.code === 'Enter') {
+        if (!e.repeat && e.target?.tagName !== 'BUTTON') window.sessionBack();
         return;
     }
     keys[e.code] = true;
@@ -1201,7 +1181,7 @@ window.addEventListener('keyup', e => {
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
 }, { signal: gameSession.signal });
 // @dev
-window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps = 0; });
+window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps = 0; }, { signal: gameSession.signal });
 // @enddev
 
 // ========================
@@ -1422,7 +1402,6 @@ let updateMobileHud = null;
     let ultBaseX = 0, ultBaseY = 0;
     let ultMoved = false;
 
-    const mobileControls = document.getElementById('mobileControls');
     const joystickZone   = document.getElementById('joystickZone');
     const joystickBase   = document.getElementById('joystickBase');
     const joystickKnob   = document.getElementById('joystickKnob');
@@ -1748,7 +1727,6 @@ let updateMobileHud = null;
 
     // Show/hide mobile controls from the main game loop.
     updateMobileHud = function() {
-        if (!mobileControls) return;
         const isMob = window.deviceModeMobile;
         const playing = typeof gameState !== 'undefined' && gameState === 'playing';
         if (!playing) {
@@ -1836,11 +1814,6 @@ const mechShieldTankPreview = document.getElementById('mechShieldPreview');
 const mechShieldTankCtx = mechShieldTankPreview && mechShieldTankPreview.getContext ? mechShieldTankPreview.getContext('2d') : null;
 const mechRocketTankPreview = document.getElementById('mechRocketPreview');
 const mechRocketTankCtx = mechRocketTankPreview && mechRocketTankPreview.getContext ? mechRocketTankPreview.getContext('2d') : null;
-
-// --- APPEND_POINT_1 ---
-// Start button handler (open mode selection modal)
-const mainMenu = document.getElementById('mainMenu');
-
 
 function startGame(mode) {
     return loadBattle(() => prepareBattle(mode));
@@ -3889,12 +3862,6 @@ function update() {
             (typeof lastResultState === 'undefined' || lastResultState !== gameState)) {
             syncResultOverlay(gameState);
         }
-        if (gameState === 'win' || gameState === 'lose') {
-            if (keys['Enter'] && window.battleResult?.ready && lastResultState === gameState) {
-                window.goToMenuNoReload();
-                keys['Enter'] = false;
-            }
-        }
         return;
     }
 
@@ -5621,31 +5588,8 @@ function claimTrophyReward(index) {
 
 // Simple notification system
 function showNotification(text, color = '#ffffff') {
-    const notification = document.createElement('div');
-    notification.style.cssText = `
-        position: fixed;
-        top: 50px;
-        right: 20px;
-        background: rgba(0,0,0,0.9);
-        color: ${color};
-        padding: 15px 20px;
-        border-radius: 8px;
-        font-weight: bold;
-        z-index: 9999;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-        animation: slideIn 0.3s ease;
-    `;
-    notification.textContent = text;
-    
-    document.body.appendChild(notification);
-    
-    setTimeout(() => {
-        notification.style.animation = 'slideOut 0.3s ease';
-        setTimeout(() => notification.remove(), 300);
-    }, 3000);
+    gameView.notify(text, color);
 }
-
-
 
 // Optimization: Limit max particles to prevent performance degradation
 const MAX_PARTICLES = 200;
@@ -5744,7 +5688,7 @@ function gameLoop(now) {
             steps++;
             if (performance.now() - start >= 8) break;
         }
-    } else if (gameState === 'menu' && !paused && typeof mainMenu !== 'undefined' && menuBattleVisible()) {
+    } else if (gameState === 'menu' && !paused && menuBattleVisible()) {
         if (!menuSpectator) gameLoopAccumulator = GAME_LOOP_STEP;
         gameLoopAccumulator = Math.min(4 * GAME_LOOP_STEP, gameLoopAccumulator + delta);
         while (gameLoopAccumulator >= GAME_LOOP_STEP) {
@@ -5761,10 +5705,8 @@ function gameLoop(now) {
         gameSession.schedule(gameLoop);
         return;
     }
-    if (typeof window.renderActiveGameFrame === 'function') {
-        _measureGamePhase('render', window.renderActiveGameFrame);
-        window.GameLoading?.frameRendered();
-    }
+    _measureGamePhase('render', window.renderActiveGameFrame);
+    window.GameLoading?.frameRendered();
     const mobileHudState = `${gameState}|${!!window.deviceModeMobile}|${typeof _lastDisplayedResources === 'string' ? _lastDisplayedResources : ''}`;
     if (typeof updateMobileHud === 'function' && (gameState === 'playing' || mobileHudState !== lastMobileHudState)) updateMobileHud();
     lastMobileHudState = mobileHudState;
@@ -5805,11 +5747,19 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
     lastGameLoopTime = performance.now();
 }, { signal: gameSession.signal });
 
+gameSession.signal.addEventListener('abort', () => {
+    window.stopCharacterPreviewAnimations?.();
+    window.hideTankDetail?.();
+    clearContainerDropTimers();
+    clearTimeout(window.rewardRevealTimer);
+    cancelAnimationFrame(window.rewardTankAnimId);
+}, { once: true });
+
 document.addEventListener('megare-ready', () => {
     if (gameSession.blocked) return;
     window.GameLoading?.menuReady();
     try {
-        draw();
+        window.renderActiveGameFrame();
         lastGameLoopTime = performance.now();
         gameSession.schedule(gameLoop);
     } catch (error) {
@@ -5884,7 +5834,6 @@ function updateTankDetailButton(type) {
 
 window.setCurrentTankDetail = function(type) {
     currentTankType = type;
-    window._currentDetailTankType = type;
     updateTankDetailButton(type);
 };
 
@@ -6138,7 +6087,6 @@ let achievementData = (function() {
 })();
 
 function saveAchievements() {
-    if (window._isProfileSwitching) return;
     try { gameStorage.setItem('achievementData', JSON.stringify(achievementData)); } catch(e) {}
     if (typeof window.saveActiveProfile === 'function') window.saveActiveProfile();
 }
@@ -6486,10 +6434,6 @@ function _unlockAvatar(av) {
 // Get/set selected avatars per tank
 function _getTankSelectedAvatars() {
     try { return JSON.parse(gameStorage.getItem('tankSelectedAvatars') || '{}'); } catch(e) { return {}; }
-}
-function _getTankAvatar(tankType) {
-    const avatars = _getTankSelectedAvatars();
-    return avatars[tankType] || '🎮'; // default fallback
 }
 function _setTankAvatar(tankType, avatar) {
     const avatars = _getTankSelectedAvatars();

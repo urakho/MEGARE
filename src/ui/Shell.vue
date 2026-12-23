@@ -16,6 +16,20 @@ import { settingsDraft } from './settings.js';
 
 const { view } = defineProps({ view: Object });
 const loading = view.loading;
+const notifications = ref([]);
+let nextNotification = 0;
+view.notify = (text, color) => {
+    const id = ++nextNotification;
+    const timer = setTimeout(() => {
+        notifications.value = notifications.value.filter(item => item.id !== id);
+    }, 3000);
+    notifications.value.push({ id, text, color, timer });
+};
+function clearNotifications() {
+    for (const item of notifications.value) clearTimeout(item.timer);
+    notifications.value = [];
+}
+
 watch(() => loading.retry, retry => {
     if (retry) nextTick(() => byId('gameLoadingRetry')?.focus());
 });
@@ -85,6 +99,7 @@ function focusDialog(modal, preferred) {
     target?.focus();
 }
 watch(layers, (stack, previous) => {
+    view.dialogOpen = stack.length > 0;
     const id = stack.at(-1);
     const last = previous.at(-1);
     if (last === id) return;
@@ -114,7 +129,8 @@ function top() {
 
 watch(() => view.paused || view.result, visible => {
     nextTick(() => {
-        if (visible) top()?.querySelector('button')?.focus();
+        if (view.result) byId('resultToMenu')?.focus();
+        else if (visible) byId('pauseResumeBtn')?.focus();
         else if (view.playing) byId('gameCanvas').focus();
     });
 });
@@ -166,7 +182,8 @@ function showScreen(path, previous) {
 watch(() => route.path, showScreen, { flush: 'post' });
 
 async function battleStarted() {
-    if (route.path !== '/') await router.replace('/');
+    // The trial dialog or mobile map list may have left a same-URL history entry.
+    if (route.path !== '/') await router.replace({ path: '/', state: { transient: false } });
     if (view.playing) {
         protectBack();
         byId('gameCanvas').focus();
@@ -299,6 +316,7 @@ function activate() {
 }
 
 function resetDraft() {
+    clearNotifications();
     draft.value = { volume: window.musicVolume };
 }
 
@@ -330,6 +348,7 @@ onMounted(() => {
     document.addEventListener('vehicle-selected', selectedVehicle);
 });
 onUnmounted(() => {
+    clearNotifications();
     unbind?.();
     document.removeEventListener('megare-ready', activate);
     window.removeEventListener('popstate', onPop, true);
@@ -353,6 +372,9 @@ onUnmounted(() => {
         </div>
     </div>
 </Teleport>
+<TransitionGroup leave-active-class="notification-exit">
+    <div v-for="notice in notifications" :key="notice.id" class="game-notification" role="status" :style="{ color: notice.color }">{{ notice.text }}</div>
+</TransitionGroup>
 <canvas id="gameCanvas" tabindex="-1"></canvas>
 
 <!-- Animated particle background for all modals -->
@@ -641,3 +663,19 @@ onUnmounted(() => {
     <button id="closeBackup" @click="byId('backupDialog').close()" class="btn btn-secondary">Отмена</button>
 </dialog>
 </template>
+
+<style scoped>
+.game-notification {
+    position: fixed;
+    top: 50px;
+    right: 20px;
+    background: rgba(0,0,0,0.9);
+    padding: 15px 20px;
+    border-radius: 8px;
+    font-weight: bold;
+    z-index: 9999;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    animation: slideIn 0.3s ease;
+}
+.notification-exit { animation: slideOut 0.3s ease; }
+</style>

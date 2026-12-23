@@ -14,11 +14,7 @@
     const STORAGE_KEY  = 'me_maps';  // gameStorage key for saved maps
     const MEG_VERSION  = 1;          // .meg file format version
     const BIOMES = ['forest', 'snow', 'desert', 'swamp', 'rain', 'night', 'lava', 'coast', 'steppe', 'tundra', 'mushroom', 'canyon', 'wasteland'];
-    const BOT_FIELDS = {
-        tankType: ['meBotTank', 'meUseTank'], health: ['meBotHealth', 'meUseHealth'],
-        customName: ['meBotName', 'meUseName'], customLabel: ['meBotLabel', 'meUseLabel'],
-        type: ['meBotSide', 'meUseSide'], team: ['meBotTeam', 'meUseTeam'], allyTeam: ['meBotAllyTeam', 'meUseAllyTeam']
-    };
+    const BOT_FIELDS = ['tankType', 'health', 'customName', 'customLabel', 'type', 'team', 'allyTeam'];
     // Preset map sizes
     const MAP_SIZES = {
         small:  { w: 900,  h: 700  },
@@ -61,9 +57,7 @@
 
     // ─── DOM refs (filled in init) ──────────────────────────────────────────────
     let modal, canvas, canvasWrap, ctx;
-    let nameInput, mapSizeSelect, enemyModeSelect;
-    let biomeSelect;
-    const botInputs = {}, botChecks = {};
+    const form = gameView.editorForm;
     const spawnTankSprites = new Map();
 
     function spawnTankName(type) {
@@ -117,15 +111,15 @@
     function captureBotTriggerDraft() {
         const draft = botTriggerDrafts[activeTriggerSlot];
         if (!draft) return;
-        for (const key of Object.keys(BOT_FIELDS)) {
+        for (const key of BOT_FIELDS) {
             const relevant = key === 'team' ? gameView.enemyTeam : key === 'allyTeam' ? gameView.allyTeam : true;
-            const checked = botChecks[key].checked && relevant, value = String(botInputs[key].value);
+            const checked = form.checked[key] && relevant, value = String(form.bot[key]);
             if (checked !== draft.checked[key] || (checked && value !== draft.values[key])) draft.dirty = true;
             draft.checked[key] = checked; draft.values[key] = value;
         }
         if (activeTriggerSlot > 0) {
-            const enabled = document.getElementById('meTriggerEnabled').checked;
-            const seconds = document.getElementById('meTriggerTime').value;
+            const enabled = form.enabled;
+            const seconds = form.seconds;
             if (enabled !== draft.enabled || String(seconds) !== String(draft.seconds)) draft.dirty = true;
             draft.enabled = enabled; draft.seconds = seconds;
         }
@@ -134,14 +128,14 @@
     function showBotTriggerSlot(slot) {
         activeTriggerSlot = slot;
         const draft = botTriggerDrafts[slot];
-        for (const key of Object.keys(BOT_FIELDS)) {
-            botInputs[key].value = draft.values[key];
-            botChecks[key].checked = draft.checked[key];
+        for (const key of BOT_FIELDS) {
+            form.bot[key] = draft.values[key];
+            form.checked[key] = draft.checked[key];
         }
         gameView.batch = editingBots.length > 1 || slot > 0;
         gameView.triggerSlot = slot;
-        document.getElementById('meTriggerEnabled').checked = draft.enabled;
-        document.getElementById('meTriggerTime').value = draft.seconds;
+        form.enabled = draft.enabled;
+        form.seconds = draft.seconds;
         updateBotTeamFields();
         gameView.triggerHint = slot === 0
             ? 'Триггер 1 задаёт состояние танка в начале боя.'
@@ -152,8 +146,8 @@
     }
 
     function updateBotTeamFields() {
-        const sides = editingBots.length > 1 && !botChecks.type.checked
-            ? editingBots.map(bot => bot.type) : [botInputs.type.value];
+        const sides = editingBots.length > 1 && !form.checked.type
+            ? editingBots.map(bot => bot.type) : [form.bot.type];
         gameView.enemyTeam = sides.includes('enemy');
         gameView.allyTeam = sides.includes('ally');
     }
@@ -186,7 +180,7 @@
             const rule = index > 0 ? editingBots.map(bot => getBotTriggerSlots(bot)[index]).find(Boolean) : null;
             const draft = { values: {}, checked: {}, dirty: false, enabled: index === 0 || !!rule && rule.enabled !== false,
                 seconds: rule?.seconds ?? (index || 1) * 10, legacy: rule?.when === 'destroyed' };
-            for (const key of Object.keys(BOT_FIELDS)) {
+            for (const key of BOT_FIELDS) {
                 draft.values[key] = String(rule && Object.hasOwn(rule.changes, key) ? rule.changes[key] ?? '' : first[key] ?? (key === 'team' || key === 'allyTeam' ? 1 : ''));
                 draft.checked[key] = !batch && (index === 0 || !!rule && Object.hasOwn(rule.changes, key));
             }
@@ -224,7 +218,7 @@
             const draft = botTriggerDrafts[slot];
             if (!draft.dirty) continue;
             const changes = {};
-            for (const key of Object.keys(BOT_FIELDS)) if (draft.checked[key]) {
+            for (const key of BOT_FIELDS) if (draft.checked[key]) {
                 const value = draft.values[key].trim();
                 changes[key] = key === 'health' || key === 'team' || key === 'allyTeam' ? (value ? Number(value) : null) : value;
             }
@@ -266,7 +260,7 @@
             if (botTriggerDrafts.some(draft => draft.dirty)) {
                 pushUndo();
                 meObjects.forEach((bot, index) => {
-                    for (const key of Object.keys(BOT_FIELDS)) if (!Object.hasOwn(next[index], key)) delete bot[key];
+                    for (const key of BOT_FIELDS) if (!Object.hasOwn(next[index], key)) delete bot[key];
                     Object.assign(bot, next[index]);
                 });
                 meTriggers = nextRules;
@@ -315,7 +309,7 @@
 
     let activeKey, editVersion = 0;
     function mapKey() {
-        return activeKey ?? (nameInput.value.trim() || 'my_map');
+        return activeKey ?? (form.name.trim() || 'my_map');
     }
     function freeName(maps, excluded) {
         let key = 'my_map', n = 2;
@@ -347,7 +341,7 @@
             maps[name] = entry;
         }, () => {
             activeKey = name;
-            if (previous !== name) nameInput.value = name;
+            if (previous !== name) form.name = name;
             accept();
         });
     }
@@ -355,15 +349,15 @@
         return saveMap(mapKey(), meObjects);
     }
     function rejectRename(previous) {
-        nameInput.value = previous;
+        form.name = previous;
         showEditorToast('Выбери свободное название карты до 32 символов.');
         return false;
     }
     function renameMap() {
-        const name = nameInput.value.trim();
+        const name = form.name.trim();
         const current = mapKey();
-        if (name === current) { nameInput.value = current; return true; }
-        if (!name || name.length > nameInput.maxLength) return rejectRename(current);
+        if (name === current) { form.name = current; return true; }
+        if (!name || name.length > 32) return rejectRename(current);
         return saveMap(name, meObjects, meTriggers, updateHUD);
     }
     function deleteMapByName(name) {
@@ -724,20 +718,7 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     function showEditorToast(msg, isError = true) {
-        let t = document.getElementById('meToast');
-        if (!t) {
-            t = document.createElement('div');
-            t.id = 'meToast';
-            t.style.cssText = 'position:fixed;bottom:30px;left:50%;transform:translateX(-50%);' +
-                'background:#222;color:#fff;padding:10px 22px;border-radius:8px;font-size:14px;' +
-                'z-index:9999;transition:opacity .3s;pointer-events:none;';
-            document.body.appendChild(t);
-        }
-        t.style.background = isError ? '#c0392b' : '#27ae60';
-        t.textContent = msg;
-        t.style.opacity = '1';
-        clearTimeout(t._timeout);
-        t._timeout = setTimeout(() => { t.style.opacity = '0'; }, 2500);
+        gameView.editorToast = { msg, isError };
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -763,18 +744,18 @@
         meObjects = JSON.parse(JSON.stringify(map.objects));
         meTriggers = JSON.parse(JSON.stringify(map.triggers || []));
         activeKey = name; editVersion++;
-        if (nameInput) nameInput.value = name;
+        form.name = name;
         // Restore map dimensions
         if (map.worldW && map.worldH) {
             curWorldW = map.worldW; curWorldH = map.worldH;
             const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === map.worldW && s.h === map.worldH);
-            if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
+            if (sz) form.size = sz[0];
         }
         // Restore enemy mode
         enemyMode = map.enemyMode || 'group';
         editorTerrain = GameTerrain.normalize(map.terrainType);
-        if (biomeSelect) biomeSelect.value = editorTerrain;
-        if (enemyModeSelect) enemyModeSelect.value = enemyMode;
+        form.biome = editorTerrain;
+        form.mode = enemyMode;
         // Restore custom messages
         customWinMsg = normalizeCustomMapMessages(map.customWinMsg);
         customLoseMsg = normalizeCustomMapMessages(map.customLoseMsg);
@@ -854,18 +835,18 @@
                 activeKey = mapName;
                 meObjects = data.objects;
                 meTriggers = data.triggers || [];
-                if (nameInput) nameInput.value = mapName;
+                form.name = mapName;
                 // Restore map size
                 if (data.worldW && data.worldH) {
                     curWorldW = data.worldW; curWorldH = data.worldH;
                     const sz = Object.entries(MAP_SIZES).find(([, s]) => s.w === data.worldW && s.h === data.worldH);
-                    if (sz && mapSizeSelect) mapSizeSelect.value = sz[0];
+                    if (sz) form.size = sz[0];
                 }
                 // Restore enemy mode
                 enemyMode = data.enemyMode || 'group';
                 editorTerrain = GameTerrain.normalize(data.terrainType);
-                if (biomeSelect) biomeSelect.value = editorTerrain;
-                if (enemyModeSelect) enemyModeSelect.value = enemyMode;
+                form.biome = editorTerrain;
+                form.mode = enemyMode;
                 // Restore custom messages
                 customWinMsg = normalizeCustomMapMessages(data.customWinMsg);
                 customLoseMsg = normalizeCustomMapMessages(data.customLoseMsg);
@@ -1077,20 +1058,20 @@
 
     function resetWorkspace(key) {
         editVersion++;
-        nameInput.value = activeKey = key;
+        form.name = activeKey = key;
         meObjects = []; meTriggers = []; undoStack = []; selectedBots = [];
         customWinMsg = []; customLoseMsg = [];
         curWorldW = 900; curWorldH = 700;
-        mapSizeSelect.value = 'small';
-        enemyModeSelect.value = enemyMode = 'group';
-        biomeSelect.value = editorTerrain = 'forest';
+        form.size = 'small';
+        form.mode = enemyMode = 'group';
+        form.biome = editorTerrain = 'forest';
         renderResultMessages(); updateHUD(); fitMap();
     }
 
     function openEditor() {
         closeBotSettings();
         if (!activeKey) {
-            try { nameInput.value = activeKey = freeName(listMaps()); }
+            try { form.name = activeKey = freeName(listMaps()); }
             catch { showEditorToast('Не удалось прочитать карты. Попробуй открыть редактор ещё раз.'); return; }
         }
         if (window.deviceModeMobile) {
@@ -1106,7 +1087,7 @@
         if (gameSession.blocked) return false;
         if (isDrawing || isPanning || selectionStart) onMouseUp();
         if (gameSession.blocked) return false;
-        return !activeKey || nameInput.value.trim() === activeKey || renameMap();
+        return !activeKey || form.name.trim() === activeKey || renameMap();
     }
 
     function closeEditor() {
@@ -1130,25 +1111,17 @@
         if (!modal || !canvas || !canvasWrap) return;
 
         ctx             = canvas.getContext('2d');
-        nameInput       = document.getElementById('meMapName');
-        mapSizeSelect   = document.getElementById('meMapSize');
-        enemyModeSelect = document.getElementById('meEnemyMode');
         function editTimer(enable) {
             botTriggerDrafts[activeTriggerSlot].dirty = true;
-            if (enable) document.getElementById('meTriggerEnabled').checked = true;
-        }
-        for (const [key, [inputId, checkId]] of Object.entries(BOT_FIELDS)) {
-            botInputs[key] = document.getElementById(inputId);
-            botChecks[key] = document.getElementById(checkId);
+            if (enable) form.enabled = true;
         }
         function editField(key) {
-            botChecks[key].checked = true;
+            form.checked[key] = true;
             if (key === 'type') updateBotTeamFields();
-            if (activeTriggerSlot > 0) document.getElementById('meTriggerEnabled').checked = true;
+            if (activeTriggerSlot > 0) form.enabled = true;
         }
-        biomeSelect = document.getElementById('meBiome');
         function changeBiome() {
-            editorTerrain = biomeSelect.value;
+            editorTerrain = form.biome;
             render();
             autoSave();
         }
@@ -1183,21 +1156,21 @@
         }, { signal: gameSession.signal });
         window.finishMapGesture = () => modal.style.display === 'none' || finishPendingEdits();
 
-        document.dispatchEvent(new CustomEvent('editor-ready', { detail: {
+        Object.assign(gameView.editor, {
             setTool, switchBotTriggerSlot, selectBots, applyBotTank, closeBotSettings, undo,
             editTimer, editField, updateBotTeamFields, changeBiome, changeSize, changeMode, renameMap,
             editTrigger, removeTrigger, changeMessage,
-            editMap, playMap, deleteMap, handleNew, handleSettings, handleSettingsClose, handleSave, handleExport, handleImport, handleFileInput, handlePlay, handleClear, handleMapsClose,
+            editMap, playMap, deleteMap, handleNew, handleSettings, handleSettingsClose, handleSave, handleExport, importFile, handlePlay, handleClear, handleMapsClose,
             closeEditor, openMapsModal, zoomAt, fitMap, editSelection: () => openBotSettings(selectedBots)
-        } }));
+        });
 
         function changeSize() {
-            const sz = MAP_SIZES[mapSizeSelect.value];
+            const sz = MAP_SIZES[form.size];
             if (sz) { curWorldW = sz.w; curWorldH = sz.h; updateHUD(); fitMap(); autoSave(); }
         }
 
         function changeMode() {
-            enemyMode = enemyModeSelect.value;
+            enemyMode = form.mode;
             updateHUD(); autoSave();
         }
 
@@ -1221,7 +1194,7 @@
             refreshTriggersList();
         }
         function handleSettingsClose() {
-            const saved = nameInput.value.trim() === mapKey() ? autoSave() : renameMap();
+            const saved = form.name.trim() === mapKey() ? autoSave() : renameMap();
             if (!saved) return;
             const name = mapKey();
             gameView.mapSettings = false;
@@ -1229,7 +1202,7 @@
         }
 
         function handleSave() {
-            if (!(nameInput.value.trim() === mapKey() ? autoSave() : renameMap())) return;
+            if (!(form.name.trim() === mapKey() ? autoSave() : renameMap())) return;
             const name = mapKey();
             showEditorToast(`Карта «${name}» сохранена`, false);
         }
@@ -1240,14 +1213,8 @@
             if (autoSave()) exportMeg();
         }
 
-        function handleImport() {
-            document.getElementById('meFileInput')?.click();
-        }
-
-        function handleFileInput(e) {
-            const file = e.target.files[0];
+        function importFile(file) {
             if (file && finishPendingEdits()) importMeg(file);
-            e.target.value = '';
         }
 
         function handlePlay() {
@@ -1274,7 +1241,11 @@
 
         function dismissEditorDialog(dismiss) {
             if (gameView.confirmMap) {
-                if (dismiss) document.getElementById('meConfirmNo').click();
+                if (dismiss) {
+                    const prompt = gameView.confirmMap;
+                    gameView.confirmMap = null;
+                    prompt.onNo?.();
+                }
             } else if (gameView.botSettings) {
                 if (dismiss) closeBotSettings();
             } else if (gameView.mapList) {

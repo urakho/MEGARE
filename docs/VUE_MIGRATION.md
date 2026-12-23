@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch uses the stage 4 shell with partial screen migration. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
+**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch passed [stage 4 local SPA verification](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification). See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
 
 ## What changes for the player?
 

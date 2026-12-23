@@ -51,7 +51,7 @@
         return { tank: match[1], threshold, name: titles[match[1]][thresholds.indexOf(threshold)], color: window.TANK_ATMOSPHERIC_TITLES?.[match[1]]?.color || '#e5c171' };
     }
     function record(type, count) {
-        if (!titles[type] || window._isProfileSwitching) return;
+        if (!titles[type]) return;
         const data = read();
         const entry = data[type] || { best: 0, claimed: [] };
         const best = Math.max(Number(entry.best) || 0, Number(count) || 0);

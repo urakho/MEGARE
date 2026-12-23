@@ -96,8 +96,8 @@ test('one loop renders and catches up after a slow frame, without simulating pau
     let updates = 0, renders = 0, hudUpdates = 0, paused = false, now = 0;
     const frames = [], listeners = {};
     const ctx = vm.createContext({
-        gameSession: { schedule: fn => frames.push(fn) }, window: { addEventListener() {}, isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
-        gameState: 'playing', performance: { now: () => now },
+        gameSession: { signal: new AbortController().signal, schedule: fn => frames.push(fn) }, window: { addEventListener() {}, isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
+        gameState: 'playing', gameView: { screen: '/settings' }, performance: { now: () => now },
         requestAnimationFrame: fn => { frames.push(fn); },
         document: { addEventListener: (event, fn) => { listeners[event] = fn; } },
         update: () => { if (!paused && ctx.gameState === 'playing') updates++; },
@@ -135,7 +135,7 @@ test('hidden menu battle rendering does not schedule another world loop', () => 
         menuBattleVisible: () => false, menuSpectator: {},
         drawPreview: () => { previews++; }, updateCoinDisplay: () => {}, requestAnimationFrame: () => { frames++; }
     });
-    vm.runInContext(section(tanks, 'function renderGameFrame()', 'let drawLoopStarted = false;'), ctx);
+    vm.runInContext(section(tanks, 'function renderGameFrame()', 'window.renderActiveGameFrame = renderGameFrame;'), ctx);
     ctx.renderGameFrame();
     assert.equal(previews, 1);
     assert.equal(frames, 0);
@@ -172,8 +172,7 @@ test('drawing starts and renders again when window is the global object', () => 
     ctx.window = ctx;
     vm.runInContext(section(tanks, 'function renderGameFrame()', 'const UPGRADE_COSTS'), ctx);
     ctx.renderActiveGameFrame();
-    assert.equal(previews, 0);
-    ctx.draw();
+    assert.equal(previews, 1);
     ctx.renderActiveGameFrame();
     assert.equal(previews, 2);
     assert.equal(scheduled, 0);

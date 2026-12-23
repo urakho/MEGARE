@@ -1,6 +1,6 @@
 # Technical debt and follow-ups
 
-Stage 4 implementation review. Local functional and lifecycle checks remain acceptance criteria. Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). See the verification log in the [migration plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
+Stage 4 implementation review. Local functional and lifecycle checks passed. Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). See the verification log in the [migration plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
 
 ## Open items
 
@@ -57,7 +57,7 @@ A non-owner tab blocks startup and makes no writes, but the module bundle still 
 
 `plans/VUE_MIGRATION_PLAN.md` (stage 1 verification table), `plans/STAGE_3_BASELINE.md`, `src/app.js`, `src/saves.js`, `vite.config.mjs`.
 
-Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms, a repeat-menu increase of 76.6 ms (about 24 %) while the entry added 176 KB of Vue and Vue Router. Stage 2 replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount. The [stage 3 baseline](../plans/STAGE_3_BASELINE.md) records end-to-end preview samples (median 390 / 339 ms before changes and 401 / 343 ms during stage 3). The [stage 4 results](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification-in-progress) include local launch comparisons and an initial phase trace.
+Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms, a repeat-menu increase of 76.6 ms (about 24 %) while the entry added 176 KB of Vue and Vue Router. Stage 2 replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount. The [stage 3 baseline](../plans/STAGE_3_BASELINE.md) records end-to-end preview samples (median 390 / 339 ms before changes and 401 / 343 ms during stage 3). The [stage 4 results](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification) include local launch comparisons and an initial phase trace.
 
 Action: retain local comparison evidence under Q2. After PWA release and installation, use the [separate profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling) to collect startup, transfer and phase measurements on the owner's physical devices through diagnostic builds. Review the logs before deciding on corrective work and numeric performance limits. TD-8 does not block the migration.
 
