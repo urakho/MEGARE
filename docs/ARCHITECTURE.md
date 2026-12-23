@@ -138,7 +138,7 @@ Burovoy stores a checked exit on the bot for the duration of a burrow. Plasma ch
 
 ## Screen transitions and side effects
 
-Screen state is split between `gameState` (menu, playing, win, lose), `currentMode`, a private pause flag, editor state and DOM visibility. There is no URL router. For example, `menuBattleVisible()` checks the actual menu element and document visibility. Hiding only a parent of that element can leave the exhibition running.
+Screen state is split between `gameState` (menu, playing, win, lose), `currentMode`, a private pause flag, editor state and the Vue Router path. Vue Router owns the permanent screens and the shell publishes the open screen through `gameView.screen`. For example, `menuBattleVisible()` checks that state together with document visibility, so the exhibition stops while any permanent screen is open.
 
 | Action | Current path | Dependency to preserve |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ The existing **Оффлайн** switch does not download assets. The HTML has mo
 
 ## Rendering, input, UI, and audio
 
-`renderGameFrame` draws the visible world through camera offsets: terrain, obstacles, units, projectiles and effects, with helpers from tanks, mechs and terrain. It also updates previews, displayed resources, and result presentation. Rendering therefore is not a pure read-only boundary. Preview and container animations have their own presentation timers/frame callbacks.
+`renderGameFrame` draws the visible world through camera offsets: terrain, obstacles, units, projectiles and effects, with helpers from tanks, mechs and terrain. It also updates previews, publishes displayed resources and presents results. Rendering therefore is not a pure read-only boundary. Preview and container animations have their own presentation timers/frame callbacks.
 
 Existing optimizations preserve this architecture:
 
@@ -163,13 +163,13 @@ Existing optimizations preserve this architecture:
 - Character cards use visibility tracking and a shared preview animation loop; closing the character menu calls `stopCharacterPreviewAnimations`. The mech card preview functions draw a single frame rather than starting separate perpetual loops. Character and detail previews skip drawing while the vehicle mastery road covers them, then resume when it closes. Detail/reward previews have separate lifecycles and must also stop when dismissed or replaced.
 - The exhibition displays battlefield effects on the game canvas. `ContainerArt` animates visible shop cards or the active opening flow and stops scheduling when neither is visible or the page is hidden.
 
-Container shop and opening artwork is drawn through Canvas in `container-art.js`. CSS references local currency SVGs. At startup `emblem-art.js` overrides the currency artwork with cached Canvas data URLs. `ui-icons.js` replaces currency symbols beside amounts and watches the entire document body for added nodes.
+Container shop and opening artwork is drawn through Canvas in `container-art.js`. CSS references local currency SVGs. At startup `emblem-art.js` overrides the currency artwork with cached Canvas data URLs. `ui-icons.js` supplies the currency pile markup used by rewards.
 
 `profileAvatarMarkup` in `main.js` resolves saved IDs to emoji, inline animated SVG with reduced-motion CSS, special sprites, or league and vehicle insignia. Unknown legacy image avatars use `profileIconPath`. Ordinary profile backgrounds and rare illustrated scenes are drawn once in `profile-background-art.js` and shared by profile, shop and reward previews. CSS provides weather and light overlays. The title badge renderer in `title-art.js` caches Canvas artwork by title identifier.
 
 `main.js` stores keyboard state in `keys`, rotates the turret with arrow keys or wheel input, and maps touch controls to movement, aim, firing, and ability actions. Pause uses Escape in `pause-menu.js`. The editor has separate pointer/touch handlers. There is no independent input abstraction.
 
-Most UI structure is in `index.html`; styles are in `style.css`. Scripts also construct markup, set styles, and attach handlers. Container rewards temporarily mount the shared reward card in `containerRewardStage`; finishing restores it to the standalone reward overlay and clears reveal timers and previews. Music uses browser `Audio` objects pointing to local files in `music/`, with mode-based selection, saved volume, and retry after user interaction when autoplay is blocked.
+Vue templates in `src/ui/` own the screens, dialogs, currency, rewards and notifications. `index.html` keeps the hosts, SVG symbols and developer markup; `style.css` holds the shared styles. Classic scripts still draw inside dedicated canvas and animation hosts and attach handlers to them. Container rewards temporarily mount the shared reward card in `containerRewardStage`; finishing restores it to the standalone reward overlay and clears reveal timers and previews. Music uses browser `Audio` objects pointing to local files in `music/`, with mode-based selection, saved volume, and retry after user interaction when autoplay is blocked.
 
 The free-container queue accepts legacy type strings and trophy-road entries containing a type and league color. Trophy colors persist with queued containers across profile changes and apply only to that opening; ordinary free and paid containers retain their own artwork colors.
 

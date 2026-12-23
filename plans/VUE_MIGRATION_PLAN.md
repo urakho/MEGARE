@@ -321,6 +321,8 @@ Both local menu medians fell below the stage 0 values. Cold Solo took longer on 
 
 An earlier diagnostic trace reached the lock request at 87 ms, acquisition at 132 ms, last script download at 194 ms, ready at 822 ms and first frame at 1584 ms. Startup varied across runs. Readback-heavy emblem and background canvases now request frequent reads. The battlefield context is unchanged.
 
+Review on `99ee828` repeated `npm test` (444 passed), both builds run one at a time and the production preview, confirmed the 4.10 cleanup and found no release defect. TD-1 remains scheduled before stage 5; TD-18 and TD-19 record developer-only and cosmetic follow-ups in the [stage 4 review items](../docs/TECH_DEBT.md#stage-4-review-items).
+
 ## Stage 5
 
 ### Validate hosting and release the web SPA

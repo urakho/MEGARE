@@ -1,6 +1,6 @@
 # Technical debt and follow-ups
 
-Stage 4 implementation review. Local functional and lifecycle checks passed. Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). See the verification log in the [migration plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
+Stage 4 review. Local functional and lifecycle checks passed and no defect affecting gameplay, saves or the release SPA was found; see the [stage 4 review items](#stage-4-review-items) and the [verification log](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification). Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). TD-1 stays scheduled before stage 5.
 
 ## Open items
 
@@ -89,6 +89,39 @@ Action: decide whether delayed effects resume with remaining time or intentional
 - Hidden legacy `war` wins no longer call `onBattleWin`, because `settleBattle` returns before the reward table for modes without rewards; the old result view counted every non-trial/non-custom win. Decide whether legacy wins still count or explicitly keep them uncounted.
 
 Action: confirm intended behavior and add focused tests.
+
+### TD-18 — Maintenance screen overwrites the Vue-owned main menu
+
+`src/pause-menu.js` (`showMaintenance`), `src/ui/Shell.vue` (`#mainMenu`).
+
+Since 4.1 the menu inside `#mainMenu` is rendered by Vue. The developer maintenance screen saves that innerHTML and replaces the children, so Vue's nodes disappear and the next reactive update of the menu can restore its own markup or fail to patch the removed nodes. The block sits in `// @dev`, activates only with the `?maintenance` query and is stripped from the release build. Action: render maintenance as a Vue view or teleport target outside `#mainMenu`.
+
+### TD-19 — Container flow keeps `data-*` state on Vue-rendered elements
+
+`src/main.js` (container flow, `#containerFlowModal`), `src/ui/Rewards.vue`.
+
+The classic container flow writes `dataset.stage` and `dataset.containerType` on the dialog that Vue renders, then reads them while revealing rewards. Vue does not own those attributes today, but a remount clears them and the shared element is not covered by the imperative-host note in the architecture document. Action: move the stage and type into `gameView.container` when this flow is next touched.
+
+## Stage 4 review items
+
+Checked against `99ee828` after reading the stage 4 working tree, the release and beta output and the current source. `npm test` passed 444 of 444 tests. Both builds completed when run one at a time: running `npm run build` and `npm run build:beta` in parallel fails while Vite empties the shared `dist` directory. Release output holds the 22 classic scripts without `admin.js`, no `MEGARE_DEV`, profiler or maintenance strings, and `npm run preview` served the entry with HTTP 200 while `/src/admin.js` returned 404.
+
+Verified for the 4.10 cleanup and the SPA boundaries:
+
+- No remaining `window.gameSession`, `window.resultDeltas`, `window.mapLimits`, `editor-ready` event, `window.on*` handler, `document.body.innerHTML` write or `querySelectorAll` scan in `src/main.js`. `ui-icons.js` no longer observes the document, and `updateCoinDisplay` publishes `gameView.resources` instead of writing DOM nodes.
+- Vue owns the permanent routes, dialog stack, currency, reward and notification markup. Remaining `innerHTML` writes target dedicated canvas and animation hosts (`containerRewardStage`, `containerDropArea`, `rewardIconContainer`) or developer markup.
+- The editor shares `gameView.editorForm`, finishes pending gestures through the session signal and keeps one write path; the acceptance checks for 4.9 are recorded in the plan.
+- Documentation mismatches found during the review were corrected in the same change: the architecture document still claimed there is no URL router, that most UI lives in `index.html` and that `ui-icons.js` watches the document body.
+
+| # | Finding after stage 4 | Status |
+| --- | --- | --- |
+| 1 | Unreadable local saves still have no player-facing recovery path, which the item schedules before stage 5 | Open: TD-1. Close it or move it into stage 5 explicitly before 5.1. |
+| 2 | Developer maintenance screen replaces Vue-owned menu markup | Open: TD-18, dev and beta only |
+| 3 | Container flow stores its stage in `data-*` attributes of a Vue-rendered dialog | Open: TD-19 |
+| 4 | Physical-device startup, transfer and frame measurements with approved budgets | Deferred: TD-8 and the post-migration profiling task; does not block stage 5 |
+| 5 | Native platform journeys, installed-app transfer and real device storage quotas | Belong to stages 6 and 7 |
+
+No defect that affects gameplay, saves, settlement or the release SPA was found. Stage 5 can start from this revision once item 1 is resolved.
 
 ## Stage 3 review items
 
