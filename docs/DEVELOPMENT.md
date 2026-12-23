@@ -32,7 +32,7 @@ In separate disposable contexts, seed only malformed JSON in `megare_profiles`, 
 
 Use a disposable browser profile and synthetic data from [stage0.json](../tests/fixtures/stage0.json). Serialize object values as JSON strings. Run dev and preview on separate ports. Follow the [player steps](../README.md#transfer-saves-on-the-migration-branch) in both directions and compare re-exports without timestamps. Confirm cancel, invalid files, repeated import, inactive profiles, a second tab blocked before startup, retry after closure, and the same document and canvas after rollback. Repeat for beta and release. Check the classic list in the Network panel and `dist/src` (23 beta, 22 release).
 
-For stage 4, keep a reference to the battlefield canvas across A → B → A, import, rollback and repeated starts. Check direct loads and refresh for every [hash route](ARCHITECTURE.md). Open News, press Alt+V, cycle Tab and Shift+Tab, then use Back and check badge focus. Exercise a second dialog over a profile or vehicle, cancel and confirm backup, then inject a quota error before the first frame. Verify inert input including pause, visible recovery after a late frame, retry and focus return. Use local desktop browsers and touch emulation for stage 4. Repeat native functional checks on devices in stages 6–7.
+For stage 4, keep a reference to the battlefield canvas across A → B → A, import, rollback and repeated starts. Check direct loads and refresh for every [hash route](ARCHITECTURE.md). Open News, press Alt+V, cycle Tab and Shift+Tab, then use Back and check badge focus. Exercise a second dialog over a profile or vehicle, cancel and confirm backup, then inject a quota error before the first frame. Verify inert input including pause, visible recovery after a late frame, retry and focus return. Use local desktop browsers and touch emulation for stage 4. Native checks on real phones are the owner's own verification.
 
 A failed ordinary save stays in memory for **Повторить**. Keep the document open until it succeeds. A failed replacement requires a clean restart with the lock. Never clear the origin. Leave both snapshot slots and `megare_operation` intact. Automatic recovery runs before loading the game. If it fails, correct storage access or space and retry. When offered, **Восстановить копию** uses the verified previous rollback point after confirmation and loses newer progress. Preserve external backup files.
 
@@ -44,7 +44,7 @@ GitHub Pages publishes only the original game from `main` under `/MEGARE/`. Push
 
 The migration targets a Render Static Site at `https://megare.epicvales.online`, built from the repository root at base `/` with manual deployment from EpicVales Studio. Old-origin saves stay with the original game.
 
-The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered manifest. Render deployment belongs to stage 5.
+The Vite command and mode select the developer tools. Dev and beta inject `window.MEGARE_DEV` before classic scripts execute. For release the existing asset plugin strips paired `@dev` / `@enddev` blocks in HTML and classic scripts and emits direct calls for timed phases. It copies only scripts in the filtered manifest. Deployment and DNS belong to the owner and are not plan steps.
 
 ## Line endings
 
@@ -122,7 +122,7 @@ No automated end-to-end browser workflow is configured in the repository. A succ
 
 ## Migration verification
 
-Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the existing suite. Record build revision, base URL, browser/OS, environment, viewport, input mode, starting save and network/cache state for each comparison. Keep real player data out of fixtures. Stages 0–5 use local browser checks, including emulated touch. Stages 6–7 retain their native functional installation and offline checks. Physical-device performance benchmarks and device-specific budget approval are deferred until the complete PWA is released and installed.
+Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the existing suite. Record build revision, base URL, browser/OS, environment, viewport, input mode, starting save and network/cache state for each comparison. Keep real player data out of fixtures. The agent plan uses local browser checks, including emulated touch, and `npm test`. Installation, offline launch and other native functional checks on real phones, plus physical-device performance benchmarks and budget approval, are the owner's own verification.
 
 | Area | Compare before and after each affected change |
 | --- | --- |
@@ -132,7 +132,7 @@ Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the exist
 | Saves | Cover a legacy flat save, two profiles, equal balances with different selections, corrupt values, storage write failure, transfer to a fresh origin, a repeated import and rollback. Check `.meg` compatibility separately. |
 | Navigation and editor | Count document loads across profile and screen changes, including Enter on results. Exercise Escape/Back and text fields. Repeat the editor checks above, including an unsaved draft, import, restart and undo. |
 | Delivery | Serve production output at the approved root base `/`. Test refresh and a missing asset. Inspect the published files, response types and cache headers. Test a real update from a previous build. |
-| Mobile and PWA (stages 6–7) | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
+| Mobile and PWA (owner's check after stages 6–7) | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
 
 For the [stage 4 journey](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification), start with a fresh profile per input mode. Count document requests and retain the original battlefield canvas. Compare pending animation frames and Chrome DOM listener counts at the same idle menu after cycles 1, 5 and 10. Record session IDs and trophy deltas before and after repeated settlement. Press Enter on the initial result focus and verify that the menu returns without another battle. Label simulated outcomes explicitly.
 
