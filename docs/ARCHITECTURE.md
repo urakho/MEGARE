@@ -148,7 +148,13 @@ Screen state is split between `gameState` (menu, playing, win, lose), `currentMo
 | Change profiles | The writer verifies the new slot and calls `refreshProfile`. | Replace the session writer, refresh profile-dependent data and rebind backup actions in place. |
 | Open the editor | `openMapEditor` → editor or saved-map list, depending on touch mode | Separate editor canvas, input handlers, undo history, local drafts, import via `FileReader` and export via a Blob URL. |
 
-The existing **Оффлайн** switch does not download assets. The HTML has mobile capability meta tags, viewport settings and a random favicon. CSS uses dynamic viewport units, safe-area insets and touch rules. There is no linked web app manifest, service worker registration or managed offline cache.
+### Installation and offline lifecycle
+
+The [manifest](../public/manifest.webmanifest) uses a stable tank emblem. The browser favicon still rotates. [InstallGame.vue](../src/ui/InstallGame.vue) owns install events, the settings status and the menu notice. Its [offline manager](../src/offline.js) starts after `megare-ready` in the document with the save lock. Only the approved release origin or a dedicated [offline test build](DEVELOPMENT.md#run-the-game) can register. Standalone launch or explicit download starts preparation.
+
+After Vite and the classic asset copy finish, [offline-build.mjs](../offline-build.mjs) embeds the sorted file hashes and worker revision in `sw.js`. The [worker](../src/sw.js) verifies downloads in groups of four and checks the cache keys for completeness. It serves known GET paths, maps only the root and entry document to the app, and slices cached music for Range requests. Save data never enters this inventory.
+
+An update installs in a separate cache. A menu action checks the game state, flushes the writer and asks the waiting worker to activate only when other app windows have closed. After activation the requesting page checks the menu again before reloading. Without explicit acceptance, the browser can activate after all controlled clients close. See [recovery and update behavior](VUE_MIGRATION.md#offline-contract-and-update-safety).
 
 ## Rendering, input, UI, and audio
 
@@ -195,7 +201,7 @@ The free-container queue accepts legacy type strings and trophy-road entries con
 | `secretLeagueVisible`, `inhumanLeagueVisible` | Boolean strings, initially absent | Main preserves discoveries after trophy loss. |
 | `tankDevUnlocked` | Legacy flag, absent or `false` | Profile creation can write it. No gameplay reader. Excluded from files. |
 
-Main reads and confirms shared boolean strings `settingEffects` (default true), `settingImmersion`, `settingMobile`, `settingOffline` (default false) and `settingMusicVolume` (0–1, default 0.5). These five settings and the editor's `me_maps` JSON dictionary (default empty) travel separately. The trophy road's unscoped `trophyChoice_*` and `tankChromatic_*` remain local. Backup and rollback leave them untouched. Maintenance uses a local expiry timestamp in dev/beta. Confirmed developer reset enumerates owned keys, including history and recovery records, and finishes on restart if interrupted.
+Main reads and confirms shared boolean strings `settingEffects` (default true), `settingImmersion`, `settingMobile` (default false) and `settingMusicVolume` (0–1, default 0.5). Backup also preserves the legacy `settingOffline` key independently of offline readiness. These five settings and the editor's `me_maps` JSON dictionary (default empty) travel separately. The trophy road's unscoped `trophyChoice_*` and `tankChromatic_*` remain local. Backup and rollback leave them untouched. Maintenance uses a local expiry timestamp in dev/beta. Confirmed developer reset enumerates owned keys, including history and recovery records, and finishes on restart if interrupted.
 
 ### File and recovery protocol
 
@@ -220,4 +226,4 @@ The main settings dialog saves changes only when confirmed. Music volume is prev
 - Browser globals, timers and storage prevent running the full game as an independent Node.js simulation. Existing tests isolate functions or source fragments with mocks.
 - Runtime branches for `war` remain, but the current `startGame` dispatcher and mode menu do not provide a dedicated War launch path. Do not treat every branch as a supported mode.
 
-The bootstrap owns the session. Classic scripts retain the game loop and simulation. The [roadmap](ROADMAP.md) tracks remaining SPA verification, mobile PWA and longer-term desktop and multiplayer work. Known non-blocking debt and verification follow-ups are collected in [TECH_DEBT.md](TECH_DEBT.md).
+The bootstrap owns the session. Classic scripts retain the game loop and simulation. The [roadmap](ROADMAP.md) tracks deployment, mobile verification and longer-term desktop and multiplayer work. Known non-blocking debt and verification follow-ups are collected in [TECH_DEBT.md](TECH_DEBT.md).

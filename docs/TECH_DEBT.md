@@ -172,4 +172,4 @@ Checked against `7438767`. Items not linked to TD-1…TD-7 are resolved in code 
 
 ## Verification still open
 
-Physical phone behavior, installed-app transfer, device-specific storage quotas and real browser cache admission remain unverified. Native functional checks on real phones are the owner's verification; the plan's stages [6](../plans/VUE_MIGRATION_PLAN.md#stage-6) and [7](../plans/VUE_MIGRATION_PLAN.md#stage-7) deliver the installable package and offline logic with local tests. Physical-device performance measurements and budgets are the separate owner task after those stages. Stage 3 browser checks are recorded in the [plan verification](../plans/VUE_MIGRATION_PLAN.md#stage-3-verification).
+Physical phone behavior, installed-app transfer and device-specific quotas remain unverified. Local Chrome cache admission, offline relaunch, repair and update checks are recorded in [stage 7](../plans/VUE_MIGRATION_PLAN.md#stage-7-verification). Native functional checks and subsequent performance measurements belong to the owner. Stage 3 browser checks are recorded in the [plan verification](../plans/VUE_MIGRATION_PLAN.md#stage-3-verification).

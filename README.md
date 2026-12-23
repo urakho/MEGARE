@@ -91,7 +91,16 @@ Progress, local profiles, settings, and saved maps use browser `localStorage`. K
 
 The published GitHub Pages game also saves progress in your browser. Saves from a local copy do not automatically transfer to the published game. Progress stays with the page it was saved on: the planned new address will start with fresh browser saves.
 
-Training exit, battle results and profile changes return in the same document. The legacy offline preference is retained for save compatibility. Offline launch is unavailable. A `.meg` export contains one map and excludes profiles and progression.
+Training exit, battle results and profile changes return in the same document. A `.meg` export contains one map and excludes profiles and progression.
+
+### Installation and offline play on the migration branch
+
+The release targets `https://megare.epicvales.online`. The original GitHub Pages game and ordinary local previews do not offer this offline download.
+
+1. Open **Настройки** for installation instructions or the browser's install button. Use **Сохранения** to [transfer progress](#transfer-saves-on-the-migration-branch) if the installed app opens with separate storage.
+2. The installed app downloads the full game automatically on first launch. In a browser select **Скачать для игры без сети**. Allow about 141 MB for the files and extra space for updates.
+3. Wait for **Готово к игре без сети** before closing and reopening offline. If files disappear, reconnect and choose **Повторить загрузку**. Free space without clearing site data, which also removes local saves.
+4. To apply a waiting version while playing, finish the battle or edits, close other game tabs and press **Обновить** in the main menu. Closing all clients also lets the browser activate the update.
 
 ### Battles and map editing on the migration branch
 
@@ -128,4 +137,4 @@ Vite builds this branch. Vue 3 mounts the game shell once. Vue Router uses hash 
 | [Technical specification](plans/VUE_MIGRATION_SPEC.md) and [implementation plan](plans/VUE_MIGRATION_PLAN.md) | Approved decisions D1–D8, step-by-step Vue SPA and PWA migration, verification and rollback |
 | [Agent instructions](AGENTS.md) | Shared working rules for Codex and GitHub Copilot |
 
-The approved web direction is a Vue single-page application and, later, an installable progressive web app for iOS and Android at `https://megare.epicvales.online` (Render, EpicVales Studio — [epicvales.online](https://epicvales.online)). The current public game stays on GitHub Pages until that release. Desktop packaging and possible multiplayer are separate long-term goals.
+The migration branch builds a Vue single-page application and installable progressive web app targeting iOS and Android at `https://megare.epicvales.online` (Render, EpicVales Studio — [epicvales.online](https://epicvales.online)). The current public game stays on GitHub Pages until that release. Desktop packaging and possible multiplayer are separate long-term goals.

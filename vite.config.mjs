@@ -1,18 +1,20 @@
 import { classicScripts } from './classic-scripts.mjs';
+import { writeWorker } from './offline-build.mjs';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
 // Classic scripts share lexical globals. Keep their order and scope intact.
-function classicAssets(developerTools) {
+function classicAssets(developerTools, pwaOrigin) {
     const scripts = classicScripts(developerTools);
     return {
         name: 'megare-classic-assets',
         config: () => ({
             define: {
                 __CLASSIC_SCRIPTS__: JSON.stringify(scripts),
-                __DEVELOPER_TOOLS__: JSON.stringify(developerTools)
+                __DEVELOPER_TOOLS__: JSON.stringify(developerTools),
+                __PWA_ORIGIN__: JSON.stringify(pwaOrigin)
             }
         }),
         transformIndexHtml: {
@@ -44,8 +46,16 @@ function classicAssets(developerTools) {
             for (const folder of ['pictures', 'music']) {
                 cpSync(folder, join(dir, folder), { recursive: true });
             }
+            if (pwaOrigin) writeWorker(dir);
         }
     };
+}
+
+function pwaOrigin(command, mode) {
+    if (command !== 'build') return '';
+    if (mode === 'production') return 'https://megare.epicvales.online';
+    if (mode === 'offline-test') return 'http://127.0.0.1:4717';
+    return '';
 }
 
 export default defineConfig(({ command, mode }) => ({
@@ -55,7 +65,7 @@ export default defineConfig(({ command, mode }) => ({
     preview: { headers: { 'Cache-Control': 'no-store' } },
     build: {
         target: ['chrome111', 'edge111', 'safari17', 'ios17'],
-        license: true
+        license: { fileName: 'license.md' }
     },
-    plugins: [vue(), classicAssets(command === 'serve' || mode === 'beta')]
+    plugins: [vue(), classicAssets(command === 'serve' || mode === 'beta', pwaOrigin(command, mode))]
 }));

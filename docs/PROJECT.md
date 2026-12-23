@@ -47,7 +47,7 @@ The map editor extends play beyond generated battles. Players can choose map siz
 - Includes solo, team, duel, one-versus-all, boss, trial, and training play, plus a custom map editor and `.meg` map import/export.
 - Provides vehicle unlocks, upgrades, containers, currencies, trophies, ranks, achievements, avatars, titles, and local profiles.
 - Uses browser `Audio` objects for music and localStorage for progress, settings, profiles, and custom maps.
-- Navigation and profile changes stay in the document. Touch controls and JSON save transfer are available. Managed offline downloads remain future work.
+- Navigation and profile changes stay in the document. The migration branch supports touch controls, JSON save transfer, installation and [full offline downloads](../README.md#installation-and-offline-play-on-the-migration-branch).
 
 The [entry module](../src/app.js) acquires an exclusive Web Lock, recovers local saves and loads the [classic scripts](../classic-scripts.mjs) in order. Node.js runs the Vite development server, static build, preview and regression tests. Vue Router selects hash routes in [Shell.vue](../src/ui/Shell.vue). The classic scripts still handle gameplay and some dynamic content inside the screen templates.
 
@@ -57,6 +57,7 @@ The [entry module](../src/app.js) acquires an exclusive Web Lock, recovers local
 | --- | --- |
 | [index.html](../index.html), [style.css](../style.css) | Page structure, script loading, DOM UI, styling |
 | [package.json](../package.json), [vite.config.mjs](../vite.config.mjs) | Local tools, pinned dependencies and static build |
+| [public/](../public/), [offline-build.mjs](../offline-build.mjs), [src/sw.js](../src/sw.js) | Manifest, stable install icons, generated asset inventory and offline worker |
 | [src/](../src/) | Shared state, gameplay, physics, AI, rendering, UI, persistence |
 | [tests/](../tests/) | Node.js regression tests and existing browser/image artifacts |
 | [music/](../music/) | Menu WAV and battle MP3s, listed in the [external asset register](ASSET_SOURCES.md) |

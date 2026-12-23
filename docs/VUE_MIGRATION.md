@@ -1,6 +1,6 @@
 # Migrating MEGARE to Vue and an installable web app
 
-**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch passed [stage 4 local SPA verification](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification); stages 6–7 add the installable package and offline play. Hosting, DNS and checks on real phones belong to the owner. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
+**Status** — Design rationale for the [technical specification](../plans/VUE_MIGRATION_SPEC.md) and [step-by-step plan](../plans/VUE_MIGRATION_PLAN.md); decisions D1–D8 are approved. The target origin is `https://megare.epicvales.online` (EpicVales Studio). The migration branch passed [local SPA verification](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification) and [PWA checks](../plans/VUE_MIGRATION_PLAN.md#stage-6-verification). Hosting, DNS and checks on real phones belong to the owner. See [Architecture](ARCHITECTURE.md) for its boundary and the [roadmap](ROADMAP.md) for remaining stages.
 
 ## What changes for the player?
 
@@ -88,7 +88,7 @@ The public page loads [admin.js](../src/admin.js) with `ADMIN_ENABLED = 'on'`. I
 
 Stage 1 implements D4 with a build-time filter for the console, entry gestures, `godMode`, maintenance and performance instrumentation. Dev and beta retain those tools. The unused AI debug drawing path was removed. See the [build commands](DEVELOPMENT.md#run-the-game) and the [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry).
 
-The migration relies on local browser verification and the recorded desktop baseline. After the complete PWA is released and installed, the owner will collect actual-device performance logs using the planned dev/beta admin profiler and local export. Device-specific budgets and optimizations are a [separate follow-up](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). Native installation and offline functionality remain in stages 6–7.
+The migration relies on local browser verification and the recorded desktop baseline. After the complete PWA is released and installed, the owner will collect actual-device performance logs using the planned dev/beta admin profiler and local export. Device-specific budgets and optimizations are a [separate follow-up](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). The owner verifies native installation and airplane-mode launches on real devices.
 
 ## Save continuity before any public move
 
@@ -138,7 +138,7 @@ Ordinary Vite dev and preview use the default ports with `Cache-Control: no-stor
 
 ### Installation
 
-Serve over HTTPS. Link a web manifest with a stable `id`, `name`, `short_name`, `start_url`, `scope`, `display: "standalone"`, theme/background colors, 192×192 and 512×512 PNG icons and a maskable variant. Supply an Apple touch icon. Use stable branded images independent of the random favicon. Align launch URL, manifest scope and [service worker registration](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register) with the deployment base. The approved deployment is a root origin at `https://megare.epicvales.online`, so the worker lives at `/sw.js` and controls `/`.
+The [manifest](../public/manifest.webmanifest) resolves its identity, scope, launch URL and icons relative to the deployed base. MEGARE launches standalone with a dark blue theme and a stable tank emblem. The release registers `/sw.js` at the approved root origin `https://megare.epicvales.online`. The document keeps the random favicon separate from the 180 px Apple touch icon and the regular and maskable manifest icons.
 
 | Platform | Player path to test | Important checks |
 | --- | --- | --- |
@@ -155,17 +155,20 @@ WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-polic
 
 The legacy `settingOffline` preference survives backup and restore. Ordinary navigation is independent of it. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
-Tracked sizes after the rebase onto `cf7733c` are sums of file bytes divided by 1,048,576. They include unused files and do not predict network transfer, decoded memory or startup time.
+### Shipped offline set
 
-| Inventory | Size | Suggested policy |
-| --- | ---: | --- |
-| Entry HTML, CSS and 24 loaded JS files | about 2.48 MiB in this checkout | Precache the built entry and every static or lazy dependency. |
-| `pictures/` | 92.03 MiB | Include in the full offline set for the installed app and the browser download control. The 55 covers account for 1.45 MiB and five vehicle tier atlases for 14.50 MiB within this total. |
-| `music/` | 38.66 MiB | Include in the full offline set; test full-file caching, seeking and [Range responses](https://developer.chrome.com/docs/workbox/serving-cached-audio-and-video). Until the player downloads everything, the web build streams on demand with a silent fallback. |
+The [build step](../offline-build.mjs) runs after the classic scripts and assets are copied. The generated worker includes hashes for every other release file. Its revision covers both the file list and the worker source. The [stage 7 measurement](../plans/VUE_MIGRATION_PLAN.md#stage-7-verification) uses decimal MB. Gzip figures sum individually compressed files and do not predict host transfer or device quota.
 
-1. Generate a versioned asset list from the build. Verify all mandatory responses before reporting ready. An incomplete download or full quota should leave the previous working version available. Offer retry online.
-2. Keep the active build's entry and chunks together. Use a separate MEGARE cache per build, match only intended requests and serve navigation fallback only within scope. Keep saves out of Cache Storage. Handle absent optional assets without repeated requests in the frame loop.
-3. Let a new worker [wait for active clients](https://web.dev/articles/service-worker-lifecycle). Notify at a safe menu point after saving. Avoid forced activation or reload during battle, reward reveals, import or unsaved edits. With multiple tabs, wait for all old clients to finish before removing their caches. Clean only obsolete MEGARE caches.
-4. Test a clean device, repeat launch offline, interrupted installation, cache eviction, quota failure, deployment during combat, two open clients and rollback. Confirm no duplicate result or lost profile. Expose an online recovery path if required assets are missing.
+| Release files | Count | File bytes | Gzip bytes |
+| --- | ---: | ---: | ---: |
+| `pictures/` including all covers and atlases | 118 | 96,501,479 | 93,898,267 |
+| `music/` including the WAV and seven MP3s | 8 | 40,540,795 | 39,500,230 |
+| Full set including entry, scripts, styles, Vite assets, icons, manifest and notices | 160 | 141,470,070 | 135,770,321 |
 
-Choose a Vite PWA plugin or custom worker after specifying those behaviors and measuring the built files. A plugin's default asset patterns and size limits need checking against the actual game.
+### Preparation, recovery and updates
+
+- [Settings](../src/ui/InstallGame.vue) shows availability, file progress, readiness, errors and retry. In standalone mode preparation begins automatically. Browser players use **Скачать для игры без сети**. The worker keeps the install event alive while downloading, subject to browser limits. A reconnect can restart an incomplete request while the page remains open.
+- The [worker](../src/sw.js) checks HTTP status and SHA-256 before storing each file, then checks all required URLs. Reopening settings or returning to the app rechecks the active cache. If preparation fails, reconnect, free space if needed and choose **Повторить загрузку**. The manager requests persistent storage and estimates available space where supported. Keep a backup of saves before managing browser storage.
+- The worker serves cached app documents, versioned classic scripts, bundles and media, including single audio byte ranges. Missing assets must match the expected revision before being used online. Cache cleanup is restricted to the current MEGARE scope.
+- An update temporarily needs space for two builds. A failed installation discards the candidate. A successful one [waits](https://web.dev/articles/service-worker-lifecycle) while the current version runs. The menu offers **Обновить** after play, dialogs and editing finish. The writer must flush and other game tabs must close. Accepting reloads the game after activation. Closing all controlled tabs also permits normal browser activation.
+- For rollback, publish a corrective worker with known-good assets. Preserve the save origin. Test interrupted installation, eviction, two clients, quota pressure, offline relaunch and rollback on the target devices.
