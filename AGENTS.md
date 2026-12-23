@@ -42,6 +42,7 @@ Reusable development workflows are available in `.agents/skills/`; choose the re
 - Verify changes with appropriate existing tests and, when relevant, browser checks; see [development instructions](docs/DEVELOPMENT.md). Never claim tests passed unless they were executed, and report verification limits accurately.
 - Write new or changed code comments in English. Keep them concise and useful, explaining the behavior or a non-obvious reason. Keep technical documentation in English and preserve existing identifiers and game terminology.
 - Register every new external resource in [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) in the same change. Record the local file or usage, original source URL, site, author, and license or usage terms. Note edits and any required credit wording. Keep applicable license notices with the files.
+- Plan and implement only work an agent can do locally on this computer: code, tests, local builds and `npm run preview` checks. Do not add plan tasks, checkboxes or acceptance items for remote hosting, DNS, deployment accounts, release authorization or checks on physical devices. When such an owner action is a real prerequisite for the code work, mention it in the relevant document as an owner's step outside the plan, in one sentence.
 
 ## Responses
 
