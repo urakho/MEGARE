@@ -1,47 +1,58 @@
+// The first classic script receives the session bindings before any game code runs.
+const { gameView, loading, gameSession, resultDeltas, mapLimits } = document.currentScript.services;
+delete document.currentScript.services;
 (() => {
-    const screen = document.getElementById('gameLoading');
-    const status = document.getElementById('gameLoadingStatus');
-    const retry = document.getElementById('gameLoadingRetry');
+
     let waitingForFrame = true;
     let preparing = false;
-
-    retry.addEventListener('click', () => location.reload());
+    let frame;
+    gameSession.signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true });
 
     function fail(message, error) {
         console.error(error);
         preparing = true;
         waitingForFrame = false;
-        status.textContent = message;
-        screen.classList.add('game-loading-error');
-        retry.hidden = false;
-        retry.focus();
+        loading.status = message;
+        loading.label = 'Перезагрузить игру';
+        loading.retry = () => location.reload();
     }
 
     window.GameLoading = {
         get preparing() { return preparing; },
-        menuReady() { status.textContent = 'Подготовка главного меню…'; },
+        menuReady() { loading.status = 'Подготовка главного меню…'; },
         fail,
         frameRendered() {
-            if (!waitingForFrame) return;
+            if (!waitingForFrame || gameSession.blocked || loading.retry) return;
             waitingForFrame = false;
-            screen.hidden = true;
+            loading.hidden = true;
         },
         run(prepare) {
-            if (!screen.hidden) return;
+            if (!loading.hidden || gameSession.blocked) return false;
             preparing = true;
-            status.textContent = 'Подготовка арены…';
-            screen.hidden = false;
+            loading.status = 'Подготовка арены…';
+            loading.hidden = false;
             // Paint the loading screen before synchronous map setup.
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                try {
-                    prepare();
-                    status.textContent = 'Отрисовка поля боя…';
-                    waitingForFrame = true;
-                    preparing = false;
-                } catch (error) {
-                    fail('Не удалось загрузить бой.', error);
-                }
-            }));
+            frame = requestAnimationFrame(() => {
+                if (gameSession.blocked) { preparing = false; return; }
+                frame = requestAnimationFrame(() => {
+                    if (gameSession.blocked) { preparing = false; return; }
+                    try {
+                        prepare();
+                        loading.status = 'Отрисовка поля боя…';
+                        waitingForFrame = true;
+                        preparing = false;
+                    } catch (error) {
+                        fail('Не удалось загрузить бой.', error);
+                        loading.label = 'Вернуться';
+                        loading.retry = () => {
+                            loading.hidden = true;
+                            loading.retry = null;
+                            preparing = false;
+                        };
+                    }
+                });
+            });
+            return true;
         }
     };
 })();

@@ -16,7 +16,7 @@ function game(initial = {}) {
         elements.push(node); return node;
     }
     const document = { createElement: element, getElementById: id => elements.findLast(node => node.id === id && !node.removed) || null, body: element('body'), addEventListener() {}, removeEventListener() {} };
-    const ctx = vm.createContext({ localStorage: storage, document, console, window: { TANK_ATMOSPHERIC_TITLES: {}, saveActiveProfile() {} },
+    const ctx = vm.createContext({ gameView: {}, gameStorage: storage, document, console, window: { TANK_ATMOSPHERIC_TITLES: {}, saveActiveProfile() {} },
         _getUnlockedTitles: () => JSON.parse(storage.getItem('playerTitleUnlocks') || '[]'),
         getTankTrophies: type => JSON.parse(storage.getItem('tankTrophiesData') || '{}')[type] || 0,
         _unlockAvatar: id => { let list = JSON.parse(storage.getItem('tankAvatarUnlocks') || '[]'); if (!list.includes(id)) list.push(id); storage.setItem('tankAvatarUnlocks', JSON.stringify(list)); },
@@ -25,41 +25,34 @@ function game(initial = {}) {
     return { ctx, data, storage, elements };
 }
 test('league reveal keeps its color through both windows and finishes once', () => {
-    const { ctx, elements } = game();
+    const { ctx: { window, gameView } } = game();
     let done = 0;
-    ctx.window.showProgressionRewards([
+    window.showProgressionRewards([
         { title: 'Иконка', label: 'Лига', art: '', leagueColor: '#c35b70' },
         { title: 'Фон', label: 'Лига', art: '', leagueColor: '#c35b70' }
     ], () => { done++; });
-    let overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.equal(overlay.style['--league-color'], '#c35b70');
-    overlay.querySelector('button').onclick();
-    overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.equal(overlay.style['--league-color'], '#c35b70');
-    overlay.querySelector('button').onclick();
+    assert.equal(gameView.reveal.leagueColor, '#c35b70');
+    gameView.reveal.next();
+    assert.equal(gameView.reveal.leagueColor, '#c35b70');
+    const next = gameView.reveal.next;
+    next();
+    next();
+    assert.equal(gameView.reveal, null);
     assert.equal(done, 1);
 });
 test('container reward reveal has no profile-added message', () => {
-    const { ctx, elements } = game();
+    const { ctx } = game();
     ctx.window.showProgressionRewards([{ title: 'Ящик', label: 'Контейнер', art: '', leagueColor: '#9eacb5', hint: '' }]);
-    const overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.equal(overlay.querySelector('.mastery-reveal-hint').textContent, '');
-    assert.equal(overlay.querySelector('.mastery-reveal-hint').hidden, true);
+    assert.equal(ctx.gameView.reveal.hint, '');
 });
-test('vehicle road footer closes and the road can be opened again', () => {
+test('vehicle road can be reopened without losing progress', () => {
     const { ctx, elements } = game({ tankTrophiesData: '{"normal":1000}' });
     ctx.window.showRankModal('normal');
-    let modal = elements.findLast(node => node.id === 'rankModal' && !node.removed);
-    const box = modal.children[0];
-    const footer = box.children.find(node => node.className === 'road-footer tank-road-footer');
-    assert.ok(footer);
-    assert.equal(footer.children[0].textContent, 'Закрыть');
-    footer.children[0].onclick();
-    assert.equal(modal.removed, true);
+    assert.equal(ctx.gameView.road.rows.length, 40);
+    ctx.gameView.road = null;
     ctx.window.showRankModal('normal');
-    modal = elements.findLast(node => node.id === 'rankModal' && !node.removed);
-    assert.ok(modal);
-    assert.equal(JSON.parse(ctx.localStorage.getItem('tankRoadProgress')).normal.best, 1000);
+    assert.equal(ctx.gameView.road.best, 1000);
+    assert.equal(JSON.parse(ctx.gameStorage.getItem('tankRoadProgress')).normal.best, 1000);
 });
 test('vehicle milestones unlock distinct titles and keep the best score after losses and reload', () => {
     const { ctx, storage, data } = game({ tankTrophiesData: JSON.stringify({ ice: 2500 }) });
@@ -77,23 +70,22 @@ test('vehicle milestones unlock distinct titles and keep the best score after lo
 test('resources show one modal and milestone rewards show resource then title without double grants', () => {
     const { ctx, elements } = game({ tankTrophiesData: '{"normal":1000}' });
     ctx.window.showRankModal('normal');
-    const row = elements.find(node => node.dataset.step === 1000);
-    row.querySelector('button').onclick();
+    const { gameView } = ctx;
+    const claim = gameView.road.claim;
+    claim(1000);
     assert.equal(ctx.gems, 20);
-    let overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.match(overlay.querySelector('h2').textContent, /20/);
-    overlay.querySelector('button').onclick();
-    overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.equal(overlay.querySelector('h2').textContent, ctx.window.getTankRoadTitle('tank-title:normal:1000').name);
-    overlay.querySelector('button').onclick();
-    assert.equal(elements.filter(node => node.id === 'tankRoadReveal' && !node.removed).length, 0);
-    row.querySelector('button').onclick();
+    assert.match(gameView.reveal.label, /20/);
+    gameView.reveal.next();
+    assert.equal(gameView.reveal.label, ctx.window.getTankRoadTitle('tank-title:normal:1000').name);
+    gameView.reveal.next();
+    assert.equal(gameView.reveal, null);
+    assert.ok(gameView.road.rows.find(row => row.step === 1000).claimed);
+    claim(1000);
     assert.equal(ctx.gems, 20);
-    elements.find(node => node.dataset.step === 250).querySelector('button').onclick();
-    overlay = elements.findLast(node => node.id === 'tankRoadReveal' && !node.removed);
-    assert.match(overlay.querySelector('h2').textContent, /100/);
-    overlay.querySelector('button').onclick();
-    assert.equal(elements.filter(node => node.id === 'tankRoadReveal' && !node.removed).length, 0);
+    claim(250);
+    assert.match(gameView.reveal.label, /100/);
+    gameView.reveal.next();
+    assert.equal(gameView.reveal, null);
 });
 test('different profile data keep separate vehicle roads and legacy titles', () => {
     const a = game({ tankTrophiesData: '{"fire":5000}', playerTitleUnlocks: '["fire"]' });

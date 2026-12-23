@@ -96,14 +96,14 @@ test('one loop renders and catches up after a slow frame, without simulating pau
     let updates = 0, renders = 0, hudUpdates = 0, paused = false, now = 0;
     const frames = [], listeners = {};
     const ctx = vm.createContext({
-        window: { isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
-        gameState: 'playing', performance: { now: () => now },
+        gameSession: { signal: new AbortController().signal, schedule: fn => frames.push(fn) }, window: { addEventListener() {}, isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
+        gameState: 'playing', gameView: { screen: '/settings' }, performance: { now: () => now },
         requestAnimationFrame: fn => { frames.push(fn); },
         document: { addEventListener: (event, fn) => { listeners[event] = fn; } },
         update: () => { if (!paused && ctx.gameState === 'playing') updates++; },
         updateMobileHud: () => { hudUpdates++; }, _measureGamePhase: (name, fn) => fn()
     });
-    vm.runInContext(section(main, 'window.frameCount = 0;', "document.addEventListener('DOMContentLoaded'"), ctx);
+    vm.runInContext(section(main, 'window.frameCount = 0;', "document.addEventListener('megare-ready'"), ctx);
     ctx.gameLoop(200);
     assert.ok(updates >= 11 && updates <= 12);
     assert.equal(renders, 1);
@@ -135,7 +135,7 @@ test('hidden menu battle rendering does not schedule another world loop', () => 
         menuBattleVisible: () => false, menuSpectator: {},
         drawPreview: () => { previews++; }, updateCoinDisplay: () => {}, requestAnimationFrame: () => { frames++; }
     });
-    vm.runInContext(section(tanks, 'function renderGameFrame()', 'let drawLoopStarted = false;'), ctx);
+    vm.runInContext(section(tanks, 'function renderGameFrame()', 'window.renderActiveGameFrame = renderGameFrame;'), ctx);
     ctx.renderGameFrame();
     assert.equal(previews, 1);
     assert.equal(frames, 0);
@@ -172,8 +172,7 @@ test('drawing starts and renders again when window is the global object', () => 
     ctx.window = ctx;
     vm.runInContext(section(tanks, 'function renderGameFrame()', 'const UPGRADE_COSTS'), ctx);
     ctx.renderActiveGameFrame();
-    assert.equal(previews, 0);
-    ctx.draw();
+    assert.equal(previews, 1);
     ctx.renderActiveGameFrame();
     assert.equal(previews, 2);
     assert.equal(scheduled, 0);
@@ -195,7 +194,7 @@ test('blocked music waits for interaction before retrying', async () => {
         };
     }
     const ctx = vm.createContext({
-        ...tracks, window: { musicVolume: 0.5 }, gameState: 'menu', currentMode: 'single', enemies: [],
+        ...tracks, window: { musicVolume: 0.5 }, gameSession: { signal: new AbortController().signal }, gameState: 'menu', currentMode: 'single', enemies: [],
         performance: { now: () => 100 }, document: { addEventListener: (event, fn) => { listeners[event] = fn; } }
     });
     vm.runInContext(section(main, "let _lastMusicKey = '';", '// Opt-in measurements'), ctx);

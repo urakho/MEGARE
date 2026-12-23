@@ -5,20 +5,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
-const start = main.indexOf('// Tank detail modal event listeners');
-const end = main.indexOf('// Set up trial controls once the page has loaded.', start);
+const start = main.indexOf('// Vehicle selection and purchase');
+const end = main.indexOf('function launchTrial(mode)', start);
 assert.ok(start >= 0 && end > start);
 
 function purchaseScreen(initialGems) {
-    const listeners = {};
-    const ids = ['tankDetailClose', 'tankDetailSelect', 'tankDetailModal', 'buyConfirmModal',
-        'buyConfirmTitle', 'buyConfirmMessage', 'buyConfirmBtn', 'buyCancelBtn'];
-    const elements = Object.fromEntries(ids.map(id => [id, {
-        style: {}, addEventListener: (event, handler) => { listeners[`${id}:${event}`] = handler; }
-    }]));
     const saved = [], rewards = [], selected = [];
     const context = vm.createContext({
-        document: { getElementById: id => elements[id] || null },
+        gameView: {},
         window: {
             mechGemPrices: { mechDiy: 150, mechShield: 300, mechRocket: 600 },
             mechDescriptions: { mechDiy: { name: 'Штурмовой мех' }, mechShield: { name: 'Щитовой мех' }, mechRocket: { name: 'Ракетный мех' } }
@@ -30,9 +24,9 @@ function purchaseScreen(initialGems) {
         showReward: (...args) => rewards.push(args), selectTank: type => selected.push(type), hideTankDetail() {}
     });
     vm.runInContext(main.slice(start, end), context);
-    return { context, elements, listeners, saved, rewards, selected,
+    return { context, saved, rewards, selected,
         open: type => context.window.setCurrentTankDetail(type),
-        click: () => listeners['tankDetailSelect:click']() };
+        click: () => context.selectOrBuyVehicle() };
 }
 
 for (const [type, name, price] of [
@@ -41,16 +35,16 @@ for (const [type, name, price] of [
     test(`${name}: confirmation, cancellation, purchase and selection`, () => {
         const screen = purchaseScreen(1000);
         screen.open(type); screen.click();
-        assert.equal(screen.elements.buyConfirmModal.style.display, 'flex');
-        assert.equal(screen.elements.buyConfirmMessage.textContent, `Купить ${name} за ${price} гемов?`);
-        screen.elements.buyCancelBtn.onclick();
+        assert.ok(screen.context.gameView.purchase.canBuy);
+        assert.equal(screen.context.gameView.purchase.message, `Купить ${name} за ${price} гемов?`);
+        screen.context.gameView.purchase = null;
         assert.equal(screen.context.gems, 1000);
         assert.deepEqual(screen.context.unlockedTanks, ['normal']);
-        screen.click(); screen.elements.buyConfirmBtn.onclick();
+        screen.click(); screen.context.gameView.purchase.confirm();
         assert.equal(screen.context.gems, 1000 - price);
         assert.deepEqual(screen.context.unlockedTanks, ['normal', type]);
         assert.deepEqual(screen.saved, [{ gems: 1000 - price, unlocked: ['normal', type] }]);
-        assert.equal(screen.elements.tankDetailSelect.textContent, 'Выбрать');
+        assert.equal(screen.context.gameView.vehicleAction.owned, true);
         assert.equal(screen.rewards[0][3], type);
         screen.click();
         assert.deepEqual(screen.selected, [type]);
@@ -60,8 +54,8 @@ for (const [type, name, price] of [
 test('insufficient gems do not purchase a mech', () => {
     const screen = purchaseScreen(149);
     screen.open('mechDiy'); screen.click();
-    assert.equal(screen.elements.buyConfirmTitle.textContent, 'Недостаточно гемов');
-    assert.equal(screen.elements.buyConfirmBtn.style.display, 'none');
+    assert.equal(screen.context.gameView.purchase.title, 'Недостаточно гемов');
+    assert.equal(screen.context.gameView.purchase.canBuy, false);
     assert.equal(screen.context.gems, 149);
     assert.deepEqual(screen.context.unlockedTanks, ['normal']);
     assert.equal(screen.saved.length, 0);
@@ -70,5 +64,5 @@ test('insufficient gems do not purchase a mech', () => {
 test('ordinary tank confirmation still uses the tank name', () => {
     const screen = purchaseScreen(300);
     screen.open('ice'); screen.click();
-    assert.equal(screen.elements.buyConfirmMessage.textContent, 'Купить Ледяной танк за 300 гемов?');
+    assert.equal(screen.context.gameView.purchase.message, 'Купить Ледяной танк за 300 гемов?');
 });

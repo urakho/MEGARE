@@ -361,7 +361,7 @@ test('ice vehicles leave temporary frozen water while moving during the tide', (
 
 test('biome HUD labels match the editor names without describing effects', () => {
     const t = terrain();
-    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const index = fs.readFileSync(path.join(__dirname, '..', 'src/ui/MapEditor.vue'), 'utf8');
     const options = /<select id="meBiome"[^>]*>(.*?)<\/select>/s.exec(index)[1];
     assert.doesNotMatch(options, /tropics/);
     for (const [, type, name] of options.matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)) {

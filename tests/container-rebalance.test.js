@@ -16,12 +16,12 @@ function setup() {
     const random = [];
     const math = Object.create(Math);
     math.random = () => random.length ? random.shift() : 0;
-    const localStorage = {
+    const gameStorage = {
         getItem: key => store.has(key) ? store.get(key) : null,
         setItem: (key, value) => store.set(key, String(value)),
         removeItem: key => store.delete(key)
     };
-    const ctx = vm.createContext({ Math: math, localStorage, window: {},
+    const ctx = vm.createContext({ Math: math, gameStorage, window: {},
         updateTankDetailButton() {}, escapeHtml: v => v,
         tankDescriptions: {}, getRandomInt: min => min });
     vm.runInContext("let coins=0, gems=0, parts=0, unlockedTanks=[];", ctx);
@@ -29,7 +29,7 @@ function setup() {
     vm.runInContext(section('function _isSmallEgg(av)', '// Get/set selected avatars per tank'), ctx);
     vm.runInContext(section('const PROFILE_BACKGROUNDS =', 'function renderProfilesList()'), ctx);
     vm.runInContext(section('const CONTAINER_REWARDS =', '// Open mini container'), ctx);
-    return { ctx, random, localStorage };
+    return { ctx, random, gameStorage };
 }
 
 test('container slot and cosmetic tables total 100 percent', () => {
@@ -146,7 +146,7 @@ test('glitch artwork renders in the shop and opening flow', () => {
         return () => {};
     }});
     const canvas = { width: 240, height: 200, dataset: { containerArt: 'glitch' }, getContext: () => drawing };
-    const ctx = vm.createContext({ window: { matchMedia: () => ({ matches: true }) },
+    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
@@ -166,7 +166,7 @@ test('mini containers keep the shop palette while other league containers use th
         return () => {};
     }, set(target, key, value) { if (key === 'fillStyle' || key === 'strokeStyle') colors.push(value); target[key] = value; return true; } });
     const canvas = { width: 240, height: 200, dataset: { containerArt: 'mini' }, getContext: () => drawing };
-    const ctx = vm.createContext({ window: { matchMedia: () => ({ matches: true }) },
+    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
@@ -188,19 +188,19 @@ test('glitch false reveal never awards the false resource', () => {
     nodes.containerFlowModal = { dataset: { containerType: 'glitch' }, style: {} };
     let timer;
     const shown = [];
-    const ctx = vm.createContext({ window: {}, Math: { random: () => 0, floor: Math.floor },
+    const ctx = vm.createContext({ window: {}, gameView: {}, Math: { random: () => 0, floor: Math.floor },
         document: { getElementById: id => nodes[id] || null, querySelector: () => ({ classList: { add() {}, remove() {} } }) },
         setTimeout: fn => { timer = fn; return 1; },
-        showReward: (type, amount) => { shown.push([type, amount]); nodes.rewardClaimBtn.disabled = false; } });
+        showReward: (type, amount) => { shown.push([type, amount]); ctx.gameView.rewardLocked = false; } });
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
     const rewards = [{ type: 'coins', amount: 150 }];
     ctx.showContainerRewards(rewards);
     assert.deepEqual(shown, [['gems', 5]]);
-    assert.equal(nodes.rewardClaimBtn.disabled, true);
+    assert.equal(ctx.gameView.rewardLocked, true);
     timer();
     assert.deepEqual(shown, [['gems', 5], ['coins', 150]]);
     assert.equal(rewards[0].amount, 150);
-    assert.equal(nodes.rewardClaimBtn.disabled, false);
+    assert.equal(ctx.gameView.rewardLocked, false);
 });
 
 test('glitch false rewards can depict multiple currencies, tanks and cosmetics without granting them', () => {
@@ -209,10 +209,10 @@ test('glitch false rewards can depict multiple currencies, tanks and cosmetics w
         nodes.containerFlowModal = { dataset: { containerType: 'glitch' }, style: {} };
         const rolls = [0, choice], shown = [];
         let timer;
-        const ctx = vm.createContext({ window: {}, Math: { random: () => rolls.shift(), floor: Math.floor },
+        const ctx = vm.createContext({ window: {}, gameView: {}, Math: { random: () => rolls.shift(), floor: Math.floor },
             document: { getElementById: id => nodes[id] || null, querySelector: () => ({ classList: { add() {}, remove() {} } }) },
             setTimeout: fn => { timer = fn; return 1; }, profileAvatarMarkup: () => '<span>icon</span>',
-            showReward: (type, amount) => { shown.push([type, amount]); nodes.rewardClaimBtn.disabled = false; } });
+            showReward: (type, amount) => { shown.push([type, amount]); ctx.gameView.rewardLocked = false; } });
         vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
         const actual = { type: 'coins', amount: 150 };
         ctx.showContainerRewards([actual]);
@@ -245,17 +245,17 @@ test('mini and parts container reward boundaries', () => {
 });
 
 test('cosmetics exclude owned items, redistribute categories and persist', () => {
-    const { ctx, localStorage } = setup();
+    const { ctx, gameStorage } = setup();
     const rare = vm.runInContext('PROFILE_AVATAR_TIERS.rare', ctx);
-    localStorage.setItem('tankAvatarUnlocks', JSON.stringify(rare.slice(0, -1)));
+    gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(rare.slice(0, -1)));
     const icon = vm.runInContext("containerCosmeticReward('icon', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(icon.avatar, rare[rare.length - 1]);
-    assert.ok(JSON.parse(localStorage.getItem('tankAvatarUnlocks')).includes(icon.avatar));
+    assert.ok(JSON.parse(gameStorage.getItem('tankAvatarUnlocks')).includes(icon.avatar));
     const next = vm.runInContext("containerCosmeticReward('icon', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(vm.runInContext('_getAvatarTier', ctx)(next.avatar), 'unique');
     const background = vm.runInContext("containerCosmeticReward('background', CONTAINER_REWARDS.bronze)", ctx);
     assert.equal(background.background, 'steel');
-    assert.ok(JSON.parse(localStorage.getItem('tankBackgroundUnlocks')).includes('steel'));
+    assert.ok(JSON.parse(gameStorage.getItem('tankBackgroundUnlocks')).includes('steel'));
     assert.equal(ctx.profileBackgroundName('steel'), 'steel');
 });
 
@@ -282,7 +282,7 @@ test('cosmetic reward screen applies the category color and icon backdrop', () =
         rewardIcon: { classList: { add(name) { nodes.rewardIcon.added = name; } } }
     };
     const box = { classes: new Set(), classList: { add(name) { box.classes.add(name); } } };
-    const ctx = vm.createContext({ window: {}, document: { getElementById: id => nodes[id], querySelector: () => box },
+    const ctx = vm.createContext({ gameView: {}, window: {}, document: { getElementById: id => nodes[id], querySelector: () => box },
         showReward() {}, profileAvatarMarkup: () => '<span>icon</span>', PROFILE_BACKGROUNDS: { steel: 'Сталь' } });
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
     for (const rarity of ['rare', 'epic', 'animated']) {
@@ -290,13 +290,13 @@ test('cosmetic reward screen applies the category color and icon backdrop', () =
         assert.ok(box.classes.has('reward-cosmetic--' + rarity));
         assert.ok(box.classes.has('reward-icon-reveal'));
         assert.equal(nodes.rewardIcon.added, 'cosmetic-reward-icon');
-        assert.equal(nodes.rewardAmount.textContent, rarity);
+        assert.equal(ctx.gameView.rewardAmount, rarity);
     }
     for (const rarity of ['common', 'rare']) {
         ctx.showContainerRewards([{ type: 'profileBackground', background: 'steel', rarity }]);
         assert.ok(box.classes.has('reward-cosmetic--' + rarity));
         assert.ok(box.classes.has('reward-background-reveal'));
-        assert.equal(nodes.rewardAmount.textContent, 'Сталь');
+        assert.equal(ctx.gameView.rewardAmount, 'Сталь');
     }
 });
 
@@ -332,6 +332,11 @@ test('drop animation shows only mystery slots and stops on cleanup', () => {
     assert.equal(timers.size, 0);
     finish();
     assert.equal(finished, false);
+    ctx.animateContainerDrops([{ type: 'coins', amount: 10 }], () => { finished = true; });
+    const [complete] = timers.values();
+    complete();
+    assert.equal(finished, true);
+    assert.equal(timers.size, 0);
 });
 
 test('upcoming tank and parts jackpot burn until revealed', () => {
@@ -362,21 +367,21 @@ test('jackpot waits before revealing and respects reduced motion', () => {
     for (const reduced of [false, true]) {
         const nodes = { rewardModal: {}, rewardClaimBtn: {}, rewardAmount: {}, rewardDesc: {} };
         let reveal;
-        const ctx = vm.createContext({ window: { matchMedia: () => ({ matches: reduced }) },
+        const ctx = vm.createContext({ gameView: {}, window: { matchMedia: () => ({ matches: reduced }) },
             document: { getElementById: id => nodes[id] },
             setTimeout: fn => { reveal = fn; return 1; },
-            showReward() { nodes.rewardAmount.textContent = '600'; nodes.rewardDesc.textContent = 'parts'; } });
+            showReward() { ctx.gameView.rewardAmount = '600'; ctx.gameView.rewardDesc = 'parts'; } });
         vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
         ctx.showContainerRewards([{ type: 'parts', amount: 600, jackpot: true }]);
         if (reduced) {
-            assert.equal(nodes.rewardAmount.textContent, '600');
+            assert.equal(ctx.gameView.rewardAmount, '600');
             assert.equal(reveal, undefined);
         } else {
-            assert.equal(nodes.rewardAmount.textContent, '???');
-            assert.equal(nodes.rewardClaimBtn.disabled, true);
+            assert.equal(ctx.gameView.rewardAmount, '???');
+            assert.equal(ctx.gameView.rewardLocked, true);
             reveal();
-            assert.equal(nodes.rewardAmount.textContent, '600');
-            assert.equal(nodes.rewardClaimBtn.disabled, false);
+            assert.equal(ctx.gameView.rewardAmount, '600');
+            assert.equal(ctx.gameView.rewardLocked, false);
         }
     }
 });
@@ -386,18 +391,18 @@ test('tank reward remains hidden until the reveal completes', () => {
     const classes = new Set();
     const box = { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } };
     let reveal, revealDuration;
-    const ctx = vm.createContext({ window: {}, document: { getElementById: id => nodes[id], querySelector: () => box },
+    const ctx = vm.createContext({ gameView: {}, window: {}, document: { getElementById: id => nodes[id], querySelector: () => box },
         setTimeout: (fn, duration) => { reveal = fn; revealDuration = duration; return 1; },
-        showReward() { nodes.rewardTitle.textContent = 'Танк'; nodes.rewardAmount.textContent = 'Время'; nodes.rewardDesc.textContent = 'Открыт'; } });
+        showReward() { ctx.gameView.rewardTitle = 'Танк'; ctx.gameView.rewardAmount = 'Время'; ctx.gameView.rewardDesc = 'Открыт'; } });
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
     ctx.showContainerRewards([{ type: 'tank', tankType: 'time' }]);
-    assert.equal(nodes.rewardAmount.textContent, '???');
-    assert.equal(nodes.rewardClaimBtn.disabled, true);
+    assert.equal(ctx.gameView.rewardAmount, '???');
+    assert.equal(ctx.gameView.rewardLocked, true);
     assert.ok(classes.has('reward-tank-reveal'));
     assert.equal(revealDuration, 950);
     reveal();
-    assert.equal(nodes.rewardAmount.textContent, 'Время');
-    assert.equal(nodes.rewardClaimBtn.disabled, false);
+    assert.equal(ctx.gameView.rewardAmount, 'Время');
+    assert.equal(ctx.gameView.rewardLocked, false);
     assert.ok(!classes.has('reward-tank-reveal'));
 });
 
@@ -423,7 +428,7 @@ test('container reward card stays inline and strip reveals only the viewed rewar
     ids.containerFlowModal.style.display = 'flex';
     for (let i = 0; i < 3; i++) { const slot = node(); slot.className = 'container-drop-item--mystery'; slot.textContent = '?'; ids.containerDropArea.appendChild(slot); }
     let queued = 0;
-    const ctx = vm.createContext({ window: {}, containerFlowType: 'bronze', containerFlowModal: ids.containerFlowModal,
+    const ctx = vm.createContext({ window: {}, gameView: {}, containerFlowType: 'bronze', containerFlowModal: ids.containerFlowModal,
         containerDropArea: ids.containerDropArea, document: { getElementById: id => ids[id] || null, querySelector: selector => selector === '.reward-box' ? box : null, createElement: node },
         setTimeout: () => 1, clearTimeout() {}, processNextContainer() { queued++; },
         profileAvatarMarkup: () => '<span>icon</span>', PROFILE_BACKGROUNDS: { steel: 'Сталь' } });
@@ -433,20 +438,20 @@ test('container reward card stays inline and strip reveals only the viewed rewar
     ctx.processNextContainer = () => { queued++; };
     const rewards = [{ type: 'coins', amount: 20 }, { type: 'profileIcon', avatar: 'icon', rarity: 'rare', category: 'Редкая иконка' }, { type: 'profileBackground', background: 'steel', rarity: 'common' }];
     ctx.showContainerRewards(rewards);
-    assert.equal(box.parentElement, ids.containerRewardStage);
-    assert.equal(ids.rewardModal.style.display, 'none');
+    assert.equal(ctx.gameView.inlineReward, true);
+    assert.equal(ctx.gameView.reward, false);
     assert.ok(ids.containerDropArea.children[0].classList.contains('container-drop-item--revealed'));
     assert.ok(ids.containerDropArea.children[1].classList.contains('container-drop-item--special'));
     assert.ok(!ids.containerDropArea.children[2].classList.contains('container-drop-item--revealed'));
-    ids.rewardClaimBtn.onclick();
+    ctx.gameView.claimReward();
     assert.ok(ids.containerDropArea.children[1].classList.contains('container-drop-item--revealed'));
     assert.ok(ids.containerDropArea.children[2].classList.contains('container-drop-item--special'));
-    ids.rewardClaimBtn.onclick();
+    ctx.gameView.claimReward();
     assert.ok(ids.containerDropArea.children.every(slot => slot.classList.contains('container-drop-item--revealed')));
-    assert.equal(ids.containerFlowModal.style.display, 'flex');
-    ids.rewardClaimBtn.onclick();
-    assert.equal(ids.containerFlowModal.style.display, 'none');
-    assert.equal(box.parentElement, ids.rewardModal);
+    assert.equal(ctx.gameView.container, true);
+    ctx.gameView.claimReward();
+    assert.equal(ctx.gameView.container, false);
+    assert.equal(ctx.gameView.inlineReward, false);
     assert.equal(queued, 1);
 });
 
@@ -471,7 +476,8 @@ test('tank strip previews use vehicle rarity backgrounds and fit inside circular
         assert.ok(draw[3] <= item.preview.width * .35);
         assert.equal(draw[8], tankType);
     }
-    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'src/ui/Rewards.vue'), 'utf8');
+    assert.match(html, /<Teleport to="#containerRewardStage" :disabled="!view.inlineReward">/);
     assert.ok(html.indexOf('id="containerRewardStage"') < html.indexOf('id="containerDropArea"'));
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
     assert.match(css, /\.container-strip-tank\s*\{[^}]*background:\s*transparent/);
@@ -479,16 +485,16 @@ test('tank strip previews use vehicle rarity backgrounds and fit inside circular
 });
 
 test('ordinary gems can drop repeatedly and exhausted cosmetics reroll without tanks', () => {
-    const { ctx, random, localStorage } = setup();
+    const { ctx, random, gameStorage } = setup();
     random.push(.81, .81);
     const opening = {};
     assert.equal(ctx.rollContainerSlot('bronze', opening).type, 'gems');
     assert.equal(ctx.rollContainerSlot('bronze', opening).type, 'gems');
     const avatars = vm.runInContext('[...PROFILE_AVATAR_TIERS.rare,...PROFILE_AVATAR_TIERS.unique,...PROFILE_AVATAR_TIERS.animated]', ctx);
-    localStorage.setItem('tankAvatarUnlocks', JSON.stringify(avatars));
+    gameStorage.setItem('tankAvatarUnlocks', JSON.stringify(avatars));
     random.push(.80, 0);
     assert.equal(ctx.rollContainerSlot('legendary', {}).type, 'coins');
-    localStorage.setItem('tankBackgroundUnlocks', JSON.stringify(vm.runInContext('[...CONTAINER_ORDINARY_BACKGROUNDS,...CONTAINER_RARE_BACKGROUNDS]', ctx)));
+    gameStorage.setItem('tankBackgroundUnlocks', JSON.stringify(vm.runInContext('[...CONTAINER_ORDINARY_BACKGROUNDS,...CONTAINER_RARE_BACKGROUNDS]', ctx)));
     random.push(.9, 0);
     assert.equal(ctx.rollContainerSlot('legendary', {}).type, 'coins');
 });

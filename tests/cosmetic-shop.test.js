@@ -12,19 +12,11 @@ function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
     const random = Object.create(Math);
     random.random = () => rolls.length ? rolls.shift() : 0;
     class Clock extends Date { static now() { return now; } }
-    function node() {
-        let html = '';
-        const element = { children: [], style: {}, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, appendChild(child) { this.children.push(child); } };
-        Object.defineProperty(element, 'innerHTML', { get: () => html, set(value) { html = value; element.children = []; } });
-        return element;
-    }
-    const nodes = Object.fromEntries(['cosmeticShopOffers','cosmeticShopTimer','cosmeticShopBadges','cosmeticItemModal','cosmeticItemBox','cosmeticItemTitle','cosmeticItemArt','cosmeticItemName','cosmeticItemRarity','cosmeticItemPrice','cosmeticItemBuy','cosmeticItemClose'].map(id => [id, node()]));
     const list = (prefix, count) => Array.from({ length: count }, (_, i) => prefix + i);
     const context = {
         window: { matchMedia: () => ({ matches: false }), saveActiveProfile() {} },
-        document: { getElementById: id => nodes[id], createElement: node },
-        localStorage: { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) },
-        Math: random, Date: Clock, coins: Number(data.get('tankCoins') || 0),
+        gameStorage: { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) },
+        gameView: {}, Math: random, Date: Clock, coins: Number(data.get('tankCoins') || 0),
         PROFILE_AVATAR_TIERS: { rare: list('r', 8), unique: list('e', 8), animated: list('a', 8) },
         CONTAINER_ORDINARY_BACKGROUNDS: list('b', 8), CONTAINER_RARE_BACKGROUNDS: list('rb', 8),
         PROFILE_BACKGROUNDS: {}, COSMETIC_SHOP_TITLES: Object.fromEntries(list('t', 5).map(id => [id, { name: id }])),
@@ -38,7 +30,7 @@ function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
         setInterval(fn) { intervals.set(++nextTimer, fn); return nextTimer; }, clearInterval: id => intervals.delete(id)
     };
     vm.runInNewContext(source, context);
-    return { context, shop: context.window.CosmeticShop, data, rolls, timers, intervals, nodes,
+    return { context, shop: context.window.CosmeticShop, data, rolls, timers, intervals, view: context.gameView,
         setNow(value) { now = value; }, saves: () => saves,
         advanceReveal() { const [id, fn] = timers.entries().next().value; timers.delete(id); fn(); } };
 }
@@ -62,11 +54,11 @@ test('refresh uses 08:00 UTC, including missed days and an open shop', () => {
     env.shop.open();
     const previous = env.shop.getState().period;
     assert.equal(env.shop.formatRemaining(env.shop.remainingAt(before)), '00:00:01');
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 8);
+    assert.equal(env.view.offers.length, 8);
     env.setNow(before + 1000);
     [...env.intervals.values()][0]();
     assert.equal(env.shop.getState().period, previous + 1);
-    assert.match(env.nodes.cosmeticShopTimer.textContent, /24:00:00/);
+    assert.match(env.view.shopTimer, /24:00:00/);
     env.setNow(before + 4 * 86400000 + 1000);
     [...env.intervals.values()][0]();
     assert.equal(env.shop.getState().period, previous + 5);
@@ -121,17 +113,17 @@ test('owned icons and backgrounds disappear from saved offers without rerolling 
     const env = setup({ cosmeticShop: JSON.stringify({ period, offers, revealed: true, pricingVersion: 2 }),
         tankAvatarUnlocks: '["r0","e0"]', tankBackgroundUnlocks: '["b0"]' });
     env.shop.open();
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 5);
-    assert.ok(env.nodes.cosmeticShopOffers.children.every(card => !/Получено/.test(card.innerHTML)));
+    assert.equal(env.view.offers.length, 5);
+    assert.ok(env.view.offers.every(card => !/Получено/.test(card.action)));
     assert.equal(env.shop.purchase(0), 'owned');
     assert.equal(env.shop.purchase(1), 'owned');
     env.data.set('tankBackgroundUnlocks', '["b0","rb0"]');
     [...env.intervals.values()][0]();
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 4);
+    assert.equal(env.view.offers.length, 4);
     assert.deepEqual(JSON.parse(env.data.get('cosmeticShop')).offers, offers);
     env.shop.close();
     env.shop.open();
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 4);
+    assert.equal(env.view.offers.length, 4);
     assert.deepEqual(JSON.parse(env.data.get('cosmeticShop')).offers, offers);
     env.shop.close();
 });
@@ -171,11 +163,11 @@ test('purchase receipt identifies each icon rarity, background and title', () =>
         env.rolls.push(roll, 0);
         env.shop.open();
         for (let i = 0; i < 8; i++) env.advanceReveal();
-        env.nodes.cosmeticShopOffers.children[0].onclick();
-        env.nodes.cosmeticItemBuy.onclick();
-        assert.equal(env.nodes.cosmeticItemTitle.textContent, label);
-        assert.equal(env.nodes.cosmeticItemBox.dataset.itemType, type);
-        assert.equal(env.nodes.cosmeticItemModal.style.display, 'flex');
+        env.shop.openItem(env.view.offers[0].index);
+        env.shop.buySelected();
+        assert.equal(env.view.cosmetic.title, label);
+        assert.equal(env.view.cosmetic.type, type);
+        assert.ok(env.view.cosmetic);
         env.shop.close();
     }
 });
@@ -230,19 +222,19 @@ test('purchasing from the item modal removes the card and shows the result', () 
     const env = setup({ tankCoins: '1500' });
     env.shop.open();
     for (let i = 0; i < 8; i++) env.advanceReveal();
-    const nextCard = env.nodes.cosmeticShopOffers.children[1].innerHTML;
-    env.nodes.cosmeticShopOffers.children[0].onclick();
-    assert.equal(env.nodes.cosmeticItemModal.style.display, 'flex');
-    assert.match(env.nodes.cosmeticItemArt.innerHTML, /r0/);
-    env.nodes.cosmeticItemBuy.onclick();
+    const nextCard = env.view.offers[1].name;
+    env.shop.openItem(env.view.offers[0].index);
+    assert.ok(env.view.cosmetic);
+    assert.match(env.view.cosmetic.art, /r0/);
+    env.shop.buySelected();
     assert.equal(env.context.coins, 1000);
-    assert.equal(env.nodes.cosmeticItemTitle.textContent, 'РЕДКАЯ ИКОНКА!');
-    assert.equal(env.nodes.cosmeticItemBox.dataset.itemType, 'rareIcon');
-    assert.equal(env.nodes.cosmeticItemModal.style.display, 'flex');
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 7);
-    assert.equal(env.nodes.cosmeticShopOffers.children[0].innerHTML, nextCard);
-    env.nodes.cosmeticItemClose.onclick();
-    assert.equal(env.nodes.cosmeticItemModal.style.display, 'none');
+    assert.equal(env.view.cosmetic.title, 'РЕДКАЯ ИКОНКА!');
+    assert.equal(env.view.cosmetic.type, 'rareIcon');
+    assert.ok(env.view.cosmetic);
+    assert.equal(env.view.offers.length, 7);
+    assert.equal(env.view.offers[0].name, nextCard);
+    env.shop.closeItem();
+    assert.equal(env.view.cosmetic, null);
     env.shop.close();
 });
 
@@ -257,14 +249,14 @@ test('cosmetic cards and confirmation show named icons and backgrounds', () => {
     const env = setup({ cosmeticShop: JSON.stringify({ period, offers, revealed: true, pricingVersion: 2 }) });
     env.context.PROFILE_BACKGROUNDS.b0 = 'Сталь';
     env.shop.open();
-    assert.match(env.nodes.cosmeticShopOffers.children[0].innerHTML, /Иконка профиля Боевые топоры/);
-    assert.match(env.nodes.cosmeticShopOffers.children[1].innerHTML, /Иконка профиля Радар/);
-    assert.match(env.nodes.cosmeticShopOffers.children[2].innerHTML, /Фон Сталь/);
-    env.nodes.cosmeticShopOffers.children[1].onclick();
-    assert.equal(env.nodes.cosmeticItemName.textContent, 'Иконка профиля Радар');
-    env.nodes.cosmeticItemClose.onclick();
-    env.nodes.cosmeticShopOffers.children[2].onclick();
-    assert.equal(env.nodes.cosmeticItemName.textContent, 'Фон Сталь');
+    assert.match(env.view.offers[0].name, /Иконка профиля Боевые топоры/);
+    assert.match(env.view.offers[1].name, /Иконка профиля Радар/);
+    assert.match(env.view.offers[2].name, /Фон Сталь/);
+    env.shop.openItem(env.view.offers[1].index);
+    assert.equal(env.view.cosmetic.name, 'Иконка профиля Радар');
+    env.shop.closeItem();
+    env.shop.openItem(env.view.offers[2].index);
+    assert.equal(env.view.cosmetic.name, 'Фон Сталь');
     env.shop.close();
 });
 
@@ -309,21 +301,21 @@ test('gift costs no coins and sale labels appear in the tab, cards and confirmat
     const env = setup({ tankCoins: '0' });
     env.rolls.push(...Array(16).fill(0), .99, 0);
     env.shop.showShop();
-    assert.match(env.nodes.cosmeticShopBadges.innerHTML, /ПОДАРОК/);
-    assert.doesNotMatch(env.nodes.cosmeticShopBadges.innerHTML, /SALE/);
+    assert.match(env.view.shopBadges, /ПОДАРОК/);
+    assert.doesNotMatch(env.view.shopBadges, /SALE/);
     env.shop.open();
     for (let i = 0; i < 8; i++) env.advanceReveal();
-    assert.match(env.nodes.cosmeticShopOffers.children[0].innerHTML, /ПОДАРОК/);
-    assert.doesNotMatch(env.nodes.cosmeticShopOffers.children[1].innerHTML, /SALE/);
-    assert.doesNotMatch(env.nodes.cosmeticShopOffers.children[0].innerHTML, /Иконка профиля 1/);
-    env.nodes.cosmeticShopOffers.children[0].onclick();
-    assert.match(env.nodes.cosmeticItemPrice.innerHTML, /ПОДАРОК/);
-    assert.equal(env.nodes.cosmeticItemClose.textContent, 'Отмена');
-    env.nodes.cosmeticItemBuy.onclick();
+    assert.match(env.view.offers[0].badge, /ПОДАРОК/);
+    assert.doesNotMatch(env.view.offers[1].badge, /SALE/);
+    assert.doesNotMatch(env.view.offers[0].name, /Иконка профиля 1/);
+    env.shop.openItem(env.view.offers[0].index);
+    assert.match(env.view.cosmetic.price, /ПОДАРОК/);
+    assert.equal(env.view.cosmetic.close, 'Отмена');
+    env.shop.buySelected();
     assert.equal(env.context.coins, 0);
-    assert.equal(env.nodes.cosmeticShopOffers.children.length, 7);
-    assert.doesNotMatch(env.nodes.cosmeticShopBadges.innerHTML, /ПОДАРОК/);
-    assert.equal(env.nodes.cosmeticShopBadges.innerHTML, '');
+    assert.equal(env.view.offers.length, 7);
+    assert.doesNotMatch(env.view.shopBadges, /ПОДАРОК/);
+    assert.equal(env.view.shopBadges, '');
     env.shop.hideShop();
     assert.equal(env.intervals.size, 0);
 });
@@ -334,16 +326,16 @@ test('discounted purchases deduct the shown price and cancellation leaves progre
         env.rolls.push(...Array(16).fill(0), roll, 0);
         env.shop.open();
         for (let i = 0; i < 8; i++) env.advanceReveal();
-        env.nodes.cosmeticShopOffers.children[0].onclick();
-        assert.equal(env.nodes.cosmeticItemBuy.textContent, 'Купить');
-        assert.match(env.nodes.cosmeticItemPrice.innerHTML, new RegExp(String(price) + ' монет'));
-        env.nodes.cosmeticItemClose.onclick();
+        env.shop.openItem(env.view.offers[0].index);
+        assert.equal(env.view.cosmetic.action, 'Купить');
+        assert.match(env.view.cosmetic.price, new RegExp(String(price) + ' монет'));
+        env.shop.closeItem();
         assert.equal(env.context.coins, 500);
-        assert.equal(env.nodes.cosmeticShopOffers.children.length, 8);
-        env.nodes.cosmeticShopOffers.children[0].onclick();
-        env.nodes.cosmeticItemBuy.onclick();
+        assert.equal(env.view.offers.length, 8);
+        env.shop.openItem(env.view.offers[0].index);
+        env.shop.buySelected();
         assert.equal(env.context.coins, 500 - price);
-        assert.equal(env.nodes.cosmeticShopOffers.children.length, 7);
+        assert.equal(env.view.offers.length, 7);
         env.shop.close();
     }
 });

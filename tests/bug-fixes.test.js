@@ -13,36 +13,41 @@ function loadTerrain(context) {
     loadMapRules(context);
 }
 function loadMapRules(context) {
+    context.mapRules = require('../src/map-validation.js');
+    context.removeNeutralMapData = context.mapRules.removeNeutralMapData;
+    context.window ||= {};
     vm.runInNewContext(section(main, 'function validateCustomMapTriggers(', 'function updateCustomMapTriggers()'), context);
 }
+function loadMapStorage(context) {
+    if (context.listMaps) return;
+    context.window ||= {};
+    context.mapLimits = require('../src/backup.js');
+    context.gameStorage.flush = () => true;
+    context.gameStorage.stageMaps = value => context.gameStorage.setItem('me_maps', value);
+    context.gameSession = require('../src/session.js').createSession(context.gameStorage,
+        error => context.showEditorToast(error.message), {});
+    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data,'), context);
+}
+
 function editorBotForm(context) {
-    const fields = vm.runInNewContext(section(editor, '    const BOT_FIELDS = {', '    // Preset map sizes') + '\nBOT_FIELDS;');
-    const elements = {};
-    const element = id => elements[id] ||= { value: '', checked: false, style: { display: 'none' },
-        focus() {}, replaceChildren() {}, appendChild() {}, querySelector: () => ({}), classList: { toggle() {} } };
-    context.BOT_FIELDS = fields;
-    context.botInputs = {}; context.botChecks = {};
-    for (const [key, [input, check]] of Object.entries(fields)) {
-        context.botInputs[key] = element(input); context.botChecks[key] = element(check);
-    }
-    context.botTankSelect = element('meBotTank');
-    context.document = { getElementById: element, createElement: () => ({}), querySelectorAll: () => [] };
-    context.botModal.classList = { toggle() {} };
+    context.gameView = {};
+    context.BOT_FIELDS = vm.runInNewContext(section(editor, '    const BOT_FIELDS = [', '    // Preset map sizes') + '\nBOT_FIELDS;');
+    context.form = { name: context.form?.name || 'Test map', bot: {}, checked: {} };
+    context.document = { createElement: () => ({}) };
     context.editingBots = []; context.selectedBots = []; context.meTriggers = [];
     context.botTriggerDrafts = []; context.activeTriggerSlot = 0;
     context.onMouseUp = () => {};
     context.editorTerrain = 'forest';
     context.spawnTankName = type => type || 'Случайный';
     context.OBJ_TYPES = { enemy: { label: 'Враг' }, ally: { label: 'Союзник' } };
-    context.nameInput ||= { value: 'Test map' };
     context.STORAGE_KEY = 'me_maps'; context.MEG_VERSION = 1;
     context.curWorldW ||= 900; context.curWorldH ||= 700;
     context.enemyMode ||= 'group'; context.customWinMsg ||= ''; context.customLoseMsg ||= '';
     const stored = {};
-    context.localStorage ||= { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } };
+    context.gameStorage ||= { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } };
     loadMapRules(context);
-    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
-    return elements;
+    loadMapStorage(context);
+    return context.form;
 }
 function section(source, first, last) {
     const start = source.indexOf(first), end = source.indexOf(last, start + first.length);
@@ -50,54 +55,28 @@ function section(source, first, last) {
     return source.slice(start, end);
 }
 
-test('mobile close buttons invoke each menu’s existing close action', () => {
+test('Vue mobile close buttons preserve each compact dialog action', () => {
     const actions = {
         modeModal: 'modeCancel', settingsModal: 'settingsCancel', characterModal: 'characterCancel',
-        shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad', newsModal: 'newsClose',
+        shopModal: 'shopCancel', trophyRoadModal: 'closeTrophyRoad',
         gameInfoModal: 'gameInfoCloseBtn', profilesModal: 'profilesCloseBtn', profileEditModal: 'profileEditCancel',
         meMapsModal: 'meMapsClose', achievementsModal: 'achievementsModalClose',
         tankDetailModal: 'tankDetailClose', meSettingsModal: 'meSettingsClose',
         meConfirmOverlay: 'meConfirmNo'
     };
-    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    const calls = [];
-    const modals = Object.entries(actions).map(([id, action]) => {
-        const compact = html.match(new RegExp(`id="${id}"[^>]*>`))?.[0].includes('compact-dialog') || false;
-        const hasCloseAction = html.match(new RegExp(`id="${action}"[^>]*>`))?.[0].includes('data-dialog-close');
-        if (compact) assert.ok(hasCloseAction, `Missing close action for ${id}`);
-        const cancel = { id: action, style: {}, click() { calls.push(action); } };
-        const box = { firstChild: null, button: null, querySelector: () => box.button,
-            insertBefore(button) { box.button = button; } };
-        return { id, compact, classList: { contains: name => name === 'compact-dialog' && compact },
-            style: { display: 'flex' }, cancel, box,
-            querySelector(selector) {
-                if (selector === '.modal-box, .container-flow-box') return box;
-                if (selector === '.modal-close-btn') return box.button;
-                if (selector === '[data-dialog-close]') return hasCloseAction ? cancel : null;
-                return cancel;
-            } };
-    });
-    const context = { window: { deviceModeMobile: true }, document: {
-        querySelectorAll: () => modals,
-        getElementById: id => modals.find(modal => modal.cancel.id === id)?.cancel,
-        createElement: () => ({ style: {}, setAttribute() {}, addEventListener(event, handler) { this.handler = handler; } })
-    } };
-    vm.runInNewContext(section(main, 'function _initMobileCloseButtons()', 'function _updateMapEditorMobileCloseBtn()'), context);
-    context._initMobileCloseButtons();
-    for (const modal of modals) {
-        assert.equal(modal.box.button.style.display, modal.compact ? undefined : 'flex');
-        modal.box.button.handler({ preventDefault() {} });
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') +
+        ['Shell', 'Shop', 'Collection', 'Profiles', 'Achievements', 'Trophies', 'MapEditor']
+            .map(name => fs.readFileSync(path.join(__dirname, '..', 'src/ui', name + '.vue'), 'utf8')).join('');
+    for (const [id, action] of Object.entries(actions)) {
+        const start = html.indexOf('id="' + id + '"');
+        assert.ok(start >= 0);
+        const dialog = html.slice(start, html.indexOf('id="' + action + '"', start));
+        const handler = html.match(new RegExp('id="' + action + '"[^>]*@click="([^"]+)"'))?.[1];
+        assert.ok(handler, action);
+        if (dialog.split('>')[0].includes('compact-dialog')) {
+            assert.ok(dialog.includes('class="modal-close-btn" aria-label="Закрыть" @click="' + handler + '"'), id);
+        }
     }
-    assert.deepEqual(calls, Object.values(actions));
-    context.window.deviceModeMobile = false;
-    context.window.matchMedia = () => ({ matches: true });
-    context._updateMobileCloseButtons();
-    const legacyModal = modals.find(modal => !modal.compact);
-    assert.equal(legacyModal.box.button.style.display, 'flex');
-    context.window.matchMedia = () => ({ matches: false });
-    context._updateMobileCloseButtons();
-    assert.equal(legacyModal.box.button.style.display, 'none');
-    assert.equal(modals[0].box.button.style.display, undefined);
 });
 
 test('legacy maps lose neutral bots and only their related trigger actions', () => {
@@ -139,7 +118,7 @@ test('custom map restart resets mech combat state and preserves placed obstacles
     const window = { innerWidth: 800, innerHeight: 600, mechMaxHpByType: { mechDiy: 420, mechShield: 600 },
         mechMaxSpeedByType: { mechDiy: 2.4, mechShield: 2.3 } };
     const controlledMath = Object.assign(Object.create(Math), { random: () => 0.999 });
-    const context = { window, tankType: 'mechDiy', tank: { w: 38, h: 38, team: 0,
+    const context = { window, gameView: {}, tankType: 'mechDiy', tank: { w: 38, h: 38, team: 0,
             mechEnergy: 2, mechBurstShots: 2, mechShieldActive: false,
             heat: 240, overheated: true, _kvantOverload: true, _kvantOverloadTimer: 300,
             kvantUltActive: true, kvantUltTimer: 200, history: [{ x: 900, y: 900 }],
@@ -156,7 +135,7 @@ test('custom map restart resets mech combat state and preserves placed obstacles
     vm.runInNewContext(section(main, 'function isCustomMapTankType(type)', 'function setTankHP(type)'), context);
     vm.runInNewContext(section(main, 'function resetTankMatchUltState(unit)', '// Apply saved tank type properties'), context);
     const start = main.indexOf('window.startCustomMapMode = function(');
-    const end = main.indexOf('    if (typeof draw === \'function\') draw();', start);
+    const end = main.indexOf('    navGrid = null;', start);
     assert.ok(start >= 0 && end > start);
     vm.runInNewContext(main.slice(start, main.indexOf('};', end) + 2), context);
     const box = { type: 'box', x: 110, y: 62, w: 50, h: 50 };
@@ -219,17 +198,17 @@ test('custom map restart resets mech combat state and preserves placed obstacles
 
 test('bot team controls follow enemy and ally sides', () => {
     const context = { meObjects: [{ type: 'enemy' }, { type: 'ally', allyTeam: 2 }],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {} };
-    const form = editorBotForm(context);
+        updateHUD() {}, render() {} };
+    editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     for (const bot of context.meObjects) {
         context.openBotSettings([bot]);
-        assert.equal(form.meBotTeamField.style.display, bot.type === 'enemy' ? 'block' : 'none');
-        assert.equal(form.meBotAllyTeamField.style.display, bot.type === 'ally' ? 'block' : 'none');
+        assert.equal(context.gameView.enemyTeam, bot.type === 'enemy');
+        assert.equal(context.gameView.allyTeam, bot.type === 'ally');
     }
     context.openBotSettings(context.meObjects);
-    assert.equal(form.meBotTeamField.style.display, 'block');
-    assert.equal(form.meBotAllyTeamField.style.display, 'block');
+    assert.equal(context.gameView.enemyTeam, true);
+    assert.equal(context.gameView.allyTeam, true);
 });
 
 test('editor places at most fifty allies', () => {
@@ -248,30 +227,30 @@ test('bulk bot edits change only checked fields and undo includes trigger creati
     const ally = { type: 'ally', x: 100, y: 0, w: 50, h: 50, tankType: 'ice' };
     const other = { type: 'enemy', x: 200, y: 0, w: 50, h: 50, tankType: 'normal' };
     const context = { window: {}, meObjects: [enemy, ally, other], undoStack: [], activeTool: 'select',
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: type => ['normal', 'pyro', 'ice'].includes(type) };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings([enemy, ally]);
-    form.meUseHealth.checked = true; form.meBotHealth.value = '850';
-    form.meUseName.checked = true; form.meBotName.value = 'Squad';
+    form.checked.health = true; form.bot.health = '850';
+    form.checked.customName = true; form.bot.customName = 'Squad';
     context.applyBotTank();
     assert.equal(enemy.health, 850); assert.equal(ally.health, 850);
     assert.equal(enemy.tankType, 'pyro'); assert.equal(ally.tankType, 'ice');
     assert.equal(enemy.type, 'enemy'); assert.equal(ally.type, 'ally');
     assert.equal(other.customName, undefined);
     context.openBotSettings([enemy, ally]);
-    form.meUseSide.checked = true; form.meBotSide.value = 'ally';
+    form.checked.type = true; form.bot.type = 'ally';
     context.applyBotTank();
     assert.equal(enemy.type, 'ally'); assert.equal(other.type, 'enemy');
     context.undo();
     assert.equal(context.meObjects[0].type, 'enemy');
     context.openBotSettings(context.meObjects.slice(0, 2));
     context.switchBotTriggerSlot(1);
-    context.document.getElementById('meTriggerEnabled').checked = true;
-    context.document.getElementById('meTriggerTime').value = '5';
-    form.meUseLabel.checked = true; form.meBotLabel.value = 'Reinforcements';
+    context.form.enabled = true;
+    context.form.seconds = '5';
+    form.checked.customLabel = true; form.bot.customLabel = 'Reinforcements';
     context.applyBotTank();
     assert.equal(context.meTriggers.length, 2);
     assert.equal(new Set(context.meTriggers.flatMap(rule => rule.targets)).size, 2);
@@ -318,25 +297,25 @@ test('custom map triggers pause, fire once, retain dead sources and move bots be
 test('all five bot slots survive switching, saving and reopening from local storage', () => {
     const stored = {};
     const context = { window: {}, meObjects: [{ type: 'enemy', x: 100, y: 100, w: 50, h: 50 }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: type => type === 'normal',
         STORAGE_KEY: 'me_maps', MEG_VERSION: 1, curWorldW: 900, curWorldH: 700,
-        enemyMode: 'group', customWinMsg: '', customLoseMsg: '', nameInput: { value: 'Persistent' },
-        localStorage: { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } } };
+        enemyMode: 'group', customWinMsg: '', customLoseMsg: '', form: { name: 'Persistent' },
+        gameStorage: { getItem: key => stored[key] || null, setItem: (key, value) => { stored[key] = value; } } };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
-    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
+    loadMapStorage(context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings(context.meObjects);
-    form.meBotHealth.value = '400';
+    form.bot.health = '400';
     for (let slot = 1; slot <= 4; slot++) {
         context.switchBotTriggerSlot(slot);
-        context.document.getElementById('meTriggerEnabled').checked = true;
-        context.document.getElementById('meTriggerTime').value = String(slot * 10);
-        form.meUseHealth.checked = true; form.meBotHealth.value = String(700 + slot);
+        context.form.enabled = true;
+        context.form.seconds = String(slot * 10);
+        form.checked.health = true; form.bot.health = String(700 + slot);
     }
     context.switchBotTriggerSlot(0);
-    assert.equal(form.meBotHealth.value, '400', 'switching slots must retain the first draft');
+    assert.equal(form.bot.health, '400', 'switching slots must retain the first draft');
     context.applyBotTank();
     assert.ok(stored.me_maps, 'Save in the bot dialog must persist without another click on the map Save button');
     const saved = JSON.parse(stored.me_maps).Persistent;
@@ -347,57 +326,57 @@ test('all five bot slots survive switching, saving and reopening from local stor
     context.openBotSettings(context.meObjects);
     for (let slot = 1; slot <= 4; slot++) {
         context.switchBotTriggerSlot(slot);
-        assert.equal(form.meBotHealth.value, String(700 + slot));
-        assert.equal(form.meUseHealth.checked, true);
-        assert.equal(Number(context.document.getElementById('meTriggerTime').value), slot * 10);
-        assert.equal(context.document.getElementById('meTriggerEnabled').checked, true);
+        assert.equal(form.bot.health, String(700 + slot));
+        assert.equal(form.checked.health, true);
+        assert.equal(Number(context.form.seconds), slot * 10);
+        assert.equal(context.form.enabled, true);
     }
-    context.switchBotTriggerSlot(2); form.meBotHealth.value = '999'; context.applyBotTank();
+    context.switchBotTriggerSlot(2); form.bot.health = '999'; context.applyBotTank();
     assert.equal(context.meTriggers.length, 4, 'editing a slot must replace it rather than append another trigger');
     assert.equal(context.meTriggers.find(rule => rule.slot === 3).changes.health, 999);
     assert.equal(context.meTriggers.find(rule => rule.slot === 5).changes.health, 704);
     context.undo();
     assert.equal(JSON.parse(stored.me_maps).Persistent.triggers.find(rule => rule.slot === 3).changes.health, 702, 'undo must update the saved map too');
     context.openBotSettings(context.meObjects, 4);
-    context.document.getElementById('meTriggerEnabled').checked = false;
+    context.form.enabled = false;
     context.applyBotTank();
     context.openBotSettings(context.meObjects, 4);
-    assert.equal(context.document.getElementById('meTriggerEnabled').checked, false);
-    assert.equal(form.meBotHealth.value, '704', 'disabled slots must keep their configuration');
-    form.meBotHealth.value = '1234'; context.switchBotTriggerSlot(1); context.closeBotSettings();
+    assert.equal(context.form.enabled, false);
+    assert.equal(form.bot.health, '704', 'disabled slots must keep their configuration');
+    form.bot.health = '1234'; context.switchBotTriggerSlot(1); context.closeBotSettings();
     context.openBotSettings(context.meObjects, 4);
-    assert.equal(form.meBotHealth.value, '704', 'Cancel must discard all unsaved slot drafts');
+    assert.equal(form.bot.health, '704', 'Cancel must discard all unsaved slot drafts');
 });
 
 test('a storage failure leaves trigger drafts open and does not claim they were saved', () => {
     const messages = [];
     const context = { window: {}, meObjects: [{ type: 'enemy', x: 0, y: 0, w: 50, h: 50, health: 100 }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast: msg => messages.push(msg),
+        updateHUD() {}, render() {}, showEditorToast: msg => messages.push(msg),
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: () => true };
     const form = editorBotForm(context);
-    context.localStorage.setItem = () => { throw new Error('Storage full'); };
+    context.gameStorage.setItem = () => { throw new Error('Storage full'); };
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.openBotSettings(context.meObjects);
-    form.meBotHealth.value = '900'; context.applyBotTank();
+    form.bot.health = '900'; context.applyBotTank();
     assert.equal(context.meObjects[0].health, 100);
     assert.equal(context.undoStack.length, 0);
-    assert.equal(context.botModal.style.display, 'flex');
-    assert.equal(form.meBotHealth.value, '900');
+    assert.equal(context.gameView.botSettings, true);
+    assert.equal(form.bot.health, '900');
     assert.equal(messages.length, 1);
-    assert.match(messages[0], /Не удалось сохранить/);
+    assert.match(messages[0], /Storage full/);
 });
 
 test('editing one bot slot preserves the other targets of a shared trigger', () => {
     const context = { window: {}, meObjects: [{ type: 'enemy', id: 'a' }, { type: 'ally', id: 'b' }], undoStack: [],
-        botModal: { style: {} }, botTitle: {}, updateHUD() {}, render() {}, showEditorToast() {},
+        updateHUD() {}, render() {}, showEditorToast() {},
         MAX_ENEMIES: 75, MAX_ALLIES: 50, isCustomMapTankType: () => true };
     const form = editorBotForm(context);
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     context.meTriggers = [{ when: 'timer', slot: 2, seconds: 10, targets: ['a', 'b'], changes: { health: 800, customName: 'Shared' } }];
     context.openBotSettings([context.meObjects[0]], 1);
-    form.meBotHealth.value = '900'; context.applyBotTank();
+    form.bot.health = '900'; context.applyBotTank();
     assert.equal(context.meTriggers.length, 2);
     assert.equal(context.meTriggers.find(rule => rule.targets.includes('a')).changes.health, 900);
     assert.equal(context.meTriggers.find(rule => rule.targets.includes('b')).changes.health, 800);
@@ -450,12 +429,11 @@ test('a bot accepts four timed triggers and rejects a fifth', () => {
 test('editor assigns, replaces, undoes and saves each bot vehicle independently', () => {
     const saved = {};
     const context = { window: {}, meObjects: [], undoStack: [], activeTool: 'enemy', gridSize: 50, curWorldW: 900, curWorldH: 700,
-        botModal: { style: { display: 'none' } }, botTankSelect: { value: '', focus() {} }, botTitle: {}, selectedBot: null,
         isDrawing: false, isPanning: false, tankMaxHpByType: { pyro: 420, ice: 300, mechRocket: 600 },
         toWorld: (x, y) => ({ wx: x, wy: y }), snapToGrid: (x, y) => ({ gx: Math.floor(x / 50) * 50, gy: Math.floor(y / 50) * 50 }),
         showEditorToast() {}, updateHUD() {}, render() {}, MAX_ENEMIES: 75, MAX_ALLIES: 50, MAX_OBJECTS: 750,
         STORAGE_KEY: 'me_maps', MEG_VERSION: 1, enemyMode: 'group', customWinMsg: '', customLoseMsg: '',
-        localStorage: { getItem: key => saved[key] || null, setItem: (key, value) => { saved[key] = value; } } };
+        gameStorage: { getItem: key => saved[key] || null, setItem: (key, value) => { saved[key] = value; } } };
     editorBotForm(context);
     context.validateMegData = () => null;
     vm.runInNewContext(section(editor, '    function overlaps(a, b)', '    function pushUndo('), context);
@@ -463,23 +441,23 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     vm.runInNewContext(section(editor, '    function closeBotSettings()', '    function listMaps()'), context);
     vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
     vm.runInNewContext(section(editor, '    function placeAt(canvasX, canvasY)', '    function showEditorToast('), context);
-    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
+    loadMapStorage(context);
     context.placeAt(25, 25);
     context.activeTool = 'ally'; context.placeAt(75, 25);
     assert.equal(context.meObjects[0].tankType, undefined, 'new markers use random vehicles');
     context.activeTool = 'wall';
     assert.equal(context.openBotSettingsAt(25, 25), true, 'click selects a bot independently of the placement tool');
     const undoBeforeCancel = context.undoStack.length;
-    context.botTankSelect.value = 'pyro'; context.closeBotSettings();
+    context.form.bot.tankType = 'pyro'; context.closeBotSettings();
     assert.equal(context.meObjects[0].tankType, undefined, 'cancel leaves the bot unchanged');
     assert.equal(context.undoStack.length, undoBeforeCancel);
-    context.openBotSettingsAt(25, 25); context.botTankSelect.value = 'pyro'; context.applyBotTank();
-    context.openBotSettingsAt(75, 25); context.botTankSelect.value = 'ice'; context.applyBotTank();
+    context.openBotSettingsAt(25, 25); context.form.bot.tankType = 'pyro'; context.applyBotTank();
+    context.openBotSettingsAt(75, 25); context.form.bot.tankType = 'ice'; context.applyBotTank();
     assert.equal(context.meObjects[0].tankType, 'pyro');
     assert.equal(context.meObjects[1].tankType, 'ice');
     context.openBotSettingsAt(25, 25);
-    assert.equal(context.botTankSelect.value, 'pyro', 'picker restores this particular bot’s current vehicle');
-    context.botTankSelect.value = 'mechRocket'; context.applyBotTank();
+    assert.equal(context.form.bot.tankType, 'pyro', 'picker restores this particular bot’s current vehicle');
+    context.form.bot.tankType = 'mechRocket'; context.applyBotTank();
     assert.equal(context.meObjects.length, 2);
     assert.equal(context.meObjects[0].tankType, 'mechRocket');
     assert.equal(context.meObjects[1].tankType, 'ice');
@@ -492,7 +470,7 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     context.URL = { createObjectURL: () => 'blob:map', revokeObjectURL() {} };
     const createElement = context.document.createElement;
     context.document.createElement = () => ({ click() {} });
-    context.nameInput = { value: 'Typed map' };
+    context.form.name = 'Typed map';
     vm.runInNewContext(section(editor, '    function exportMeg()', '    function importMeg(file)'), context);
     context.exportMeg();
     context.document.createElement = createElement;
@@ -500,7 +478,7 @@ test('editor assigns, replaces, undoes and saves each bot vehicle independently'
     assert.equal(exported.terrainType, 'forest');
     assert.equal(exported.triggers.length, 0);
     assert.equal(exported.objects[0].tankType, 'pyro'); assert.equal(exported.objects[1].tankType, 'ice');
-    context.openBotSettingsAt(25, 25); context.botTankSelect.value = ''; context.applyBotTank();
+    context.openBotSettingsAt(25, 25); context.form.bot.tankType = ''; context.applyBotTank();
     assert.equal(context.meObjects[0].tankType, undefined, 'random choice removes the fixed type');
     context.activeTool = 'erase';
     assert.equal(context.openBotSettingsAt(25, 25), false, 'eraser still removes bots instead of opening the picker');
@@ -534,21 +512,19 @@ test('editor fits large maps and keeps the zoom anchor at the same world positio
 
 test('editor shortcuts leave dialogs and text entry in control', () => {
     let keydown, undos = 0, closes = 0, tool = 'wall', cancels = 0;
-    const dialogs = Object.fromEntries(['meConfirmOverlay', 'meMapsModal', 'meSettingsModal'].map(id => [id, { style: { display: 'none' } }]));
-    dialogs.meConfirmNo = { click() { cancels++; dialogs.meConfirmOverlay.style.display = 'none'; } };
-    dialogs.meMapsClose = { click() { dialogs.meMapsModal.style.display = 'none'; } };
-    dialogs.meSettingsClose = { click() { dialogs.meSettingsModal.style.display = 'none'; } };
-    const context = { modal: { style: { display: 'flex' } }, botModal: { style: { display: 'none' } },
-        document: { getElementById: id => dialogs[id], addEventListener(type, handler) { keydown = handler; } },
+    const gameView = {};
+    const context = { window: {}, gameSession: {}, gameView, modal: { style: { display: 'flex' } },
+        handleSettingsClose() { gameView.mapSettings = false; }, handleMapsClose() { gameView.mapList = null; },
+        document: { addEventListener(type, handler) { keydown = handler; } },
         closeBotSettings() {}, closeEditor() { closes++; }, undo() { undos++; }, setTool(value) { tool = value; } };
-    vm.runInNewContext(section(editor, "        document.addEventListener('keydown', (e) => {", '        updateHUD();'), context);
+    vm.runInNewContext(section(editor, "        function dismissEditorDialog(", '        updateHUD();'), context);
     const press = (key, extra = {}) => keydown({ key, target: { tagName: 'BUTTON' }, preventDefault() {}, ...extra });
     press('6'); assert.equal(tool, 'enemy');
-    for (const id of ['meSettingsModal', 'meMapsModal', 'meConfirmOverlay']) {
-        dialogs[id].style.display = 'flex';
+    for (const id of ['mapSettings', 'mapList', 'confirmMap']) {
+        gameView[id] = id === 'confirmMap' ? { onNo() { cancels++; } } : true;
         press('1'); assert.equal(tool, 'enemy');
         press('z', { ctrlKey: true }); assert.equal(undos, 0);
-        press('Escape'); assert.equal(dialogs[id].style.display, 'none');
+        press('Escape'); assert.ok(!gameView[id]);
         assert.equal(closes, 0, 'Escape dismisses the dialog before closing the editor');
     }
     assert.equal(cancels, 1);
@@ -566,7 +542,7 @@ test('map import rejects invalid objects and obstacles overlapping player spawn'
         tankMaxHpByType: { normal: 300, pyro: 420, boss_hell: 7500 }, window: { mechMaxHpByType: { mechRocket: 600 } } };
     vm.runInNewContext(section(main, 'function isCustomMapTankType(type)', 'function setTankHP(type)'), context);
     loadMapRules(context);
-    vm.runInNewContext(section(editor, '    function validateMegData(data)', '    function pushUndo('), context);
+    vm.runInNewContext(section(editor, '    function validateMegData(data,', '    function pushUndo('), context);
     const validate = objects => context.validateMegData({ v: 1, worldW: 900, worldH: 700, objects });
     assert.equal(context.validateMegData({ v: 1, objects: [], terrainType: 'tropics' }), null);
     assert.equal(typeof context.validateMegData({ v: 1, objects: [], terrainType: 'unknown' }), 'string');
@@ -634,16 +610,15 @@ test('importing a map with an existing name keeps both maps', () => {
     const store = new Map([['me_maps', JSON.stringify({ Arena: { objects: [{ type: 'box' }] } })]]);
     const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
     class FileReaderMock { readAsText(file) { this.onload({ target: { result: file } }); } }
-    const context = { localStorage: storage, STORAGE_KEY: 'me_maps', MEG_VERSION: 1,
+    const context = { gameStorage: storage, STORAGE_KEY: 'me_maps', MEG_VERSION: 1,
         FileReader: FileReaderMock, Date, MAP_SIZES: { small: { w: 900, h: 700 } },
-        nameInput: { value: '' }, mapSizeSelect: { value: '' }, enemyModeSelect: { value: '' },
-        biomeSelect: { value: '' }, editorTerrain: 'forest', meTriggers: [],
+        form: { name: '', biome: '' }, editorTerrain: 'forest', meTriggers: [],
         winMsgInput: { value: '' }, loseMsgInput: { value: '' },
         window: { deviceModeMobile: false }, validateMegData: () => null,
         pushUndo() {}, updateHUD() {}, render() {}, fitMap() {}, showEditorToast() {}, renderResultMessages() {}
     };
     loadTerrain(context);
-    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
+    loadMapStorage(context);
     vm.runInNewContext(section(editor, '    function importMeg(file)', '    function launchCustomMap('), context);
     context.importMeg(JSON.stringify({ name: 'Arena', objects: [{ type: 'player', x: 50, y: 50, w: 50, h: 50 },
         { type: 'enemy', id: 'guard', x: 300, y: 200, w: 50, h: 50, tankType: 'pyro', health: 2000, customName: 'Guard', team: 3 },
@@ -654,9 +629,9 @@ test('importing a map with an existing name keeps both maps', () => {
     assert.ok(maps.Arena);
     assert.ok(maps['Arena (импорт 2)']);
     assert.deepEqual(maps['Arena (импорт 2)'].customWinMsg, ['Новая победа']);
-    assert.equal(context.nameInput.value, 'Arena (импорт 2)');
+    assert.equal(context.form.name, 'Arena (импорт 2)');
     assert.equal(maps['Arena (импорт 2)'].terrainType, 'forest');
-    assert.equal(context.biomeSelect.value, 'forest');
+    assert.equal(context.form.biome, 'forest');
     assert.equal(maps['Arena (импорт 2)'].objects[1].tankType, 'pyro');
     assert.equal(maps['Arena (импорт 2)'].objects[2].tankType, 'mechRocket');
     assert.equal(maps['Arena (импорт 2)'].objects[1].health, 2000);
@@ -668,30 +643,29 @@ test('importing a map with an existing name keeps both maps', () => {
 
 test('finishing map settings saves the biome, including empty drafts, and retains the form on storage failure', () => {
     for (const objects of [[], [{ type: 'player', x: 50, y: 50 }]]) {
-        let done, saved = JSON.stringify({ Arena: { terrainType: 'forest' } }), fail = false;
-        const dialog = { style: { display: 'flex' } }, notices = [];
+        let saved = JSON.stringify({ Arena: { terrainType: 'forest' } }), fail = false;
+        const notices = [];
         const context = {
-            document: { getElementById: id => id === 'meSettingsClose'
-                ? { addEventListener: (_event, handler) => { done = handler; } } : dialog },
-            localStorage: { getItem: () => saved, setItem: (_key, value) => {
+            gameView: { mapSettings: true },
+            gameStorage: { getItem: () => saved, setItem: (_key, value) => {
                 if (fail) throw new Error('Storage full');
                 saved = value;
             } },
-            STORAGE_KEY: 'me_maps', MEG_VERSION: 1, nameInput: { value: 'Arena' },
+            STORAGE_KEY: 'me_maps', MEG_VERSION: 1, form: { name: 'Arena' },
             meObjects: objects, meTriggers: [], editorTerrain: 'snow', curWorldW: 900, curWorldH: 700,
             enemyMode: 'group', customWinMsg: '', customLoseMsg: '', showEditorToast: message => notices.push(message)
         };
-        vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
-        vm.runInNewContext(section(editor, "        document.getElementById('meSettingsClose')?.addEventListener", "        document.getElementById('meMapsBtn')"), context);
-        done();
+        loadMapStorage(context);
+        vm.runInNewContext(section(editor, '        function handleSettingsClose()', '        function handleSave()'), context);
+        context.handleSettingsClose();
         assert.equal(JSON.parse(saved).Arena.terrainType, 'snow');
         assert.deepEqual(JSON.parse(saved).Arena.objects, objects);
-        assert.equal(dialog.style.display, 'none');
-        context.editorTerrain = 'desert'; dialog.style.display = 'flex'; fail = true;
-        done();
+        assert.equal(context.gameView.mapSettings, false);
+        context.editorTerrain = 'desert'; context.gameView.mapSettings = true; fail = true;
+        context.handleSettingsClose();
         assert.equal(JSON.parse(saved).Arena.terrainType, 'snow');
-        assert.equal(dialog.style.display, 'flex');
-        assert.ok(notices.at(-1).includes('Не удалось'));
+        assert.equal(context.gameView.mapSettings, true);
+        assert.equal(notices.at(-1), 'Storage full');
     }
 });
 
@@ -699,47 +673,42 @@ test('playing a saved map uses its biome and messages without changing the draft
     let launched;
     const runtime = { map: { enemyMode: 'solo', terrainType: 'night', customWinMsg: 'Победа карты', customLoseMsg: 'Поражение карты',
             objects: [], worldW: 900, worldH: 700 }, mapsModal: { style: {} },
-        enemyMode: 'group', editorTerrain: 'snow', biomeSelect: { value: 'snow' }, customWinMsg: 'Старое сообщение', customLoseMsg: 'Старое поражение',
-        playBtn: {} };
+        enemyMode: 'group', editorTerrain: 'snow', form: { biome: 'snow' }, customWinMsg: 'Старое сообщение', customLoseMsg: 'Старое поражение',
+        gameView: {}, finishPendingEdits: () => true };
     loadTerrain(runtime);
     runtime.launchCustomMap = (_objects, _width, _height, biome, _triggers, settings) => { launched = [settings.customWinMsg, settings.customLoseMsg, biome]; return true; };
-    vm.runInNewContext(section(editor, '                playBtn.onclick = () => {', '                const delBtn ='), runtime);
-    runtime.playBtn.onclick();
+    vm.runInNewContext(section(editor, '    function playMap(', '    function deleteMap('), runtime);
+    runtime.playMap(runtime);
     assert.deepEqual(launched, ['Победа карты', 'Поражение карты', 'night']);
     assert.equal(runtime.editorTerrain, 'snow');
-    assert.equal(runtime.biomeSelect.value, 'snow');
+    assert.equal(runtime.form.biome, 'snow');
     assert.equal(runtime.customWinMsg, 'Старое сообщение');
     assert.equal(runtime.enemyMode, 'group');
 });
 
 test('changing a biome saves immediately before finishing the settings dialog', () => {
-    let change, saved;
-    const context = { biomeSelect: { value: 'rain', addEventListener: (_event, handler) => { change = handler; } },
-        document: { getElementById() { return context.biomeSelect; } }, nameInput: { value: 'Weather' },
+    let saved;
+    const context = { form: { biome: 'rain', name: 'Weather' },
         meObjects: [], meTriggers: [], editorTerrain: 'forest', STORAGE_KEY: 'me_maps', MEG_VERSION: 1,
         curWorldW: 900, curWorldH: 700, enemyMode: 'group', customWinMsg: [], customLoseMsg: [], render() {},
-        localStorage: { getItem: () => saved || null, setItem: (_key, value) => { saved = value; } }, showEditorToast() {} };
-    vm.runInNewContext(section(editor, '    function listMaps()', '    function validateMegData(data)'), context);
-    vm.runInNewContext(section(editor, "        biomeSelect = document.getElementById('meBiome');", "        editSelectionBtn = document.getElementById('meEditSelection');"), context);
-    change();
+        gameStorage: { getItem: () => saved || null, setItem: (_key, value) => { saved = value; } }, showEditorToast() {} };
+    loadMapStorage(context);
+    vm.runInNewContext(section(editor, "        function changeBiome()", "        const botTankTypes ="), context);
+    context.changeBiome();
     assert.equal(JSON.parse(saved).Weather.terrainType, 'rain');
 });
 
 test('result message cards keep multiline text inside one variant and remove variants independently', () => {
-    const elements = {};
-    const makeElement = () => ({ children: [], value: '', style: {},
-        replaceChildren() { this.children = []; }, appendChild(child) { this.children.push(child); },
-        append(...children) { this.children.push(...children); }, setAttribute() {},
-        addEventListener(type, handler) { this[type] = handler; } });
-    const context = { customWinMsg: ['First\nsecond line', 'Other victory'], customLoseMsg: ['Defeat'],
-        document: { getElementById: id => elements[id] ||= makeElement(), createElement: makeElement } };
+    let writes = 0;
+    const context = { gameView: {}, autoSave() { writes++; }, customWinMsg: ['First\nsecond line', 'Other victory'], customLoseMsg: ['Defeat'] };
     vm.runInNewContext(section(editor, '    function renderResultMessages()', '    function switchBotTriggerSlot('), context);
     context.renderResultMessages();
-    const first = elements.meWinMessages.children[0].children[1];
-    assert.equal(first.value, 'First\nsecond line');
-    first.value = 'Updated\nstill one'; first.input();
+    assert.equal(context.gameView.messages.Win[0], 'First\nsecond line');
+    context.changeMessage('Win', 0, 'Updated\nstill one');
+    context.changeMessage('Win', 0, 'Updated\nstill one');
+    assert.equal(writes, 1);
     assert.deepEqual(context.customWinMsg, ['Updated\nstill one', 'Other victory']);
-    elements.meWinMessages.children[1].children[2].onclick();
+    context.changeMessage('Win', 1, null);
     assert.deepEqual(context.customWinMsg, ['Updated\nstill one']);
     assert.deepEqual(context.customLoseMsg, ['Defeat']);
     loadMapRules(context);
@@ -760,17 +729,16 @@ test('bot labels contain only author supplied names and captions', () => {
 });
 
 test('creating a profile does not change the previous profile title', () => {
-    let saveHandler, created = false;
+    let created = false;
     const store = new Map([['playerTitle', 'original']]);
     const runtime = {
-        profileEditSave: { addEventListener: (_event, handler) => { saveHandler = handler; } },
         document: { getElementById: id => id === 'profileEditName' ? { value: 'Новый игрок' } : null },
-        localStorage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
+        gameStorage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
         _profileEditIdx: -1, _profileEditAvatar: '🎮', _profileEditTitleId: 'unlocked', _profileEditBackground: 'default',
         window: { createProfile: () => { created = true; } }, saveProgress() {}
     };
-    vm.runInNewContext(section(main, "if (profileEditSave) profileEditSave.addEventListener('click', () => {", '// Edit modal: Cancel'), runtime);
-    saveHandler();
+    vm.runInNewContext(section(main, 'function saveProfileEdit(', '\n}\n') + '\n}', runtime);
+    runtime.saveProfileEdit({ index: -1, name: 'Новый игрок', avatar: '🎮', background: 'default', title: 'unlocked' });
     assert.equal(created, true);
     assert.equal(store.get('playerTitle'), 'original');
 });
@@ -785,11 +753,7 @@ test('flawless victory has a reachable outcome and boss bonuses match displayed 
     outcome.enemies = [{ isBoss: true, phase: 2, hp: 2000 }];
     assert.equal(outcome.determineOutcomeType(false), 'overwhelm');
 
-    const element = () => ({ style: {}, textContent: '', innerHTML: '' });
-    const ui = { resultOverlay: element(), resultStatus: element(), resultModeLabel: element(),
-        resultEmblem: element(), resultHeadline: element(), resultMessage: element(),
-        resultReward: element(), resultEditor: null };
-    const game = { ...ui, window: { _customMapActive: false }, currentMode: 'bossfight',
+    const game = { gameView: {}, window: { _customMapActive: false }, currentMode: 'bossfight',
         gameState: 'win', lastResultState: null, coins: 300, tokens: 0, trophies: 0,
         tankType: 'normal', tank: { hp: 300 }, Math, console: { log() {}, error() {} },
         determineOutcomeType: () => 'crushing', describeMode: () => 'Босс',
@@ -799,15 +763,18 @@ test('flawless victory has a reachable outcome and boss bonuses match displayed 
     vm.runInNewContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), game);
     vm.runInNewContext(section(results, 'let immersionDeath = null;', '// Determine outcome type'), game);
     vm.runInNewContext(section(results, 'function syncResultOverlay(state = gameState)', 'window.syncResultOverlay = syncResultOverlay;'), game);
-    game.awardVictoryTokens('bossfight');
-    game.awardVictoryTrophies('bossfight');
+    const delta = require('../src/results.js').resultDeltas({
+        won: true, kind: 'crushing', rewards: { win: 40, bonus: 10 }, tokens: 100, bossBonus: 35
+    });
+    game.trophies += delta.total;
+    game.tokens += delta.tokens;
     game.syncResultOverlay('win');
     assert.equal(game.coins, 300);
     assert.equal(game.tokens, 135);
     assert.equal(game.trophies, 50);
-    assert.match(game.resultReward.textContent, /\+50 трофеев/);
-    assert.doesNotMatch(game.resultReward.textContent, /монет/);
-    assert.match(game.resultReward.textContent, /\+135 жетонов/);
+    assert.match(game.gameView.result.rewardText, /\+50 трофеев/);
+    assert.doesNotMatch(game.gameView.result.rewardText, /монет/);
+    assert.match(game.gameView.result.rewardText, /\+135 жетонов/);
     game.syncResultOverlay('win');
     assert.equal(game.tokens, 135);
     assert.equal(game.trophies, 50);
@@ -816,7 +783,7 @@ test('flawless victory has a reachable outcome and boss bonuses match displayed 
 test('immersion starts disabled and restores only an explicit saved opt-in', () => {
     const code = section(main, 'window.immersionEnabled =', 'window.deviceModeMobile =');
     for (const [saved, expected] of [[null, false], ['false', false], ['true', true]]) {
-        const context = { window: {}, localStorage: { getItem: key => { assert.equal(key, 'settingImmersion'); return saved; } } };
+        const context = { window: {}, gameStorage: { getItem: key => { assert.equal(key, 'settingImmersion'); return saved; } } };
         vm.runInNewContext(code, context);
         assert.equal(context.window.immersionEnabled, expected);
     }
@@ -826,23 +793,21 @@ test('immersive defeat finishes its blast before showing results and cannot leak
     let now = 0, saves = 0;
     const game = { window: { immersionEnabled: true, _customMapActive: true }, document: { hidden: false },
         performance: { now: () => now }, battleSessionId: 1, currentMode: 'custom', gameState: 'lose',
-        tank: { hp: 0, alive: false }, resultOverlay: { style: {} }, lastResultState: 'playing',
-        resultStatus: null, resultModeLabel: null, resultEmblem: null, resultHeadline: null,
-        resultMessage: null, resultReward: null, resultEditor: null,
+        tank: { hp: 0, alive: false }, gameView: {}, lastResultState: 'playing', describeMode: () => 'Своя карта',
         console: { log() {}, error() {} }, determineOutcomeType: () => 'normal', saveProgress: () => saves++ };
     vm.runInNewContext(section(main, 'const VICTORY_TOKEN_REWARDS =', 'let gems ='), game);
     vm.runInNewContext(section(results, 'let immersionDeath = null;', '// Determine outcome type'), game);
     vm.runInNewContext(section(results, 'function syncResultOverlay(state = gameState)', 'window.syncResultOverlay = syncResultOverlay;'), game);
     game.syncResultOverlay('lose');
-    assert.equal(game.resultOverlay.style.display, 'none');
+    assert.equal(game.gameView.result, null);
     assert.equal(saves, 0);
     for (let frame = 1; frame < 20; frame++) { now = frame * 50; game.advanceImmersionDeath(now); game.syncResultOverlay('lose'); }
-    assert.equal(game.resultOverlay.style.display, 'none');
+    assert.equal(game.gameView.result, null);
     now = 1000; game.advanceImmersionDeath(now); game.syncResultOverlay('lose');
-    assert.equal(game.resultOverlay.style.display, 'flex');
-    assert.equal(saves, 1);
+    assert.equal(game.gameView.result.isWin, false);
+    assert.equal(saves, 0);
     game.syncResultOverlay('lose');
-    assert.equal(saves, 1);
+    assert.equal(saves, 0);
     game.battleSessionId++; game.lastResultState = 'playing';
     game.syncResultOverlay('lose');
     game.document.hidden = true; now += 10000;
@@ -853,8 +818,8 @@ test('immersive defeat finishes its blast before showing results and cannot leak
     game.syncResultOverlay('playing');
     game.window.immersionEnabled = false; game.gameState = 'lose';
     game.syncResultOverlay('lose');
-    assert.equal(game.resultOverlay.style.display, 'flex');
-    assert.equal(saves, 2, 'disabled immersion shows the result immediately');
+    assert.equal(game.gameView.result.isWin, false);
+    assert.equal(saves, 0, 'presentation never writes');
 });
 
 test('replaced chromatic reward stops its canvas animation', () => {
@@ -868,7 +833,7 @@ test('replaced chromatic reward stops its canvas animation', () => {
             createElement: type => type === 'canvas'
                 ? (rewardCanvas = { style: {}, isConnected: true, getContext: () => ({ clearRect() {}, fillRect() { draws++; } }) })
                 : { style: {}, classList: {}, appendChild() {} } },
-        window: { tankDescriptions: { time: { name: 'Время', rarity: 'Хроматическая' } } },
+        gameView: {}, window: { tankDescriptions: { time: { name: 'Время', rarity: 'Хроматическая' } } },
         requestAnimationFrame: callback => { frames.set(++nextId, callback); return nextId; },
         cancelAnimationFrame: id => { cancelled.push(id); frames.delete(id); },
         drawTankOn() {}, setTimeout() {}, Date, Math
@@ -906,4 +871,55 @@ test('editor places one-cell barrels and keeps cell placement and erasing consis
     context.activeTool = 'erase';
     context.placeAt(1, 1);
     assert.equal(context.meObjects.length, 2, 'erasing the cell must remove its barrel');
+});
+
+
+test('reading the editor summary before first touch open does not reserve an existing map', () => {
+    const context = {
+        STORAGE_KEY: 'me_maps', form: { name: '' }, window: { deviceModeMobile: true },
+        gameStorage: { getItem: () => '{"my_map":{"objects":[]}}' },
+        gameView: {}, closeBotSettings() {}, removeNeutralMapData: map => map,
+        isDrawing: false, isPanning: false, selectionStart: null
+    };
+    loadMapStorage(context);
+    vm.runInNewContext(section(editor, '    function openEditor()', '    function closeEditor()') +
+        section(editor, '    function openMapsModal()', '    function editMap('), context);
+    assert.equal(context.mapKey(), 'my_map');
+    context.openEditor();
+    assert.equal(context.form.name, 'my_map_2');
+    assert.equal(context.gameView.mapList[0].name, 'my_map');
+});
+
+test('editor keeps one key across a rename, conflict, undo and interrupted stroke', () => {
+    let writes = 0;
+    let bytes = JSON.stringify({ Taken: { objects: [] } });
+    const context = {
+        STORAGE_KEY: 'me_maps', MEG_VERSION: 1, form: { name: 'Arena' },
+        gameStorage: { getItem: () => bytes, setItem(_, value) { bytes = value; writes++; } },
+        meObjects: [], meTriggers: [], undoStack: [], editorTerrain: 'forest',
+        curWorldW: 900, curWorldH: 700, enemyMode: 'group', customWinMsg: [], customLoseMsg: [],
+        canvasWrap: null, showEditorToast() {}, updateHUD() {}, render() {}
+    };
+    loadMapStorage(context);
+    vm.runInNewContext(section(editor, '    function pushUndo(', '    function updateHUD()'), context);
+    vm.runInNewContext(section(editor, '    function onMouseUp()', '    function onWheel('), context);
+    context.pushUndo();
+    context.meObjects.push({ type: 'wall' });
+    context.isDrawing = true;
+    context.onMouseUp();
+    context.onMouseUp();
+    assert.equal(writes, 1);
+    context.form.name = '__proto__';
+    assert.equal(context.renameMap(), true);
+    for (const invalid of ['Taken', '  ', 'a'.repeat(33)]) {
+        context.form.name = invalid;
+        assert.equal(context.renameMap(), false);
+        assert.equal(context.form.name, '__proto__');
+    }
+    context.undo();
+    assert.equal(writes, 3);
+    const maps = JSON.parse(bytes);
+    assert.deepEqual(Object.keys(maps), ['Taken', '__proto__']);
+    assert.equal(maps.__proto__.name, '__proto__');
+    assert.deepEqual(maps.__proto__.objects, []);
 });

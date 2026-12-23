@@ -9445,7 +9445,6 @@ function renderGameFrame() {
     ctx.globalAlpha = 1;
 
     // AI Debug
-    if (typeof SHOW_AI_DEBUG !== 'undefined' && SHOW_AI_DEBUG && typeof drawDebugLines === 'function') drawDebugLines();
 
     // 4. Враги
     allies.forEach(a => {
@@ -10575,134 +10574,44 @@ function renderGameFrame() {
     updateCoinDisplay();
 }
 
-let drawLoopStarted = false;
-function draw() {
-    if (drawLoopStarted) return;
-    drawLoopStarted = true;
-    renderGameFrame();
-}
-
-// Ensure global access
-window.draw = draw;
-window.renderActiveGameFrame = () => { if (drawLoopStarted) renderGameFrame(); };
+window.renderActiveGameFrame = renderGameFrame;
 
 // ─── Upgrade costs per level (1→2→3) ─────────────────────────────────────────
 const UPGRADE_COSTS = [150, 350, 500]; // cost to reach level 1, 2, 3 (in parts)
 const UPGRADE_MAX  = 3;
 
-// Render the upgrade panel inside #tankDetailUpgrades for a given tankType
-function renderTankUpgradesUI(tt) {
-    const el = document.getElementById('tankDetailUpgrades');
-    if (!el) return;
+function buyVehicleUpgrade(row) {
+    const detail = gameView.detail;
+    if (gameSession.blocked || !detail?.stats.includes(row) || !detail.owned) return;
+    const type = detail.type;
+    const { stat, level, cost } = row;
+    if (getTankUpgrade(type, stat) !== level || !cost || parts < cost) return;
+    parts -= cost;
+    gameStorage.setItem('tankParts', parts);
+    tankUpgrades[type] ??= {};
+    tankUpgrades[type][stat] = level + 1;
+    saveTankUpgrades();
+    updateCoinDisplay();
+    setTankHP(type);
+    setTankSpeed(type);
+    showTankDetail(type);
+}
 
-    // Check if player owns this tank
-    const isOwned = (typeof unlockedTanks !== 'undefined') && unlockedTanks.includes(tt);
+function selectVehicleForm(tab) {
+    if (gameView.detail?.type !== 'myasnoy' || gameView.detail.tab === tab) return;
+    window._myasnoyDetailTab = tab;
+    showTankDetail('myasnoy');
+}
 
-    const getLvl  = (stat) => (typeof getTankUpgrade === 'function') ? getTankUpgrade(tt, stat) : 0;
-    const canAfford = (cost) => isOwned && (typeof parts !== 'undefined') && parts >= cost;
-
-    const dmgBonusTxts = ['', '+10%', '+30%', '+60%'];
-    const statDefs = [
-        { stat: 'hp',  icon: '', label: 'HP',  bonusFn: (lvl) => `+${lvl*50} HP` },
-        { stat: 'dmg', icon: '', label: 'Урон', bonusFn: (lvl) => dmgBonusTxts[lvl] || '' },
-        { stat: 'spd', icon: '', label: 'Скорость', bonusFn: (lvl) => {
-            const incs = [0.2,0.2,0.3];
-            let s = 0;
-            for (let i = 0; i < lvl; i++) s += (incs[i] || 0);
-            return `+${s.toFixed(1)}`;
-        } },
-    ];
-    // mechDiy and mechShield get an additional max energy upgrade
-    if (tt === 'mechDiy' || tt === 'mechShield') {
-        statDefs.push({ stat: 'energy', icon: '', label: 'Энергия', bonusFn: (lvl) => lvl > 0 ? `+${lvl*20} макс.` : '' });
-    }
-
-    let html = `<div style="font-size:11px; font-weight:bold; color:#f1c40f; margin-bottom:5px;">🔧 Улучшения</div>`;
-    if (!isOwned) {
-        el.innerHTML = html + `<div style="font-size:11px; color:#888; padding:4px 0;">🔒 Разблокируй танк, чтобы улучшать характеристики</div>`;
+function showTankDetail(tankType) {
+    if (gameView.screen !== '/collection/' + tankType) {
+        document.dispatchEvent(new CustomEvent('vehicle-request', { detail: tankType }));
         return;
     }
-    html += `<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px;">`;
-
-    for (const def of statDefs) {
-        const lvl  = getLvl(def.stat);
-        const dots = '●'.repeat(lvl) + '○'.repeat(UPGRADE_MAX - lvl);
-        const bonusTxt = def.bonusFn(lvl);
-        const nextCost = lvl < UPGRADE_MAX ? UPGRADE_COSTS[lvl] : null;
-        const affordable = nextCost !== null && canAfford(nextCost);
-        const btnHtml = nextCost !== null
-            ? `<button class="upgrade-btn" data-type="${tt}" data-stat="${def.stat}" data-cost="${nextCost}"
-                  style="display:inline-block; min-width:48px; margin-top:4px; padding:2px 4px; font-size:10px; border:1px solid ${affordable ? '#3498db' : '#555'}; border-radius:4px; background:${affordable ? 'rgba(52,152,219,0.25)' : 'rgba(80,80,80,0.2)'}; color:${affordable ? '#fff' : '#777'}; cursor:${affordable ? 'pointer' : 'not-allowed'};"
-                  ${affordable ? '' : 'disabled'}>Ур.${lvl+1} · ${nextCost}🔧</button>`
-            : `<div style="text-align:center; font-size:10px; color:#f1c40f; margin-top:3px;">MAX ✓</div>`;
-        html += `<div style="background:rgba(0,0,0,0.3); border-radius:6px; padding:5px 6px; text-align:center;">
-            <div style="font-size:13px;">${def.icon} <span style="font-size:11px; color:#ccc;">${def.label}</span></div>
-            <div style="letter-spacing:1px; font-size:12px; margin:2px 0;">${dots}</div>
-            <div style="font-size:10px; color:#aaa; height:13px;">${bonusTxt}</div>
-            ${btnHtml}
-        </div>`;
-    }
-
-    html += `</div>`;
-    el.innerHTML = html;
-
-    // Attach buy-button listeners
-    el.querySelectorAll('.upgrade-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const type = btn.dataset.type;
-            const stat = btn.dataset.stat;
-            const cost = parseInt(btn.dataset.cost);
-            if (typeof parts === 'undefined' || parts < cost) return;
-            if (window._isProfileSwitching) return;
-            // Deduct parts
-            parts -= cost;
-            localStorage.setItem('tankParts', parts);
-            // Store upgrade
-            if (!tankUpgrades[type]) tankUpgrades[type] = {};
-            tankUpgrades[type][stat] = (tankUpgrades[type][stat] || 0) + 1;
-            saveTankUpgrades();
-            if (typeof updateCoinDisplay === 'function') updateCoinDisplay();
-            // Always re-apply HP and speed immediately (in case player buys mid-session)
-            if (typeof setTankHP    === 'function') setTankHP(type);
-            if (typeof setTankSpeed === 'function') setTankSpeed(type);
-            // If energy upgrade bought for a mech and it's active, reset energy to full
-            if (stat === 'energy' && (type === 'mechDiy' || type === 'mechShield') && typeof tank !== 'undefined' && tank.tankType === type) {
-                const upLvl = (typeof getTankUpgrade === 'function') ? getTankUpgrade(type, 'energy') : 0;
-                if (type === 'mechDiy') {
-                    tank.mechMaxEnergy = 110 + upLvl * 20;
-                    tank.mechEnergy = tank.mechMaxEnergy;
-                } else if (type === 'mechShield') {
-                    tank.mechMaxEnergy = 130 + upLvl * 20;
-                    tank.mechEnergy = tank.mechMaxEnergy;
-                }
-            }
-            // Refresh both panels
-            showTankDetail(type);
-        });
-    });
-}
-// ─────────────────────────────────────────────────────────────────────────────
-// getRankInfo and TANK_RANKS are defined in src/rank.js
-
-// Function to show tank detail modal
-function showTankDetail(tankType) {
     if (typeof window.setCurrentTankDetail === 'function') window.setCurrentTankDetail(tankType);
     const modal = document.getElementById('tankDetailModal');
-    const modalBox = modal ? modal.querySelector('.modal-box') : null;
-    const title = document.getElementById('tankDetailTitle');
-    const rarity = document.getElementById('tankDetailRarity');
-    const tabsEl = document.getElementById('tankDetailTabs');
     const canvas = document.getElementById('tankDetailCanvas');
-    const description = document.getElementById('tankDetailDescription');
-    const statsEl = document.getElementById('tankDetailStats');
-    const upgradesEl = document.getElementById('tankDetailUpgrades');
-    const rankEl = document.getElementById('tankDetailRank');
     const ctx = canvas.getContext('2d');
-
-    // Reference to the modal primary action button (style updated elsewhere)
-    const tankDetailSelectBtn = document.getElementById('tankDetailSelect');
-    const tankDetailTryBtn = document.getElementById('tankDetailTry');
-
     // Resolve unit description — mechs use their own data, tanks use tankDescriptions
     const unitDesc = (window.isMech && window.isMech(tankType))
         ? (window.mechDescriptions && window.mechDescriptions[tankType])
@@ -10748,60 +10657,7 @@ function showTankDetail(tankType) {
     } : null;
     const myasnoyForm = myasnoyForms ? (myasnoyForms[myasnoyTabKey] || myasnoyForms.base) : null;
     const roundMyasnoyDisplayHp = (value) => Math.max(10, Math.round((value || 0) / 10) * 10);
-    const useCompactCard = false;
-    const infoRow = canvas.parentElement;
-    const infoSide = description ? description.parentElement : null;
-    const actionsRow = tankDetailTryBtn ? tankDetailTryBtn.parentElement : null;
-
-    canvas.width = useCompactCard ? 240 : 200;
-    canvas.height = useCompactCard ? 240 : 200;
-    canvas.style.width = useCompactCard ? '240px' : '200px';
-    canvas.style.height = useCompactCard ? '240px' : '200px';
-    canvas.style.border = useCompactCard ? '2px solid #ff5a1f' : '2px solid #444';
-    canvas.style.boxShadow = useCompactCard ? '0 0 22px rgba(255,90,31,0.28)' : 'none';
-    canvas.style.background = useCompactCard ? 'radial-gradient(circle at 50% 35%, rgba(90,18,18,0.55), rgba(20,0,0,0.92))' : '';
-    if (infoRow) {
-        infoRow.style.justifyContent = useCompactCard ? 'center' : 'space-between';
-        infoRow.style.alignItems = useCompactCard ? 'center' : 'flex-start';
-        infoRow.style.marginBottom = useCompactCard ? '18px' : '14px';
-        infoRow.style.gap = useCompactCard ? '0px' : '16px';
-    }
-    if (infoSide) infoSide.style.display = useCompactCard ? 'none' : 'flex';
-    if (description) description.style.display = useCompactCard ? 'none' : 'block';
-    if (tabsEl) {
-        tabsEl.style.display = useCompactCard || !isMyasnoyDetail ? 'none' : 'flex';
-        if (useCompactCard || !isMyasnoyDetail) tabsEl.innerHTML = '';
-    }
-    if (statsEl) {
-        statsEl.style.display = useCompactCard ? 'none' : 'block';
-        if (useCompactCard) statsEl.innerHTML = '';
-    }
-    if (upgradesEl) {
-        upgradesEl.style.display = useCompactCard ? 'none' : 'block';
-        if (useCompactCard) upgradesEl.innerHTML = '';
-    }
-    if (rankEl) rankEl.style.display = useCompactCard ? 'none' : 'flex';
-    if (modalBox) {
-        modalBox.style.maxWidth = useCompactCard ? '430px' : '';
-        modalBox.style.width = useCompactCard ? 'min(430px, 92vw)' : '';
-        modalBox.style.background = useCompactCard ? 'linear-gradient(180deg, rgba(40,8,8,0.98), rgba(16,0,0,0.98))' : '';
-        modalBox.style.border = useCompactCard ? '2px solid #ff5a1f' : '';
-        modalBox.style.boxShadow = useCompactCard ? '0 0 32px rgba(255,90,31,0.2)' : '';
-    }
-    title.style.marginBottom = useCompactCard ? '8px' : '';
-    title.style.letterSpacing = useCompactCard ? '0.04em' : '';
-    rarity.style.margin = useCompactCard ? '0 0 14px 0' : '';
-    if (actionsRow) {
-        actionsRow.style.display = useCompactCard ? 'grid' : 'flex';
-        actionsRow.style.gridTemplateColumns = useCompactCard ? '1fr 1fr' : '';
-        actionsRow.style.gap = useCompactCard ? '10px' : '14px';
-        actionsRow.style.alignItems = 'stretch';
-    }
-    if (tankDetailTryBtn) tankDetailTryBtn.style.width = useCompactCard ? '100%' : '';
-    if (tankDetailSelectBtn) tankDetailSelectBtn.style.width = useCompactCard ? '100%' : '';
-
-    // Set title, rarity and description
-    title.textContent = unitDesc.name;
+    canvas.width = canvas.height = 200;
     const rarityText = "Редкость: " + unitDesc.rarity;
     let rarityColor = '#f1c40f'; // default yellow
     let glowStyle = '';
@@ -10826,279 +10682,114 @@ function showTankDetail(tankType) {
         rarityColor = '#ff4400';
         glowStyle = 'text-shadow: 0 0 12px #ff4400, 0 0 24px #ff6600, 0 0 36px #ff4400;';
     }
-    rarity.innerHTML = `<span style="color:${rarityColor}; ${glowStyle}">${rarityText}</span>`;
-    description.textContent = myasnoyForm ? myasnoyForm.description : unitDesc.description;
-
-    if (tabsEl) {
-        if (isMyasnoyDetail && !useCompactCard) {
-            const _myasnoyTabDefs = [
-                ['base', 'Начальная'],
-                ['body', 'Форма бота'],
-                ['eye', 'Глаз']
-            ];
-            tabsEl.innerHTML = _myasnoyTabDefs.map(([_key, _label]) => {
-                const _active = _key === myasnoyTabKey;
-                return `<button type="button" data-myasnoy-tab="${_key}" style="padding:7px 12px; border-radius:999px; border:1px solid ${_active ? '#ff7a44' : 'rgba(255,120,90,0.28)'}; background:${_active ? 'linear-gradient(135deg, rgba(122,0,0,0.92), rgba(196,42,24,0.88))' : 'rgba(50,8,8,0.52)'}; color:${_active ? '#fff4ef' : '#d8b3ad'}; font-size:12px; font-weight:${_active ? '700' : '600'}; letter-spacing:0.02em; cursor:pointer; box-shadow:${_active ? '0 0 12px rgba(255,90,50,0.18)' : 'none'};">${_label}</button>`;
-            }).join('');
-            tabsEl.querySelectorAll('[data-myasnoy-tab]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const nextTab = btn.getAttribute('data-myasnoy-tab') || 'base';
-                    if (nextTab === myasnoyTabKey) return;
-                    window._myasnoyDetailTab = nextTab;
-                    showTankDetail('myasnoy');
-                });
-            });
-        } else {
-            tabsEl.innerHTML = '';
-        }
-    }
-
-    // The vehicle road tracks its own trophy record and earned rewards.
-    if (rankEl) {
-        const count = typeof getTankTrophies === 'function' ? getTankTrophies(tankType) : 0;
-        const next = [1000, 2500, 5000, 10000].find(value => value > count);
-        rankEl.style.cursor = 'pointer';
-        rankEl.title = 'Открыть дорогу мастерства';
-        rankEl.innerHTML = `<div style="font-weight:bold;color:#f1c40f;">Дорога мастерства</div><div style="font-size:12px;color:#ddd;">${count} / ${next || 10000} 🏆</div>`;
-        rankEl.onclick = () => { if (typeof showRankModal === 'function') showRankModal(tankType); };
-        if (useCompactCard) rankEl.style.display = 'none';
-    }
-
-    // Trio badge
-    const trioEl = document.getElementById('tankDetailTrio');
-    if (trioEl) {
-        if (useCompactCard) {
-            trioEl.style.display = 'none';
-        } else {
-            const trio = tankTrios[tankType];
-            if (trio) {
-                const c = trio.color;
-                // Build member chips: emoji + short name, highlight current tank, gray out locked tanks
-                const chips = trio.members.map(([mType, mIcon]) => {
-                    const mName = (tankDescriptions[mType] || window.mechDescriptions?.[mType])?.name || mType;
-                    const isActive = mType === tankType;
-                    const isUnlocked = unlockedTanks && unlockedTanks.includes(mType);
-                    let bgColor, borderColor, textColor, fontWeight, opacity;
-                    if (isActive) {
-                        bgColor = c + '55';
-                        borderColor = c;
-                        textColor = '#fff';
-                        fontWeight = '800';
-                        opacity = '1';
-                    } else if (isUnlocked) {
-                        bgColor = c + '22';
-                        borderColor = c;
-                        textColor = '#fff';
-                        fontWeight = '600';
-                        opacity = '1';
-                    } else {
-                        bgColor = 'rgba(100,100,100,0.15)';
-                        borderColor = 'rgba(150,150,150,0.3)';
-                        textColor = '#888';
-                        fontWeight = 'normal';
-                        opacity = '0.5';
-                    }
-                    return `<span style="
-                        display:inline-flex; align-items:center; gap:4px;
-                        background:${bgColor};
-                        border:1px solid ${borderColor};
-                        border-radius:20px; padding:3px 9px 3px 7px;
-                        font-size:12px; color:${textColor};
-                        font-weight:${fontWeight};
-                        opacity:${opacity};
-                    ">${mIcon} ${mName}</span>`;
-                }).join('');
-                trioEl.style.display = 'block';
-                trioEl.innerHTML = `
-                    <div style="
-                        background: linear-gradient(135deg, ${c}18, ${c}08);
-                        border: 1px solid ${c}55;
-                        border-left: 3px solid ${c};
-                        border-radius: 8px;
-                        padding: 8px 12px;
-                        display: flex;
-                        align-items: center;
-                        gap: 10px;
-                    ">
-                        <span style="font-size:24px; line-height:1; flex-shrink:0;">${trio.icon}</span>
-                        <div style="display:flex; flex-direction:column; gap:5px;">
-                            <div style="font-size:12px; font-weight:bold; color:${c}; letter-spacing:0.8px; text-transform:uppercase;">${trio.name}</div>
-                            <div style="display:flex; flex-wrap:wrap; gap:5px;">${chips}</div>
-                        </div>
-                    </div>`;
+    const count = getTankTrophies(tankType);
+    const next = [1000, 2500, 5000, 10000].find(value => value > count) || 10000;
+    const trio = tankTrios[tankType];
+    let members = [];
+    if (trio) {
+        const c = trio.color;
+        // Build member chips: emoji + short name, highlight current tank, gray out locked tanks
+        members = trio.members.map(([mType, mIcon]) => {
+            const mName = (tankDescriptions[mType] || window.mechDescriptions?.[mType])?.name || mType;
+            const isActive = mType === tankType;
+            const isUnlocked = unlockedTanks && unlockedTanks.includes(mType);
+            let bgColor, borderColor, textColor, fontWeight, opacity;
+            if (isActive) {
+                bgColor = c + '55';
+                borderColor = c;
+                textColor = '#fff';
+                fontWeight = '800';
+                opacity = '1';
+            } else if (isUnlocked) {
+                bgColor = c + '22';
+                borderColor = c;
+                textColor = '#fff';
+                fontWeight = '600';
+                opacity = '1';
             } else {
-                trioEl.style.display = 'none';
+                bgColor = 'rgba(100,100,100,0.15)';
+                borderColor = 'rgba(150,150,150,0.3)';
+                textColor = '#888';
+                fontWeight = 'normal';
+                opacity = '0.5';
             }
-        }
-    }
-
-    // Fill stats block (with inline upgrade buttons)
-    if (statsEl) {
-        if (useCompactCard) {
-            statsEl.innerHTML = '';
-        } else {
-        const hpBase = (typeof tankMaxHpByType !== 'undefined' && tankMaxHpByType[tankType]) || window.mechMaxHpByType?.[tankType] || 300;
-        const defaultSpdBase = (typeof tankMaxSpeedByType !== 'undefined' && tankMaxSpeedByType[tankType]) || window.mechMaxSpeedByType?.[tankType] || 3.2;
-        const hpLvl   = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'hp')  : 0;
-        const spdLvl  = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'spd') : 0;
-        const dmgLvl  = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'dmg') : 0;
-        const hp  = myasnoyForm
-            ? roundMyasnoyDisplayHp((hpBase + hpLvl * 50) * myasnoyForm.hpMultiplier)
-            : hpBase + hpLvl * 50;
-        // per-type maximum (base + full upgrades)
-        const hpMaxPossible = myasnoyForm
-            ? roundMyasnoyDisplayHp(((tankMaxHpByType[tankType] || window.mechMaxHpByType?.[tankType] || 300) + (UPGRADE_MAX * 50)) * myasnoyForm.hpMultiplier)
-            : (tankMaxHpByType[tankType] || window.mechMaxHpByType?.[tankType] || 300) + (UPGRADE_MAX * 50);
-        const hpStars  = Math.min(10, Math.round((hp / hpMaxPossible) * 10));
-        // speed current and per-type max
-        let spdBonus = 0;
-        if (typeof getTankSpeedBonus === 'function') {
-            spdBonus = getTankSpeedBonus(tankType);
-        } else {
-            const _incs = [0.2, 0.2, 0.3];
-            for (let _i = 0; _i < spdLvl; _i++) spdBonus += (_incs[_i] || 0);
-        }
-        const spdBase = myasnoyForm ? myasnoyForm.speedBase : defaultSpdBase;
-        const spd = parseFloat((spdBase + spdBonus).toFixed(1));
-        const spdMaxPossible = spdBase + (typeof SPEED_INCREMENTS !== 'undefined' ? SPEED_INCREMENTS.reduce((a,b)=>a+b,0) : 0.7);
-        const spdStars = Math.min(10, Math.round((spd / spdMaxPossible) * 10));
-        const bar = (val, max = 10) => {
-            const filled = Math.min(val, max);
-            return '█'.repeat(filled) + '░'.repeat(max - filled);
-        };
-        const tankDamageByType = {
-            normal: 100, ice: 100, fire: 1, buratino: 300, toxic: 44 / 60,
-            plasma: 350, musical: 200, waterjet: 1.5, illuminat: 75 / 60,
-            mirror: 100, egyptian: 100, time: 100, machinegun: MACHINEGUN_BULLET_DAMAGE, buckshot: BUCKSHOT_PELLET_DAMAGE, imitator: 100, electric: 150, burovoy: 40, robot: 65, medical: 75, mine: 150, roman: 125, pyro: 70, spartan: 80, air: 80, myasnoy: 2, ai: 80
-        };
-        const dmgRaw = myasnoyForm ? myasnoyForm.damageBase : (tankDamageByType[tankType] || window.mechDamageByType?.[tankType] || 100);
-        // Use multiplier table if present, compute raw (float) boosted damage
-        const dmgMultAtLvl = (typeof DMG_MULT_TABLE !== 'undefined') ? DMG_MULT_TABLE[dmgLvl] : (1 + dmgLvl*0.1);
-        const dmgMultMax = (typeof DMG_MULT_TABLE !== 'undefined') ? DMG_MULT_TABLE[UPGRADE_MAX] : 1.6;
-        const dmgBoostedRaw = dmgRaw * dmgMultAtLvl; // float value (not rounded) used for relative calculations
-        const dmgMaxPossible = dmgRaw * dmgMultMax;
-
-        // Show continuous damage per second and flame damage per particle.
-        let displayDmgBoosted = tankType === 'fire' ? dmgBoostedRaw.toFixed(2) : Math.round(dmgBoostedRaw);
-        let displayDmgMaxPossible = dmgMaxPossible;
-        let displayDmgNote  = myasnoyForm ? myasnoyForm.damageNote : ({ buckshot: ' ×5', waterjet: '/тик', illuminat: '/тик', machinegun: '/пул.', mechDiy: '×3', fire: '/част.', burovoy: '/сек', myasnoy: '/сосуд' }[tankType] || '');
-        // Квант: show main bullet + all 3 morph variants
-        let displayDmgExtra = '';
-        if (tankType === 'kvant') {
-            const _kvantMainDmg = Math.round(100 * dmgMultAtLvl);
-            displayDmgBoosted = `${_kvantMainDmg}`;
-        }
-
-        if (tankType === 'waterjet' || tankType === 'illuminat' || tankType === 'toxic') {
-            // convert tick-based damage to per-second for display (60 ticks = 1s)
-            displayDmgBoosted = Math.round(dmgBoostedRaw * 60);
-            displayDmgMaxPossible = dmgMaxPossible * 60;
-            displayDmgNote = '/сек';
-        } else if (tankType === 'myasnoy') {
-            if (myasnoyForm && myasnoyForm.fractionalDamage) {
-                displayDmgBoosted = parseFloat(dmgBoostedRaw.toFixed(1));
-                displayDmgMaxPossible = parseFloat(dmgMaxPossible.toFixed(1));
-            } else {
-                displayDmgBoosted = Math.round(dmgBoostedRaw);
-                displayDmgMaxPossible = Math.round(dmgMaxPossible);
-            }
-        }
-        const dmgStars = Math.min(10, Math.round((dmgBoostedRaw / Math.max(1, dmgMaxPossible)) * 10));
-
-        // Ownership and helper to generate compact inline button HTML
-        const isOwned = (typeof unlockedTanks !== 'undefined') && unlockedTanks.includes(tankType);
-        const getLvl  = (stat) => (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, stat) : 0;
-        // Near number: MAX or lock symbol shown right after the value
-        const makeNear = (stat) => {
-            const lvl = getLvl(stat);
-            if (!isOwned) return `<span style="font-size:12px; opacity:0.6; margin-left:6px;">🔒</span>`;
-            if (lvl >= UPGRADE_MAX) return `<span style="font-size:11px; color:#f1c40f; font-weight:bold; margin-left:8px;">MAX</span>`;
-            return '';
-        };
-        // Right side: upgrade button only (or nothing if MAX/locked)
-        const makeFar = (stat) => {
-            const lvl = getLvl(stat);
-            if (!isOwned || lvl >= UPGRADE_MAX) return '';
-            const nextCost = UPGRADE_COSTS[lvl];
-            const affordable = (typeof parts !== 'undefined') && parts >= nextCost;
-            return `<button class="upgrade-btn" data-type="${tankType}" data-stat="${stat}" data-cost="${nextCost}" ${affordable ? '' : 'disabled'} style="display:inline-block; min-width:48px; padding:2px 4px; font-size:10px; border-radius:4px; background:${affordable ? 'rgba(52,152,219,0.25)' : 'rgba(80,80,80,0.18)'}; border:1px solid ${affordable ? '#3498db' : '#555'}; color:${affordable ? '#fff' : '#888'};">Ур.${lvl+1} · ${nextCost}🔧</button>`;
-        };
-
-        const cssBar = (pct, color) => `<div style="width:90px;height:8px;background:#333;border-radius:4px;overflow:hidden;display:inline-block;vertical-align:middle;flex-shrink:0;"><div style="width:${Math.round(pct)}%;height:100%;background:${color};border-radius:4px;"></div></div>`;
-        const hpPct  = Math.round((hp / hpMaxPossible) * 100);
-        // Use raw float values for bar so it reaches 100% at max upgrade
-        const dmgPct = Math.round((dmgBoostedRaw / Math.max(1, dmgMaxPossible)) * 100);
-        const spdPct = Math.round((spd / spdMaxPossible) * 100);
-
-        statsEl.innerHTML = `
-            <div style="display:flex; flex-direction:column; gap:9px; font-size:13px;">
-                <div style="display:flex; align-items:center;">
-                    <div style="width:80px; font-weight:bold; flex-shrink:0;">HP</div>
-                    ${cssBar(hpPct, '#e74c3c')}
-                    <div style="margin-left:4px; flex-shrink:0; font-variant-numeric:tabular-nums;">${hp}</div>
-                    ${makeNear('hp')}
-                    <div style="flex:1;"></div>
-                    <div style="flex-shrink:0;">${makeFar('hp')}</div>
-                </div>
-                <div style="display:flex; align-items:center;">
-                    <div style="width:80px; font-weight:bold; flex-shrink:0;">Урон</div>
-                    ${cssBar(dmgPct, '#A0522D')}
-                    <div style="margin-left:4px; flex-shrink:0; font-variant-numeric:tabular-nums;">${displayDmgBoosted}${displayDmgNote}</div>
-                    ${displayDmgExtra || ''}
-                    ${makeNear('dmg')}
-                    <div style="flex:1;"></div>
-                    <div style="flex-shrink:0;">${makeFar('dmg')}</div>
-                </div>
-                <div style="display:flex; align-items:center;">
-                    <div style="width:80px; font-weight:bold; flex-shrink:0;">Скорость</div>
-                    ${cssBar(spdPct, '#2ecc71')}
-                    <div style="margin-left:4px; flex-shrink:0; font-variant-numeric:tabular-nums;">${spd.toFixed(1)}</div>
-                    ${makeNear('spd')}
-                    <div style="flex:1;"></div>
-                    <div style="flex-shrink:0;">${makeFar('spd')}</div>
-                </div>
-                ${(tankType === 'mechDiy' || tankType === 'mechShield' || tankType === 'mechRocket') ? (() => {
-                    const _eBase = tankType === 'mechShield' ? 130 : (tankType === 'mechRocket' ? 150 : 110);
-                    const energyLvl = getLvl('energy');
-                    const maxE = _eBase + energyLvl * 20;
-                    const maxEPossible = _eBase + UPGRADE_MAX * 20;
-                    const ePct = Math.round((maxE / maxEPossible) * 100);
-                    return `<div style="display:flex; align-items:center;">
-                        <div style="width:80px; font-weight:bold; flex-shrink:0;">Энергия</div>
-                        ${cssBar(ePct, '#3498db')}
-                        <div style="margin-left:4px; flex-shrink:0; font-variant-numeric:tabular-nums;">${maxE}</div>
-                        ${makeNear('energy')}
-                        <div style="flex:1;"></div>
-                        <div style="flex-shrink:0;">${makeFar('energy')}</div>
-                    </div>`;
-                })() : ''}
-            </div>`;
-
-        // Attach buy-button listeners inside statsEl
-        statsEl.querySelectorAll('.upgrade-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const type = btn.dataset.type;
-                const stat = btn.dataset.stat;
-                const cost = parseInt(btn.dataset.cost) || 0;
-                if (typeof parts === 'undefined' || parts < cost) return;
-                if (window._isProfileSwitching) return;
-                // Deduct parts
-                parts -= cost;
-                localStorage.setItem('tankParts', parts);
-                // Store upgrade
-                if (!tankUpgrades[type]) tankUpgrades[type] = {};
-                tankUpgrades[type][stat] = (tankUpgrades[type][stat] || 0) + 1;
-                saveTankUpgrades();
-                if (typeof updateCoinDisplay === 'function') updateCoinDisplay();
-                // Always re-apply HP and speed immediately (in case player buys mid-session)
-                if (typeof setTankHP    === 'function') setTankHP(type);
-                if (typeof setTankSpeed === 'function') setTankSpeed(type);
-                // Refresh modal
-                showTankDetail(type);
-            });
+            return { name: mName, icon: mIcon, style: { background: bgColor, borderColor, color: textColor, fontWeight, opacity } };
         });
+    }
+
+    const hpBase = (typeof tankMaxHpByType !== 'undefined' && tankMaxHpByType[tankType]) || window.mechMaxHpByType?.[tankType] || 300;
+    const defaultSpdBase = (typeof tankMaxSpeedByType !== 'undefined' && tankMaxSpeedByType[tankType]) || window.mechMaxSpeedByType?.[tankType] || 3.2;
+    const hpLvl   = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'hp')  : 0;
+    const spdLvl  = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'spd') : 0;
+    const dmgLvl  = (typeof getTankUpgrade === 'function') ? getTankUpgrade(tankType, 'dmg') : 0;
+    const hp  = myasnoyForm
+        ? roundMyasnoyDisplayHp((hpBase + hpLvl * 50) * myasnoyForm.hpMultiplier)
+        : hpBase + hpLvl * 50;
+    // per-type maximum (base + full upgrades)
+    const hpMaxPossible = myasnoyForm
+        ? roundMyasnoyDisplayHp(((tankMaxHpByType[tankType] || window.mechMaxHpByType?.[tankType] || 300) + (UPGRADE_MAX * 50)) * myasnoyForm.hpMultiplier)
+        : (tankMaxHpByType[tankType] || window.mechMaxHpByType?.[tankType] || 300) + (UPGRADE_MAX * 50);
+    // speed current and per-type max
+    let spdBonus = 0;
+    if (typeof getTankSpeedBonus === 'function') {
+        spdBonus = getTankSpeedBonus(tankType);
+    } else {
+        const _incs = [0.2, 0.2, 0.3];
+        for (let _i = 0; _i < spdLvl; _i++) spdBonus += (_incs[_i] || 0);
+    }
+    const spdBase = myasnoyForm ? myasnoyForm.speedBase : defaultSpdBase;
+    const spd = parseFloat((spdBase + spdBonus).toFixed(1));
+    const spdMaxPossible = spdBase + (typeof SPEED_INCREMENTS !== 'undefined' ? SPEED_INCREMENTS.reduce((a,b)=>a+b,0) : 0.7);
+    const tankDamageByType = {
+        normal: 100, ice: 100, fire: 1, buratino: 300, toxic: 44 / 60,
+        plasma: 350, musical: 200, waterjet: 1.5, illuminat: 75 / 60,
+        mirror: 100, egyptian: 100, time: 100, machinegun: MACHINEGUN_BULLET_DAMAGE, buckshot: BUCKSHOT_PELLET_DAMAGE, imitator: 100, electric: 150, burovoy: 40, robot: 65, medical: 75, mine: 150, roman: 125, pyro: 70, spartan: 80, air: 80, myasnoy: 2, ai: 80
+    };
+    const dmgRaw = myasnoyForm ? myasnoyForm.damageBase : (tankDamageByType[tankType] || window.mechDamageByType?.[tankType] || 100);
+    // Use multiplier table if present, compute raw (float) boosted damage
+    const dmgMultAtLvl = (typeof DMG_MULT_TABLE !== 'undefined') ? DMG_MULT_TABLE[dmgLvl] : (1 + dmgLvl*0.1);
+    const dmgMultMax = (typeof DMG_MULT_TABLE !== 'undefined') ? DMG_MULT_TABLE[UPGRADE_MAX] : 1.6;
+    const dmgBoostedRaw = dmgRaw * dmgMultAtLvl; // float value (not rounded) used for relative calculations
+    const dmgMaxPossible = dmgRaw * dmgMultMax;
+
+    // Show continuous damage per second and flame damage per particle.
+    let displayDmgBoosted = tankType === 'fire' ? dmgBoostedRaw.toFixed(2) : Math.round(dmgBoostedRaw);
+    let displayDmgNote  = myasnoyForm ? myasnoyForm.damageNote : ({ buckshot: ' ×5', waterjet: '/тик', illuminat: '/тик', machinegun: '/пул.', mechDiy: '×3', fire: '/част.', burovoy: '/сек', myasnoy: '/сосуд' }[tankType] || '');
+    if (tankType === 'kvant') {
+        const _kvantMainDmg = Math.round(100 * dmgMultAtLvl);
+        displayDmgBoosted = `${_kvantMainDmg}`;
+    }
+
+    if (tankType === 'waterjet' || tankType === 'illuminat' || tankType === 'toxic') {
+        // convert tick-based damage to per-second for display (60 ticks = 1s)
+        displayDmgBoosted = Math.round(dmgBoostedRaw * 60);
+        displayDmgNote = '/сек';
+    } else if (tankType === 'myasnoy') {
+        if (myasnoyForm && myasnoyForm.fractionalDamage) {
+            displayDmgBoosted = parseFloat(dmgBoostedRaw.toFixed(1));
+        } else {
+            displayDmgBoosted = Math.round(dmgBoostedRaw);
         }
     }
+    const owned = unlockedTanks.includes(tankType);
+    const stats = [];
+    function addStat(stat, label, value, ratio, color) {
+        const level = getTankUpgrade(tankType, stat);
+        stats.push({ stat, label, value, color, percent: Math.round(ratio * 100), level, cost: UPGRADE_COSTS[level] });
+    }
+    addStat('hp', 'HP', hp, hp / hpMaxPossible, '#e74c3c');
+    addStat('dmg', 'Урон', displayDmgBoosted + displayDmgNote, dmgBoostedRaw / Math.max(1, dmgMaxPossible), '#A0522D');
+    addStat('spd', 'Скорость', spd.toFixed(1), spd / spdMaxPossible, '#2ecc71');
+    if (['mechDiy', 'mechShield', 'mechRocket'].includes(tankType)) {
+        const base = tankType === 'mechShield' ? 130 : tankType === 'mechRocket' ? 150 : 110;
+        const energy = base + getTankUpgrade(tankType, 'energy') * 20;
+        addStat('energy', 'Энергия', energy, energy / (base + UPGRADE_MAX * 20), '#3498db');
+    }
+    gameView.detail = {
+        type: tankType, name: unitDesc.name, rarityText, rarityStyle: 'color:' + rarityColor + ';' + glowStyle,
+        description: myasnoyForm ? myasnoyForm.description : unitDesc.description, tab: myasnoyTabKey,
+        stats, owned, count, next, trio, members
+    };
 
     // Draw background: normal uses single grass color, others use rarity gradient
     if (tankType === 'normal') {
@@ -11108,7 +10799,6 @@ function showTankDetail(tankType) {
     } else if (tankType === 'time' || tankType === 'imitator' || tankType === 'roman' || tankType === 'kvant') {
         // Animated: pixelated rainbow flowing from top-left; redraw every frame
         if (window.tankDetailAnimId) cancelAnimationFrame(window.tankDetailAnimId);
-        modal.style.display = 'flex'; // ensure visible before first frame
         const pixel = Math.max(16, Math.floor(Math.min(canvas.width, canvas.height) / 14));
         const drawFrame = () => {
             // If modal hidden externally, stop anim
@@ -11148,7 +10838,6 @@ function showTankDetail(tankType) {
     } else if (tankType === 'illuminat') {
         // Animated: eye animation only, red gradient background
         if (window.tankDetailAnimId) cancelAnimationFrame(window.tankDetailAnimId);
-        modal.style.display = 'flex';
         const drawFrame = () => {
             if (modal.style.display === 'none') {
                 window.tankDetailAnimId = null;
@@ -11178,7 +10867,6 @@ function showTankDetail(tankType) {
     } else if (tankType === 'air') {
         // Animated Air tank tornado in modal
         if (window.tankDetailAnimId) cancelAnimationFrame(window.tankDetailAnimId);
-        modal.style.display = 'flex';
         const drawFrame = () => {
             if (modal.style.display === 'none') {
                 window.tankDetailAnimId = null;
@@ -11205,7 +10893,6 @@ function showTankDetail(tankType) {
         return;
     } else if (tankType === 'burovoy') {
         if (window.tankDetailAnimId) cancelAnimationFrame(window.tankDetailAnimId);
-        modal.style.display = 'flex';
         const drawFrame = () => {
             if (modal.style.display === 'none') {
                 window.tankDetailAnimId = null;
@@ -11232,7 +10919,6 @@ function showTankDetail(tankType) {
         return;
     } else if (tankType === 'myasnoy') {
         if (window.tankDetailAnimId) cancelAnimationFrame(window.tankDetailAnimId);
-        modal.style.display = 'flex';
         const drawFrame = () => {
             if (modal.style.display === 'none') {
                 window.tankDetailAnimId = null;
@@ -11287,7 +10973,6 @@ function showTankDetail(tankType) {
         const baseColor = (tankBaseColors && tankBaseColors[tankType]) ? tankBaseColors[tankType] : '#000000';
         drawTankOn(ctx, canvas.width / 2, canvas.height / 2, side, side, baseColor, getPreviewTankTurretAngle(tankType), 1, tankType, null, 0);
 
-        modal.style.display = 'flex';
         return;
     } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -11298,19 +10983,14 @@ function showTankDetail(tankType) {
         const baseColor = (tankBaseColors && tankBaseColors[tankType]) ? tankBaseColors[tankType] : '#000000';
         drawTankOn(ctx, canvas.width / 2, canvas.height / 2, side, side, baseColor, 0, 1, tankType, null, 0);
     }
-
-    // Show modal
-    modal.style.display = 'flex';
 }
 
 // Function to hide tank detail modal
 function hideTankDetail() {
-    const modal = document.getElementById('tankDetailModal');
     if (window.tankDetailAnimId) {
         cancelAnimationFrame(window.tankDetailAnimId);
         window.tankDetailAnimId = null;
     }
-    modal.style.display = 'none';
 }
 
 // Function to select tank and close menus
@@ -11322,10 +11002,7 @@ function selectTank(tankType) {
     // Update previews to show selection
     drawCharacterPreviews();
 
-    // Close detail modal
-    hideTankDetail();
-    // Close character modal
-    document.getElementById('characterModal').style.display = 'none';
+    document.dispatchEvent(new Event('vehicle-selected'));
     // Update UI if needed
     if (window.updateCoinDisplay) window.updateCoinDisplay();
 }

@@ -11,9 +11,9 @@
 
 ## Project overview and navigation
 
-MEGARE is a browser game about tank and mech combat against bots. It uses JavaScript, HTML, CSS, Canvas 2D, DOM UI, browser audio, and localStorage. Classic scripts share mutable state; there is no configured frontend build system, desktop package, or authoritative game server.
+MEGARE is a browser game about tank and mech combat against bots. It uses Canvas 2D, DOM UI, browser audio and localStorage. Classic scripts share mutable state. This migration branch uses Vite. Run `npm ci`, `npm run dev`, `npm test`, then `npm run build` and `npm run preview` for local checks. Vue owns the SPA shell and dialogs. Vue Router uses hash history. Use `npm run build:beta` to include developer tools in a local preview.
 
-The public game is hosted on [GitHub Pages](https://urakho.github.io/MEGARE/) from `main`; pushing updates to `main` publishes them without a separate manual deployment step. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for publishing details.
+The public game is hosted on [GitHub Pages](https://urakho.github.io/MEGARE/) from `main`; pushing updates to `main` publishes them without a separate manual deployment step. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for publishing details. The approved migration target is a Render Static Site at `https://megare.epicvales.online` (EpicVales Studio); see the [Vue specification](plans/VUE_MIGRATION_SPEC.md) and [plan](plans/VUE_MIGRATION_PLAN.md).
 
 Read the relevant documents before substantial changes:
 
@@ -25,13 +25,16 @@ Read the relevant documents before substantial changes:
 | Running, testing, conventions, assets | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | External materials, authors, and licenses for credits | [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) |
 | Confirmed direction and open technical decisions | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Known non-blocking technical debt and follow-ups | [docs/TECH_DEBT.md](docs/TECH_DEBT.md) |
+| Approved Vue SPA and PWA migration rationale, save transfer, hosting and installation | [docs/VUE_MIGRATION.md](docs/VUE_MIGRATION.md) |
 | Reusable project skills, when available | [.agents/skills/](.agents/skills/) |
-| Active concrete implementation plans, when available | [plans/](plans/) |
+| Active implementation plans: Vue 3 SPA and PWA migration | [spec](plans/VUE_MIGRATION_SPEC.md), [plan](plans/VUE_MIGRATION_PLAN.md) |
 
 Reusable development workflows are available in `.agents/skills/`; choose the relevant skill below. The `plans/` directory is reserved for concrete plans; a tracking placeholder is not an approved plan.
 
 ## Development rules
 
+- Use LF line endings in tracked text files on every platform. Follow `.gitattributes` and `.editorconfig`. Run the regression suite once without a separate CRLF checkout.
 - Use CodeGraph to search and explore game code and its relationships when available; verify relevant source and use other search tools when needed.
 - Inspect the actual code and Git status before editing. Preserve pre-existing modifications, untracked work, and test artifacts; avoid unrelated changes.
 - Follow existing conventions unless there is a concrete reason to improve them. Understand script order, shared state, callers, and subsystem dependencies before refactoring.
@@ -39,6 +42,7 @@ Reusable development workflows are available in `.agents/skills/`; choose the re
 - Verify changes with appropriate existing tests and, when relevant, browser checks; see [development instructions](docs/DEVELOPMENT.md). Never claim tests passed unless they were executed, and report verification limits accurately.
 - Write new or changed code comments in English. Keep them concise and useful, explaining the behavior or a non-obvious reason. Keep technical documentation in English and preserve existing identifiers and game terminology.
 - Register every new external resource in [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md) in the same change. Record the local file or usage, original source URL, site, author, and license or usage terms. Note edits and any required credit wording. Keep applicable license notices with the files.
+- Plan and implement only work an agent can do locally on this computer: code, tests, local builds and `npm run preview` checks. Do not add plan tasks, checkboxes or acceptance items for remote hosting, DNS, deployment accounts, release authorization or checks on physical devices. When such an owner action is a real prerequisite for the code work, mention it in the relevant document as an owner's step outside the plan, in one sentence.
 
 ## Responses
 

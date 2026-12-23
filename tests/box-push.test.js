@@ -25,7 +25,7 @@ function setup(boxes, extra = {}) {
     assert.ok(start >= 0);
     vm.runInNewContext(physics.slice(start), context);
     const botStart = bot.indexOf('function moveSmallSteps(');
-    const botEnd = bot.indexOf('// Добавляем функцию для рисования отладочных линий', botStart);
+    const botEnd = bot.indexOf('function moveParalyzedUnit(', botStart);
     assert.ok(botStart >= 0 && botEnd > botStart);
     const detectionStart = bot.indexOf('function isBurovoyHiddenFromAI(');
     const detectionEnd = bot.indexOf('function filterTargetsByVision(', detectionStart);

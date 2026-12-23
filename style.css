@@ -1078,6 +1078,54 @@ b { color: #ffcc00; }
     align-items: stretch;
 }
 #settingsModal .settings-row > div { min-width: 0; }
+#settingsModal .settings-content { min-height: 0; overflow-y: auto; }
+#settingsModal .settings-content a { color: #a2d7ff; }
+.install-game {
+    margin: 12px 0;
+    padding: 0 14px 12px;
+    border: 1px solid #36556d;
+    border-radius: 10px;
+    background: #142432;
+    color: #cfdeea;
+    font-size: .94rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.install-game h3 { margin: 12px 0 4px; }
+.install-game p { margin: 5px 0 0; }
+.install-game .offline-ready { color: #9ae6a2; }
+.install-game .btn, .update-bar .btn {
+    margin: 8px 0 0;
+    padding: 8px 14px;
+    min-height: 44px;
+    font-size: .95rem;
+    white-space: normal;
+}
+#updateNotice { flex: none; }
+.update-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 4px auto;
+    padding-left: 12px;
+    width: fit-content;
+    border-radius: 8px;
+    background: #142432;
+    font-size: .94rem;
+}
+.update-bar .btn { margin: 0; }
+@media (display-mode: standalone) {
+    #mainMenu .modal-box, #mapEditorModal .modal-box {
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+                 max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    #mainMenu, #mapEditorModal { padding: 0; }
+    .compact-dialog .modal-box { margin-bottom: 0; }
+}
 #settingsModal .settings-experimental {
     margin-top: 20px;
     padding: 16px;
@@ -1195,7 +1243,7 @@ b { color: #ffcc00; }
 #buyConfirmModal .modal-box {
     background: #0a1220;
 }
-#commandModal .modal-box, #tryModeModal .modal-box, #versionModal .modal-box {
+#tryModeModal .modal-box, #versionModal .modal-box {
     background: #141c28;
 }
 #choiceModal .modal-box {
@@ -3927,7 +3975,26 @@ canvas.tank-display {
 }
 @keyframes game-loading-sweep { to { transform: translateX(150%); } }
 .game-loading-error .game-loading-track { display: none; }
+.game-loading-error .game-loading-panel { max-height: 90dvh; overflow-y: auto; box-sizing: border-box; }
 .game-loading .btn { font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
     .game-loading-track::after { animation: none; margin-inline: auto; }
 }
+
+#backupDialog {
+    margin: auto;
+    padding: 20px;
+    width: min(480px, 92vw);
+    max-height: 88dvh;
+    overflow: auto;
+    box-sizing: border-box;
+    border: 1px solid #656e76;
+    border-radius: 14px;
+    background: #171c21;
+    color: #f4ead7;
+    text-align: center;
+}
+#backupDialog::backdrop { background: #000a; }
+#backupDialog .btn, #openBackup { margin: 4px auto; font-size: 15px; }
+#backupDialog [hidden] { display: none; }
+#backupDialog p { margin: 12px 0; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }

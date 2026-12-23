@@ -1114,11 +1114,6 @@ window.mechBgGradients = {
     mechShield: window.mechShieldBgGradient,
     mechRocket: window.mechRocketBgGradient,
 };
-window.mechBaseColors = {
-    mechDiy:    window.mechDiyBaseColor,
-    mechShield: window.mechShieldBaseColor,
-    mechRocket: window.mechRocketBaseColor,
-};
 window.mechGemPrices = {
     mechDiy:    150,
     mechShield: 300,

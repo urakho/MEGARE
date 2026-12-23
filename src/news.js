@@ -1,5 +1,5 @@
 // News data for MEGARE
-const newsData = [
+export const newsData = [
     {
         title: "MEGARE 3.82 — НОВЫЙ ОБЛИК МЕНЮ",
         date: "20 декабря 2026 года",
@@ -508,36 +508,3 @@ const newsData = [
         ]
     },
 ];
-
-// News modal functionality
-(function(){
-    const badge = document.getElementById('newsBadge');
-    const modal = document.getElementById('newsModal');
-    const closeBtn = document.getElementById('newsClose');
-    const newsContent = document.getElementById('newsContent');
-
-    function populateNews() {
-        if (!newsContent || !newsData) return;
-        newsContent.innerHTML = '';
-        newsData.forEach(item => {
-            const itemDiv = document.createElement('div');
-            itemDiv.className = 'news-item';
-            itemDiv.style.cssText = 'background:rgba(255,255,255,0.05); padding:12px; border-radius:8px; margin-bottom:12px;';
-            itemDiv.innerHTML = `
-                <p><strong>${item.title}</strong></p>
-                <p style="margin:6px 0; font-style:italic; color:#b0c4c9;">${item.dateLabel || 'Дата'}: ${item.date}</p>
-                ${item.content.map(line => `<p>${line}</p>`).join('')}
-            `;
-            newsContent.appendChild(itemDiv);
-        });
-    }
-
-    if (badge && modal) {
-        badge.addEventListener('click', function(){
-            populateNews();
-            modal.style.display = 'flex';
-        });
-    }
-    if (closeBtn) closeBtn.addEventListener('click', function(){ modal.style.display = 'none'; });
-    if (modal) modal.addEventListener('click', function(e){ if (e.target === modal) modal.style.display = 'none'; });
-})();

@@ -894,7 +894,11 @@
         } else if (!document.hidden) {
             update();
         }
-    });
+    }, { signal: gameSession.signal });
+    gameSession.signal.addEventListener('abort', () => {
+        hideShop();
+        hideFlow();
+    }, { once: true });
 
     window.ContainerArt = { showShop, hideShop, setFlowStage, showFlow, hideFlow, openingDuration };
 })();

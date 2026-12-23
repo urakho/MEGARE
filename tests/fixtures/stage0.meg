@@ -1,0 +1,37 @@
+{
+  "v": 1, "name": "Stage 0", "worldW": 1800, "worldH": 1100,
+  "terrainType": "forest", "enemyMode": "group",
+  "objects": [
+    {"type":"player","x":100,"y":500,"w":50,"h":50},
+    {"type":"wall","x":250,"y":0,"w":50,"h":1100},
+    {"type":"ally","id":"b0","x":400,"y":75,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b1","x":400,"y":250,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b2","x":400,"y":425,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b3","x":400,"y":600,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b4","x":400,"y":775,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b5","x":400,"y":950,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b6","x":750,"y":75,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b7","x":750,"y":250,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b8","x":750,"y":425,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b9","x":750,"y":600,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b10","x":750,"y":775,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"ally","id":"b11","x":750,"y":950,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b12","x":1100,"y":75,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b13","x":1100,"y":250,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b14","x":1100,"y":425,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b15","x":1100,"y":600,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b16","x":1100,"y":775,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b17","x":1100,"y":950,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b18","x":1450,"y":75,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b19","x":1450,"y":250,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b20","x":1450,"y":425,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b21","x":1450,"y":600,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b22","x":1450,"y":775,"w":50,"h":50,"tankType":"normal","health":100000},
+    {"type":"enemy","id":"b23","x":1450,"y":950,"w":50,"h":50,"tankType":"normal","health":100000}
+  ],
+  "triggers": [
+    {"when":"timer","slot":2,"seconds":5,"targets":["b0"],"changes":{"customLabel":"Alpha"}},
+    {"when":"timer","slot":3,"enabled":false,"seconds":10,"targets":["b0"],"changes":{"type":"enemy"}}
+  ],
+  "customWinMsg": ["Line one\nLine two"], "customLoseMsg": ["Try again"]
+}

@@ -438,10 +438,12 @@ function spawnBossFightMode() {
     tank.team = 0;
     setTankHP(tankType);
     
+    // @dev
     if (godMode) {
         tank.hp = 100000;
         tank.maxHp = 100000;
     }
+    // @enddev
     
     tank.alive = true; tank.respawnTimer = 0; tank.respawnCount = 0;
 

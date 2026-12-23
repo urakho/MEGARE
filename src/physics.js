@@ -1,11 +1,12 @@
 ﻿// physics.js  collision detection, explosions, particles, shooting, movement
 
-// Apply damage with god mode multiplier if enabled
 function applyPlayerDamage(damage) {
     if (typeof GameTerrain !== 'undefined' && typeof tank !== 'undefined') damage *= GameTerrain.truffleBoost?.(tank) ?? 1;
+    // @dev
     if (typeof godMode !== 'undefined' && godMode) {
         return damage * 1000; // Massive damage in god mode
     }
+    // @enddev
     return damage;
 }
 
@@ -765,7 +766,7 @@ function applyPharaohSwarmDamage(entity, damage, attackerTeam, attacker) {
         if (currentMode === 'war') {
             if ((tank.respawnCount || 0) >= 2) {
                 gameState = 'lose';
-                loseTrophies(1);
+                loseModeTrophies();
                 syncResultOverlay('lose');
             } else {
                 tank.alive = false;
@@ -957,7 +958,7 @@ function createElectricChain(startX, startY, angle, baseDamage = 2, ownerTeam = 
                 const nextE = enemies[nextTarget];
                 const chainSessionId = battleSessionId;
                 setTimeout(() => {
-                    if (chainSessionId === battleSessionId && typeof createElectricChain === 'function' && nextE && nextE.alive) {
+                    if (chainSessionId === battleSessionId && !window.isPaused?.() && gameState === 'playing' && typeof createElectricChain === 'function' && nextE && nextE.alive) {
                         createElectricChain(targetX, targetY, 
                                          Math.atan2(nextE.y + nextE.h/2 - targetY, 
                                                    nextE.x + nextE.w/2 - targetX),
@@ -3104,7 +3105,9 @@ function updateSpecialProjectiles() {
                 spawnExplosion(proj.x, proj.y, proj.explosionRadius, 'blast');
                 if (typeof applyDamage === 'function') {
                     let explosionDamage = proj.damage;
+                    // @dev
                     if (typeof godMode !== 'undefined' && godMode) explosionDamage = explosionDamage * 1000;
+                    // @enddev
                     const previousHp = tank.hp;
                     applyDamage(proj.x, proj.y, proj.explosionRadius, explosionDamage, proj.team, proj.sourceUnit);
                     recordBuratinoImmersion(previousHp, proj.team);
@@ -3116,7 +3119,9 @@ function updateSpecialProjectiles() {
                         const dist = Math.sqrt(dx*dx + dy*dy);
                         if (dist < proj.explosionRadius) {
                             let dmg = proj.damage * (1 - dist / proj.explosionRadius);
+                            // @dev
                             if (typeof godMode !== 'undefined' && godMode) dmg = dmg * 1000;
+                            // @enddev
                             e.hp -= dmg;
                             if (e.hp < 0) e.hp = 0;
                         }
@@ -3987,7 +3992,7 @@ function updatePhysics() {
                     if (currentMode === 'war') {
                         if (tank.respawnCount >= 2) {
                             gameState = 'lose';
-                            loseTrophies(1); // Снимаем 1 трофей за поражение в war режиме
+                            loseModeTrophies();
                             syncResultOverlay('lose');
                         } else {
                             tank.alive = false;
@@ -4467,7 +4472,7 @@ function updatePhysics() {
                     if (currentMode === 'war') {
                         if (tank.respawnCount >= 2) {
                             gameState = 'lose';
-                            loseTrophies(1); // Снимаем 1 трофей за поражение в war режиме
+                            loseModeTrophies();
                             syncResultOverlay('lose');
                         } else {
                             tank.alive = false;
@@ -5038,25 +5043,23 @@ function updatePhysics() {
         const aliveEnemies = enemies.filter(e => e && e.alive !== false && e.hp > 0);
         if (aliveEnemies.length === 0) {
             gameState = 'win';
+            settleBattle(true);
             // No coins or trophies for trial mode
             syncResultOverlay('win');
         } else if (!tank.alive || tank.hp <= 0) {
             gameState = 'lose';
+            loseModeTrophies();
             // No trophies lost for trial mode
             syncResultOverlay('lose');
         }
     } else if (currentMode === 'custom' ? window._customMapTriggerState?.hadHostiles && !enemies.some(unit =>
         unit.alive !== false && unit.hp > 0) : enemies.length === 0) {
         gameState = 'win';
-        if (!window._customMapActive) {
-            awardVictoryTrophies(currentMode);
-            awardVictoryTokens(currentMode);
-            saveProgress();
-        }
+        settleBattle(true);
         syncResultOverlay('win');
     } else if (!tank.alive || tank.hp <= 0) {
         gameState = 'lose';
-        if (BATTLE_TROPHY_REWARDS[currentMode]) loseModeTrophies();
+        if (currentMode !== 'war') loseModeTrophies();
         syncResultOverlay('lose');
     }
 

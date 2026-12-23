@@ -5,52 +5,25 @@
 // ── Pause menu ────────────────────────────────────────────────────────────────
 
 (function () {
-    // Inject pause-menu HTML into the page
-    const pauseHTML = `
-<div id="pauseMenu" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
-    <div class="pause-panel">
-        <div class="pause-panel-header">
-            <div class="pause-badge" aria-hidden="true"><span></span><span></span></div>
-            <div class="pause-heading">
-                <div class="pause-eyebrow">MEGARE <span>•</span> БОЙ</div>
-                <h2 id="pauseTitle">ПАУЗА</h2>
-                <p>Бой приостановлен</p>
-            </div>
-        </div>
-        <div class="pause-actions">
-            <button id="pauseResumeBtn" type="button" class="pause-action pause-resume"><span class="pause-action-icon" aria-hidden="true">▶</span><span>Продолжить</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-            <button id="pauseRestartBtn" type="button" class="pause-action pause-restart"><span class="pause-action-icon" aria-hidden="true">🔄</span><span>Перезапустить</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-            <button id="pauseMenuBtn" type="button" class="pause-action pause-exit"><span class="pause-action-icon" aria-hidden="true">🏠</span><span>Главное меню</span><span class="pause-arrow" aria-hidden="true">›</span></button>
-        </div>
-        <div class="pause-footer"><span>Нажми <kbd>ESC</kbd>, чтобы продолжить</span><span class="pause-footer-stripes" aria-hidden="true"></span></div>
-    </div>
-</div>`;
-
-    document.body.insertAdjacentHTML('beforeend', pauseHTML);
-
-    const pauseMenu  = document.getElementById('pauseMenu');
-    const resumeBtn  = document.getElementById('pauseResumeBtn');
-    const restartBtn = document.getElementById('pauseRestartBtn');
-    const toMenuBtn  = document.getElementById('pauseMenuBtn');
 
     let paused = false;
     let pausedAt = 0;
 
     function clearPressedKeys() {
+        window.releaseInputs?.();
         if (typeof keys !== 'undefined') Object.keys(keys).forEach(key => { keys[key] = false; });
     }
 
     // Show / hide helpers
     function openPause() {
-        if (!pauseMenu || paused) return;
+        if (paused) return;
         paused = true;
         pausedAt = Date.now();
         clearPressedKeys();
-        pauseMenu.style.display = 'flex';
+        gameView.paused = true;
     }
 
     function closePause() {
-        if (!pauseMenu) return;
         if (paused) {
             const pauseDuration = Date.now() - pausedAt;
             if (typeof gameStartTime !== 'undefined' && gameStartTime != null) gameStartTime += pauseDuration;
@@ -68,52 +41,20 @@
         paused = false;
         pausedAt = 0;
         clearPressedKeys();
-        pauseMenu.style.display = 'none';
+        gameView.paused = false;
     }
 
-    // Resume
-    if (resumeBtn) resumeBtn.addEventListener('click', closePause);
-
-    // Restart – call startGame if it exists
-    if (restartBtn) restartBtn.addEventListener('click', () => {
-        closePause();
-        if (window._customMapActive && window._customMapParams && typeof window.startCustomMapMode === 'function') {
-            const p = window._customMapParams;
-            window.startCustomMapMode(p.customObjects, p.worldW, p.worldH, p.enemySpawns, p.allySpawns, p.playerSpawn, p.enemyMode, p.customWinMsg, p.customLoseMsg, p.terrainType, p.triggers);
-            return;
-        }
-        if (typeof startGame === 'function') startGame(typeof currentMode === 'string' && currentMode ? currentMode : 'single');
-    });
-
-    // Return to main menu
-    if (toMenuBtn) toMenuBtn.addEventListener('click', () => {
-        closePause();
-        if (typeof window.goToMenuNoReload === 'function') {
-            window.goToMenuNoReload();
-            return;
-        }
-        const mainMenu = document.getElementById('mainMenu');
-        if (mainMenu) mainMenu.style.display = 'flex';
-        // Stop game loop if possible
-        if (typeof gameRunning !== 'undefined') window.gameRunning = false;
-        // Hide canvas overlays
-        const canvas = document.getElementById('gameCanvas');
-        if (canvas) canvas.style.display = '';
-    });
 
     // Keyboard: Escape toggles pause (only during gameplay)
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || gameSession?.blocked || window.GameLoading?.preparing) return;
         if (typeof gameState !== 'undefined' && gameState !== 'playing') return;
-        const mainMenu = document.getElementById('mainMenu');
-        const mainVisible = mainMenu && mainMenu.style.display !== 'none';
-        if (mainVisible) return; // Don't intercept Escape on main menu
         if (paused) {
             closePause();
         } else {
             openPause();
         }
-    });
+    }, { signal: gameSession.signal });
 
     // Expose globally so other scripts can trigger pause
     window.openPauseMenu  = openPause;
@@ -122,29 +63,21 @@
 })();
 
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MAINTENANCE MODE
-// Set MAINTENANCE_MODE to 'on' to show a "technical break" screen instead of
-// the normal main menu.  Set to 'off' to run the game as usual.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance screen
-
+// @dev
 (function () {
-    // If maintenance is OFF, clean up any leftover bypass flags and exit
-    if (MAINTENANCE_MODE !== 'on') {
-        localStorage.removeItem('maintenanceBypassTime');
+    if (!window.MEGARE_DEV || !new URLSearchParams(location.search).has('maintenance')) {
+        gameStorage.removeItem('maintenanceBypassTime');
         return;
     }
 
     // Dev helper: call clearMaintenanceBypass() in console to force-show maintenance screen
     window.clearMaintenanceBypass = function () {
-        localStorage.removeItem('maintenanceBypassTime');
+        gameStorage.removeItem('maintenanceBypassTime');
         window.location.reload();
     };
 
     // Check if maintenance bypass is active and not expired
-    const bypassTime = localStorage.getItem('maintenanceBypassTime');
+    const bypassTime = gameStorage.getItem('maintenanceBypassTime');
     if (bypassTime) {
         const now = Date.now();
         if (now < parseInt(bypassTime)) {
@@ -152,13 +85,13 @@ const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance scre
             // But set up a checker to reload when time expires
             const timeLeft = parseInt(bypassTime) - now;
             setTimeout(() => {
-                localStorage.removeItem('maintenanceBypassTime');
+                gameStorage.removeItem('maintenanceBypassTime');
                 window.location.reload();
             }, timeLeft);
             return;
         } else {
             // Time has expired - remove and show maintenance
-            localStorage.removeItem('maintenanceBypassTime');
+            gameStorage.removeItem('maintenanceBypassTime');
         }
     }
 
@@ -310,7 +243,7 @@ const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance scre
             if (secret && input.value.trim() === secret) {
                 // Correct code — set bypass time (10 minutes from now)
                 const expiresAt = Date.now() + 600000;
-                localStorage.setItem('maintenanceBypassTime', expiresAt.toString());
+                gameStorage.setItem('maintenanceBypassTime', expiresAt.toString());
                 
                 // Reload page to show the real menu
                 window.location.reload();
@@ -328,3 +261,4 @@ const MAINTENANCE_MODE = 'off'; // <-- change to 'on' to enable maintenance scre
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryCode(); });
     }
 })();
+// @enddev

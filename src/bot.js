@@ -772,21 +772,6 @@ function moveSmallSteps(entity, angle, dist, forced = false) {
     return true;
 }
 
-// Добавляем функцию для рисования отладочных линий
-function drawDebugLines() {
-    for (const l of debugLines) {
-        ctx.beginPath();
-        ctx.strokeStyle = l.color || 'red';
-        ctx.lineWidth = l.width || 2;
-        ctx.moveTo(l.x1, l.y1);
-        ctx.lineTo(l.x2, l.y2);
-        ctx.stroke();
-    }
-    // очищаем после рисования
-    debugLines = [];
-}
-
-
 function moveParalyzedUnit(unit, candidates, speedFactor = 1, fallbackAngle = null) {
     if (speedFactor === 1 && tryDodgeIncoming(unit)) return;
     const targets = filterTargetsByVision(unit, candidates.filter(target => target && target !== unit && target.alive !== false && !combatTeamsMatch(target.team, unit.team)));
