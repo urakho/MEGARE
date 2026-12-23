@@ -88,6 +88,8 @@ The public page loads [admin.js](../src/admin.js) with `ADMIN_ENABLED = 'on'`. I
 
 Stage 1 implements D4 with a build-time filter for the console, entry gestures, `godMode`, maintenance and performance instrumentation. Dev and beta retain those tools. The unused AI debug drawing path was removed. See the [build commands](DEVELOPMENT.md#run-the-game) and the [registry](../plans/VUE_MIGRATION_PLAN.md#developer-and-test-module-registry).
 
+The migration relies on local browser verification and the recorded desktop baseline. After the complete PWA is released and installed, the owner will collect actual-device performance logs using the planned dev/beta admin profiler and local export. Device-specific budgets and optimizations are a [separate follow-up](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). Native installation and offline functionality remain in stages 6–7.
+
 ## Save continuity before any public move
 
 [Browser storage is scoped to the origin](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage). Within one browser storage area, replacing the build at `https://urakho.github.io/MEGARE/` keeps the same origin. Changing the path alone does not isolate a test build. A Render preview, `https://megare.epicvales.online` and the current GitHub Pages host each have separate storage. Redirects cannot move the saves. Existing saves at the GitHub Pages origin stay in players' browsers there and are not migrated; the new origin starts with fresh local saves.

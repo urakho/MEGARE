@@ -30,7 +30,7 @@ Production PWA registration will require a release build running on `https://meg
 
 Use a disposable browser profile and synthetic data from [stage0.json](../tests/fixtures/stage0.json). Serialize object values as JSON strings. Run dev and preview on separate ports. Follow the [player steps](../README.md#transfer-saves-on-the-migration-branch) in both directions and compare re-exports without timestamps. Confirm cancel, invalid files, repeated import, inactive profiles, a second tab blocked before startup, retry after closure, and the same document and canvas after rollback. Repeat for beta and release. Check the classic list in the Network panel and `dist/src` (23 beta, 22 release).
 
-For stage 4, keep a reference to the battlefield canvas across A → B → A, import, rollback and repeated starts. Check direct loads and refresh for every [hash route](ARCHITECTURE.md). Open News, press Alt+V, cycle Tab and Shift+Tab, then use Back and check badge focus. Exercise a second dialog over a profile or vehicle, cancel and confirm backup, then inject a quota error before the first frame. Verify inert input including pause, visible recovery after a late frame, retry and focus return. Repeat the matrix below on physical devices. Headless touch emulation alone leaves device results unverified.
+For stage 4, keep a reference to the battlefield canvas across A → B → A, import, rollback and repeated starts. Check direct loads and refresh for every [hash route](ARCHITECTURE.md). Open News, press Alt+V, cycle Tab and Shift+Tab, then use Back and check badge focus. Exercise a second dialog over a profile or vehicle, cancel and confirm backup, then inject a quota error before the first frame. Verify inert input including pause, visible recovery after a late frame, retry and focus return. Use local desktop browsers and touch emulation for stage 4. Repeat native functional checks on devices in stages 6–7.
 
 A failed ordinary save stays in memory for **Повторить**. Keep the document open until it succeeds. A failed replacement requires a clean restart with the lock. Never clear the origin. Leave both snapshot slots and `megare_operation` intact. Automatic recovery runs before loading the game. If it fails, correct storage access or space and retry. When offered, **Восстановить копию** uses the verified previous rollback point after confirmation and loses newer progress. Preserve external backup files.
 
@@ -120,7 +120,7 @@ No automated end-to-end browser workflow is configured in the repository. A succ
 
 ## Migration verification
 
-Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the existing suite. Record build revision, base URL, browser/OS, device, viewport, input mode, starting save and network/cache state for each comparison. Keep real player data out of fixtures.
+Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the existing suite. Record build revision, base URL, browser/OS, environment, viewport, input mode, starting save and network/cache state for each comparison. Keep real player data out of fixtures. Stages 0–5 use local browser checks, including emulated touch. Stages 6–7 retain their native functional installation and offline checks. Physical-device performance benchmarks and device-specific budget approval are deferred until the complete PWA is released and installed.
 
 | Area | Compare before and after each affected change |
 | --- | --- |
@@ -130,7 +130,7 @@ Use these proposed checks for the [roadmap](ROADMAP.md) in addition to the exist
 | Saves | Cover a legacy flat save, two profiles, equal balances with different selections, corrupt values, storage write failure, transfer to a fresh origin, a repeated import and rollback. Check `.meg` compatibility separately. |
 | Navigation and editor | Count document loads across profile and screen changes, including Enter on results. Exercise Escape/Back and text fields. Repeat the editor checks above, including an unsaved draft, import, restart and undo. |
 | Delivery | Serve production output at the approved root base `/`. Test refresh and a missing asset. Inspect the published files, response types and cache headers. Test a real update from a previous build. |
-| Mobile and PWA | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
+| Mobile and PWA (stages 6–7) | Use real iPhone Safari and Android Chrome, in browser and after installation. Check touch, rotation, safe areas, background/resume, audio unlock, cold launch without network, interrupted downloads, save recovery and update deferral during play. |
 
 At the baseline revision all 28 test files read files directly and 27 use `vm`. Module moves and changes in declaration order can break the harness. As logic becomes importable, port the corresponding assertions to call its public functions. Keep integration checks for the remaining classic entry point. Browser tests should exercise the built app as well as the development server.
 
@@ -147,6 +147,8 @@ window.stopGamePerformanceProfile();
 The start call resets and enables measurement. The stop call disables it and returns per-phase `count`, `averageMs`, and `maxMs`; it returns `null` if profiling was not active. Measured phases include `update`, `render`, `enemyAI` (also used for boss AI), `allyAI`, and `physics`. `count` is the number of calls, not the number of displayed frames: simulation can run several updates per render.
 
 AI and physics measurements are nested inside `update`; do not add their times to `update` as though they were independent phases. These timings cover the instrumented JavaScript calls, not all browser work or end-to-end FPS. Compare the same map, vehicle, unit load and settings, and use browser performance tools for rendering, layout, audio or other costs outside those calls.
+
+After release and installation of the complete PWA, the owner will run the [separate physical-device profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). Planned additions include admin commands accessible through the existing touch entry and local diagnostic log export in dev/beta under `MEGARE_DEV`. The owner will provide the logs and device context for later analysis and optimization decisions. These additions and benchmarks are deferred beyond migration.
 
 Preserve the existing resource-change guard, navigation budget/indexing, cached graphics and visibility-aware animation lifecycles when optimizing; see [ARCHITECTURE.md](ARCHITECTURE.md). Historical FPS figures from development conversations are not current measurements or a performance guarantee. Record the actual scenario and measurement method before claiming an improvement. See the [stage 0 measurements](../plans/STAGE_0_BASELINE.md) for a desktop reference.
 

@@ -1,6 +1,6 @@
 # Stage 0 reference for the Vue migration
 
-**Decision** — [Tasks 0.1–0.6](VUE_MIGRATION_PLAN.md#stage-0) have local evidence. Keep 0.7 open until physical phone checks and owner approval of the performance limits. This is a local comparison build. The original developer tools are present for measurement. Do not deploy it.
+**Decision** — [Tasks 0.1–0.7](VUE_MIGRATION_PLAN.md#stage-0) have local baseline evidence and proposed device targets. The owner has deferred physical-device performance measurements and limit approval to the [post-migration profiling task](VUE_MIGRATION_PLAN.md#post-migration-performance-profiling) after PWA release. This is a local comparison build. The original developer tools are present for measurement. Do not deploy it.
 
 ## Reproduce the starting point
 
@@ -141,9 +141,9 @@ Use the following as minimum test targets, pending verification. The [Vite build
 | Android | Android 10+ with current Chrome, at least 111. Use the [Chrome OS requirements for Android](https://support.google.com/chrome/answer/95346?co=GENIE.Platform%3DAndroid&hl=en) and the Vite floor together. | Physical Chrome, both orientations. Record exact model, OS and browser build. |
 | Lower-end phone | Proposed [Redmi A2](https://www.mi.com/global/product/redmi-a2/specs/) with 2 GB RAM, 32 GB storage and Android 12 Go Edition, or a comparable device. | No physical handset available for this run. Record the actual model, available storage and refresh rate before accepting the row. |
 
-### Limits and remaining work
+### Historical desktop proposals and future measurements
 
-The following are **proposals for this desktop only**. The [specification](VUE_MIGRATION_SPEC.md#7-quality-and-sign-off) requires owner approval after measurement. Avoid transferring desktop numbers to phones.
+The following are **historical proposals for this desktop only**. They remain reference values for local comparisons. Numeric performance budgets will be decided after measurements of the completed PWA under the [post-migration profiling task](VUE_MIGRATION_PLAN.md#post-migration-performance-profiling).
 
 | Metric | Proposed comparison limit under the same conditions |
 | --- | --- |
@@ -154,10 +154,7 @@ The following are **proposals for this desktop only**. The [specification](VUE_M
 | Median p95, menu / custom | 9 / 5 ms, approximately 10% allowance rounded up |
 | After 10 cycles | At most 10 MiB JS heap, one game loop, no accumulating listeners or preview callbacks after warm-up |
 
-1. Use a trusted test network and an isolated browser profile on each phone. Serve the same build with `npm run preview -- --host <LAN-IP>` and open its printed address. Stop the server after testing. Local HTTP covers stage 0 gameplay. Use the approved HTTPS preview later for installation.
-2. Enable touch controls, set volume to zero and import [the map](../tests/fixtures/stage0.meg) through My Maps. Repeat the launch, frame and lifetime procedures above. Keep network, cache, power settings and orientation consistent within each comparison. Repeat touch, rotation and cancellation in both orientations.
-3. Record model, OS/browser build, viewport, DPR, input, network, orientation, revision and samples per device. Use remote inspection for timing and memory. If a counter is unavailable, mark it unavailable and check for repeated actions, growing preview work or extra callbacks. Do not substitute emulation for phone results.
-4. Set absolute limits and tolerances from each device's measurements, then record the owner's decision here before closing 0.7. Offline preparation and two-version storage usage require the stage 7 worker and remain unmeasured. No release or rollback has been attempted.
+Use the existing [reference map](../tests/fixtures/stage0.meg) and comparable settings when measuring the completed PWA. The owner runs physical-device measurements using the future dev/beta admin profiler and exports the available counters with the model, OS/browser build, viewport, DPR, input, network, orientation and revision. The installed diagnostic build will use an isolated test origin. Subsequent analysis and budget decisions belong to that separate task. Native functional installation, rotation, cancellation and offline behavior remain in stages 6–7. Offline preparation and two-version storage usage were unmeasured in this stage 0 build.
 
 ## Post-rebase verification
 
@@ -168,4 +165,4 @@ On 2026-12-20, the migration branch was rebased onto `cf7733c` (Update menu icon
 - The preview journeys repeated all eight modes, profile switching, container purchase, fast victory, defeat at the league floor, map imports, custom battle and emulated touch controls. The existing editor mouseleave `routeHover` error was reproduced.
 - HTTP headers remained `Cache-Control: no-store` on the entry, JavaScript, CSS and audio, including partial audio responses. Both default local ports stopped serving pages after shutdown. Epic Eco's existing build then opened successfully on port 4173 in the same isolated Chrome context. No service worker or Cache Storage entries were created by MEGARE.
 
-The historical screenshots and full performance measurements remain associated with the original stage 0 revision. The new menu has changed visually. Full performance runs and physical device checks remain part of the pending Q2 sign-off.
+The historical screenshots and measurements remain associated with the original stage 0 revision. The new menu has changed visually. Device performance runs and budget approval are deferred to the post-migration task. Native functional checks remain in stages 6–7.

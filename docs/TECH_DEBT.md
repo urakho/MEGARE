@@ -1,6 +1,6 @@
 # Technical debt and follow-ups
 
-Stage 4 implementation review. Device evidence and Q2 thresholds remain acceptance gates. See the verification log in the [migration plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
+Stage 4 implementation review. Local functional and lifecycle checks remain acceptance criteria. Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). See the verification log in the [migration plan](../plans/VUE_MIGRATION_PLAN.md#stage-4).
 
 ## Open items
 
@@ -51,15 +51,15 @@ No gameplay code reads it; new profiles still write `'false'`, and the key trave
 
 `src/app.js`, `index.html` module entry.
 
-A non-owner tab blocks startup and makes no writes, but the module bundle still downloads and runs before the lock check completes. Measure on low-end devices in 0.7 or stage 6 before adding lazy loading for non-critical Vue parts.
+A non-owner tab blocks startup and makes no writes, but the module bundle still downloads and runs before the lock check completes. Measure on low-end devices in the post-migration profiling task before deciding whether to add lazy loading for non-critical Vue parts.
 
-### TD-8 — Startup phase attribution and performance thresholds remain open
+### TD-8 — Deferred startup profiling and performance budgets
 
 `plans/VUE_MIGRATION_PLAN.md` (stage 1 verification table), `plans/STAGE_3_BASELINE.md`, `src/app.js`, `src/saves.js`, `vite.config.mjs`.
 
-Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms: the repeat menu was 76.6 ms (about 24 %) slower while the entry added 176 KB of Vue and Vue Router. Stage 2 replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount. The [stage 3 baseline](../plans/STAGE_3_BASELINE.md) now records end-to-end preview samples (median 390 / 339 ms before changes and 401 / 343 ms during stage 3), but has no module/lock/recovery/script/first-draw attribution and no device measurements. Phase attribution and Q2 thresholds remain open in 0.7.
+Stage 1 preview measurements were 346.9 ms cold and 391.5 ms repeat menu against stage 0's 365.6 ms and 314.9 ms, a repeat-menu increase of 76.6 ms (about 24 %) while the entry added 176 KB of Vue and Vue Router. Stage 2 replaced static deferred classic tags with Web Lock acquisition, `openSaves` and dynamic ordered script injection before mount. The [stage 3 baseline](../plans/STAGE_3_BASELINE.md) records end-to-end preview samples (median 390 / 339 ms before changes and 401 / 343 ms during stage 3). The [stage 4 results](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification-in-progress) include local launch comparisons and an initial phase trace.
 
-Action: repeat the [stage 0 startup protocol](../plans/STAGE_0_BASELINE.md#startup-and-transfer) on the stage 3 release preview for cold and repeat menu and Solo, recording timings, transfer bytes and separate phases. Repeat on the target device matrix under 0.7 before approving limits; do not attribute the unexplained overhead without measurements.
+Action: retain local comparison evidence under Q2. After PWA release and installation, use the [separate profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling) to collect startup, transfer and phase measurements on the owner's physical devices through diagnostic builds. Review the logs before deciding on corrective work and numeric performance limits. TD-8 does not block the migration.
 
 ### TD-10 — Browser coverage for dialogs
 
@@ -108,7 +108,7 @@ Checked against `84c8d93` after reading the stage 3 diff and current source; `np
 | 5 | `sessionBack` does not report consumed/root for router wiring; pause DOM outside inert root | TD-15 fixed. Back reports root, handled or deferred. Pause shares the inert root. |
 | 6 | Delayed electric/mobile ability work during pause | Open: TD-16 |
 | 7 | Fully protected loss writes zero entry; legacy war win achievement change | Open: TD-17 |
-| 8 | Startup phase attribution and Q2 thresholds | Open: TD-8; stage 3 baseline samples recorded, no device evidence |
+| 8 | Startup phase attribution and Q2 thresholds | Deferred: TD-8; local samples recorded, physical-device profiling follows PWA release |
 
 All other stage 3 checks matched the plan without a new blocking defect. The reviewed code is committed on `megration-vue` at `84c8d93` (clean before this debt update, although the stage description mentioned uncommitted working-tree changes); no publication to `main` was performed or checked here.
 
@@ -119,7 +119,7 @@ Checked against `7438767` after stage 2. Items not linked to open TDs are resolv
 | # | Finding after stage 1 | Status |
 | --- | --- | --- |
 | 1 | Different mounting order in dev and build (module in head vs end of body) | Resolved by stage 2: the bootstrap loads the classic chain in both modes, mounts Vue after the scripts and before `megare-ready`, and the order is documented in ARCHITECTURE. |
-| 2 | Repeat menu +76.6 ms and unapproved performance limits | Open: TD-8; stage 2 changed startup again without new measurements. |
+| 2 | Repeat menu +76.6 ms and unapproved performance limits | TD-8; later local samples recorded, device budgets deferred. |
 | 3 | Alt+V ignored while news is open | TD-9 resolved by design. Keep news open and focus in place. Classic overlays sometimes allow the version dialog on top. The shell prioritizes the top dialog. |
 | 4 | Classic-script format for stage 2 modules during startup | Resolved: recovery and startup live in `src/app.js`; classic callers read `window.gameStorage`, `window.mapRules` and `window.removeNeutralMapData` provided before the chain loads, identically in dev and builds. |
 | 5 | No automated tests for the Vue dialog | TD-10 partially covered. Real focus and mounting remain browser checks. |
@@ -147,4 +147,4 @@ Checked against `7438767`. Items not linked to TD-1…TD-7 are resolved in code 
 
 ## Verification still open
 
-Physical phone behavior, installed-app transfer, device-specific storage quotas and real browser cache admission remain unverified. They belong to [stage 0.7](../plans/VUE_MIGRATION_PLAN.md#stage-0), [stage 5](../plans/VUE_MIGRATION_PLAN.md#stage-5) and [stage 6](../plans/VUE_MIGRATION_PLAN.md#stage-6). Stage 2 and stage 3 exit criteria do not require them; stage 3 browser checks are recorded in the [plan verification](../plans/VUE_MIGRATION_PLAN.md#stage-3-verification).
+Physical phone behavior, installed-app transfer, device-specific storage quotas and real browser cache admission remain unverified. Native functional checks belong to [stage 6](../plans/VUE_MIGRATION_PLAN.md#stage-6) and [stage 7](../plans/VUE_MIGRATION_PLAN.md#stage-7). Physical-device performance measurements and budgets are assigned to the separate task after those stages. Stage 3 browser checks are recorded in the [plan verification](../plans/VUE_MIGRATION_PLAN.md#stage-3-verification).

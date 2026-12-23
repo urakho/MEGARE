@@ -10,7 +10,7 @@ Before runtime edits, revision 071b10c, Windows, headless Chrome 159.0.8154.108,
 | 4 | 383 | 371 | 1590555 | 1590555 |
 | 5 | 396 | 339 | 1590692 | 1594903 |
 
-Median 390 / 339 ms. No separate module, lock, recovery or script timings in this run. Hardware thresholds and device measurements remain open under 0.7.
+Median 390 / 339 ms. No separate module, lock, recovery or script timings in this run. Hardware thresholds and physical-device performance measurements are deferred to the [post-migration profiling task](VUE_MIGRATION_PLAN.md#post-migration-performance-profiling).
 
 ## Stage 3 local comparison
 
@@ -33,4 +33,4 @@ Three consecutive 60-second samples per scene in a stage 3 release preview. Each
 
 After cycles 1 and 10 of gallery → Solo → pause restart → menu with garbage collection, Chrome reported 287 listeners both times and 3199 → 3175 nodes. Eight synthetic biome changes, including redraw and persistence, took 5, 9, 4, 5, 4, 4, 5 and 5 ms with a starting dictionary of 200 maps and 922181 UTF-16 code units.
 
-Only startup has a pre-change sample here. The scene and editor measurements are local observations for future comparisons. Repeat on physical devices for Q2.
+Only startup has a pre-change sample here. The scene and editor measurements are local observations for future comparisons. The owner will establish actual-device baselines on the released, installed PWA.
