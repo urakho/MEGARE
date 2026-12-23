@@ -103,6 +103,8 @@ The desktop editor automatically saves strokes, undo, clearing, map settings, me
 
 Open the game over HTTPS or localhost in a browser with Web Locks. Only one tab can use a save area. Close the first tab and press **Повторить** in the second to load the latest progress. For phones see [local device setup](docs/DEVELOPMENT.md#run-the-game).
 
+If unreadable local data blocks startup, use **Скачать исходные данные**. Keep this private diagnostics file for support. It cannot be imported as a normal backup. To start over, use **Выбрать файл для сброса**, select that exact file and confirm. This deletes all local MEGARE profiles, maps, settings and rollback data. Cancel to keep them.
+
 1. Commit any settings changes first. In the main menu open **Настройки → Сохранения → Скачать копию**. Keep the downloaded JSON file. It includes every profile, the active slot, saved settings and named maps, including empty drafts.
 2. On the destination, download its own backup first. Open **Настройки → Сохранения → Выбрать файл**, select the source JSON and compare profile and map counts, active names and conflicts. **Отмена** leaves the destination unchanged.
 3. **Заменить всё** replaces the destination and refreshes the active profile in place. It does not merge profiles or rename maps. Historical reward choices and chromatic flags stay on each device. The copies can diverge.

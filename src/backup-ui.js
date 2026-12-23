@@ -1,5 +1,13 @@
 import { exportBackup, readBackup } from './backup.js';
 
+export function downloadFile(blob, prefix) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = prefix + Date.now() + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
 function summary(values) {
     const profiles = JSON.parse(values.megare_profiles);
     const names = profiles.map(p => p.name);
@@ -30,11 +38,7 @@ export function backupActions(saves, catalog, state) {
         clear();
         try {
             const blob = exportBackup(saves.current(), catalog, version);
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'megare-' + Date.now() + '.json';
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+            downloadFile(blob, 'megare-');
         } catch (error) { report(error); }
     }
     async function preview(input) {

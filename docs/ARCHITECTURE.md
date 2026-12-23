@@ -199,6 +199,8 @@ Main reads and confirms shared boolean strings `settingEffects` (default true), 
 
 ### File and recovery protocol
 
+After journal recovery, a validation failure while reading initial values exposes raw diagnostics to the lock owner. The `megare-raw` JSON file preserves the original storage strings for game keys, including history and rollback data. It is separate from the import format. A reset requires selecting an exact match and confirming deletion. The service rechecks the writer generation and current values before recording the existing pending reset. Interrupted resets finish on restart. Lock, quota and storage access failures do not enable this path.
+
 [backup-ui.js](../src/backup-ui.js) connects Settings to [backup.js](../src/backup.js). JSON v1 carries `format: "MEGARE"`, `schemaVersion: 1`, `sourceBuild`, `exportedAt`, `profiles`, `activeProfile`, `settings` and `maps`. Maps travel as name/data pairs so duplicate and mismatched names can be rejected. The editor uses null-prototype dictionaries. Both paths use [map-validation.js](../src/map-validation.js) and the game catalogs. Backup permits empty and obstructed drafts. Play checks obstacles and spawns. Single-map import alone renames collisions.
 
 The 2 MiB UTF-8 limit covers a measured 1,097,371-byte fixture with two profiles and 32 maps of 750 walls each. Limit collections to 256 maps and names to 128 UTF-16 code units, allowing imported suffixes beyond the 32-character editor input. Limits reject the entire file. Actual capacity is checked separately.

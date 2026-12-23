@@ -367,6 +367,12 @@ onUnmounted(() => {
             <strong class="megare-title game-loading-brand">MEGARE</strong>
             <p id="gameLoadingStatus" role="status">{{ loading.status }}</p>
             <div class="game-loading-track" aria-hidden="true"></div>
+            <template v-if="loading.downloadRaw">
+                <p>Скачайте исходные данные для поддержки. Этот файл нельзя импортировать в игру. Чтобы начать заново, выберите скачанный файл и подтвердите сброс.</p>
+                <button id="downloadRaw" class="btn btn-primary" @click="loading.downloadRaw()">Скачать исходные данные</button>
+                <input id="rawSaveFile" type="file" hidden @change="loading.resetRaw($event.target)">
+                <button id="resetRaw" class="btn btn-secondary" @click="byId('rawSaveFile').click()">Выбрать файл для сброса</button>
+            </template>
             <button id="recoverSave" class="btn btn-secondary" :hidden="!loading.recover" @click="loading.recover()">Восстановить копию</button>
             <button id="gameLoadingRetry" class="btn btn-secondary" :hidden="!loading.retry" @click="loading.retry()">{{ loading.label }}</button>
         </div>

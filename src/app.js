@@ -8,7 +8,7 @@ import Shell from './ui/Shell.vue';
 import { openSaves, recoveryCopy } from './saves.js';
 import { loadScripts, whenReady, withOwnership } from './startup.js';
 import * as mapRules from './map-validation.js';
-import { backupActions } from './backup-ui.js';
+import { backupActions, downloadFile } from './backup-ui.js';
 
 const router = createRouter({
     history: createWebHashHistory(),
@@ -81,9 +81,33 @@ function block(error, retry, manual) {
     });
 }
 
-function openWriter(manual = false) {
+function offerRawSave(recovery) {
+    loading.downloadRaw = () => {
+        if (hidden) return;
+        try {
+            downloadFile(new Blob([recovery.raw()], { type: 'application/json' }), 'megare-raw-');
+        } catch { loading.status = 'Не удалось скачать данные. Проверьте доступ к хранилищу.'; }
+    };
+    loading.resetRaw = async input => {
+        const file = input.files[0];
+        input.value = '';
+        if (!file || hidden) return;
+        try {
+            const raw = recovery.raw();
+            if (file.size !== new Blob([raw]).size || await file.text() !== raw) {
+                loading.status = 'Файл не совпадает с сохранением. Скачайте исходные данные и выберите этот файл.';
+                return;
+            }
+            if (hidden || !confirm('Удалить все профили, прогресс, карты, настройки и локальные копии MEGARE? Вернуть их через импорт исходных данных нельзя.')) return;
+            recovery.reset(raw);
+            location.reload();
+        } catch { loading.status = 'Не удалось завершить сброс. Сохраните скачанный файл и перезагрузите игру.'; }
+    };
+}
+
+function openWriter(manual = false, onUnreadable) {
     return openSaves(localStorage, {
-        manual,
+        manual, onUnreadable,
         reload: refreshProfile,
         onError: (error, retry) => block(error, retry && (gameSession?.retry || retry))
     });
@@ -112,7 +136,7 @@ function refreshProfile() {
 async function start(manual = false) {
     if (hidden) return;
     try {
-        window.gameStorage = openWriter(manual);
+        window.gameStorage = openWriter(manual, offerRawSave);
     } catch (error) {
         let fallback;
         try { if (recoveryCopy(localStorage)) fallback = () => start(true); } catch { /* No usable copy. */ }

@@ -3927,6 +3927,7 @@ canvas.tank-display {
 }
 @keyframes game-loading-sweep { to { transform: translateX(150%); } }
 .game-loading-error .game-loading-track { display: none; }
+.game-loading-error .game-loading-panel { max-height: 90dvh; overflow-y: auto; box-sizing: border-box; }
 .game-loading .btn { font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
     .game-loading-track::after { animation: none; margin-inline: auto; }

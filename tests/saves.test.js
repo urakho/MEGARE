@@ -4,6 +4,31 @@ const Store = require('./save-store.cjs');
 const fixtures = require('./fixtures/stage0.json');
 const { PROFILE_SAVE_KEYS } = require('../src/saves.js');
 
+test('unreadable saves require the exact raw file and current owner before reset', () => {
+    for (const key of ['megare_profiles', 'tankUpgrades', 'me_maps']) {
+        const store = new Store({ [key]: '{broken', unrelated: 'private', trophyChoice_5: 'a' });
+        let recovery;
+        assert.throws(() => store.open({ onUnreadable: actions => { recovery = actions; } }));
+        const file = recovery.raw();
+        assert.equal(JSON.parse(file).values[key], '{broken');
+        assert.equal(JSON.parse(file).values.trophyChoice_5, 'a');
+        assert.ok(!file.includes('private'));
+        assert.throws(() => recovery.reset('{}'));
+        store.setItem('tankCoins', '7');
+        assert.throws(() => recovery.reset(file));
+        store.removeItem('tankCoins');
+        const stale = recovery;
+        assert.throws(() => store.open({ onUnreadable: actions => { recovery = actions; } }));
+        assert.throws(() => stale.reset(file));
+        assert.equal(store.getItem(key), '{broken');
+        assert.equal(store.getItem('megare_operation'), null);
+        recovery.reset(file);
+        assert.equal(store.getItem(key), null);
+        assert.equal(store.getItem('unrelated'), 'private');
+        store.open();
+    }
+});
+
 test('flat migration runs twice and preserves historical choices, zero volume and inactive slots', () => {
     assert.equal(PROFILE_SAVE_KEYS.length, 24);
     for (const seed of [fixtures.fresh, fixtures.legacy, fixtures.historical, fixtures.profiles]) {

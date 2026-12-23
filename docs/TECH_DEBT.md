@@ -1,16 +1,8 @@
 # Technical debt and follow-ups
 
-Stage 4 review. Local functional and lifecycle checks passed and no defect affecting gameplay, saves or the release SPA was found; see the [stage 4 review items](#stage-4-review-items) and the [verification log](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification). Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling). TD-1 stays scheduled before stage 5.
+Stage 4 review. Local functional and lifecycle checks passed and no defect affecting gameplay, saves or the release SPA was found; see the [stage 4 review items](#stage-4-review-items) and the [verification log](../plans/VUE_MIGRATION_PLAN.md#stage-4-verification). Physical-device performance and numeric budgets are deferred to the [post-migration profiling task](../plans/VUE_MIGRATION_PLAN.md#post-migration-performance-profiling).
 
 ## Open items
-
-### TD-1 — Unreadable local saves have no player-facing recovery path
-
-`src/app.js` (`start`, `block`), `src/saves.js` (`recover`, `recoveryCopy`).
-
-The service correctly refuses to overwrite corrupt data. However, invalid JSON or a rejected field blocks startup with only «Повторить», which reloads into the same error. When no verified recovery snapshot exists, the player cannot download raw data or reset only MEGARE keys from inside the game; clearing site data loses everything.
-
-Action: before stage 5, add actionable Russian guidance and a safe owner-only path (download raw values for support and/or a confirmed reset that keeps the original bytes until replacement). Check corrupt `megare_profiles`, `tankUpgrades` or `me_maps` on a clean device without `megare_operation`.
 
 ### TD-2 — Export rejects live data through the import validator
 
@@ -115,7 +107,7 @@ Verified for the 4.10 cleanup and the SPA boundaries:
 
 | # | Finding after stage 4 | Status |
 | --- | --- | --- |
-| 1 | Unreadable local saves still have no player-facing recovery path, which the item schedules before stage 5 | Open: TD-1. Close it or move it into stage 5 explicitly before 5.1. |
+| 1 | TD-1 — Recovery for unreadable local saves | Closed before 5.1. The lock owner can [download raw values and confirm a scoped reset](../README.md#transfer-saves-on-the-migration-branch). File mismatch, cancellation and stale ownership preserve the data. |
 | 2 | Developer maintenance screen replaces Vue-owned menu markup | Open: TD-18, dev and beta only |
 | 3 | Container flow stores its stage in `data-*` attributes of a Vue-rendered dialog | Open: TD-19 |
 | 4 | Physical-device startup, transfer and frame measurements with approved budgets | Deferred: TD-8 and the post-migration profiling task; does not block stage 5 |
@@ -167,7 +159,7 @@ Checked against `7438767`. Items not linked to TD-1…TD-7 are resolved in code 
 | 2 | Blocked tab, Vue pilot and loading screen ownership | Resolved: ownership precedes mount, badge binding and information listeners; bootstrap owns `#gameLoading` above modals; `#gameRoot` stays inert. Residual: TD-7. |
 | 3 | Secure contexts only and bfcache | Resolved: distinct HTTPS/localhost and missing-API messages with retry; persisted `pageshow` reloads to reacquire. Phone access through `adb reverse` or HTTPS is documented. |
 | 4 | Monotonic identity across import and rollback | Resolved: random `megare_generation` service key, outside snapshots and files, rotated on startup and each transition; slot reuse covered by tests. |
-| 5 | Commit point, restore direction and error exit | Resolved: pending record, restore before commit, keep after commit, retry and confirmed copy recovery. Residual: TD-1. |
+| 5 | Commit point, restore direction and error exit | Resolved: pending record, restore before commit, keep after commit, retry and confirmed copy recovery. TD-1 closed before 5.1. |
 | 6 | Rollback space in the same localStorage | Resolved: `megare_reserve` probe for growth plus `RESERVE` with rollback and snapshot present; 2 MiB file limit; post-import spending and map-save tests. Device quotas remain a verification gap. |
 | 7 | Reload after import and manual rollback | Resolved by design: stage 2 reloads the document after verified replacement; stage 4 replaces this with in-document refresh. |
 | 8 | Map names as keys, limits and one validation owner | Resolved in part: shared `map-validation.js`, null-prototype dictionaries, duplicate, mismatched and `__proto__` tests. Residual limits: TD-3. |

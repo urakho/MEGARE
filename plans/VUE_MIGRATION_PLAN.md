@@ -321,7 +321,9 @@ Both local menu medians fell below the stage 0 values. Cold Solo took longer on 
 
 An earlier diagnostic trace reached the lock request at 87 ms, acquisition at 132 ms, last script download at 194 ms, ready at 822 ms and first frame at 1584 ms. Startup varied across runs. Readback-heavy emblem and background canvases now request frequent reads. The battlefield context is unchanged.
 
-Review on `99ee828` repeated `npm test` (444 passed), both builds run one at a time and the production preview, confirmed the 4.10 cleanup and found no release defect. TD-1 remains scheduled before stage 5; TD-18 and TD-19 record developer-only and cosmetic follow-ups in the [stage 4 review items](../docs/TECH_DEBT.md#stage-4-review-items).
+Review on `99ee828` repeated `npm test` (444 passed), both builds run one at a time and the production preview, confirmed the 4.10 cleanup and found no release defect. TD-18 and TD-19 record developer-only and cosmetic follow-ups in the [stage 4 review items](../docs/TECH_DEBT.md#stage-4-review-items).
+
+**Before 5.1 — TD-1 closed.** The LF suite passed 445 tests and both builds passed. Chrome production preview with emulated touch verified [raw recovery](../docs/DEVELOPMENT.md#save-transfer-and-recovery) for malformed `megare_profiles`, `tankUpgrades` and `me_maps` without a journal. The second tab had no download action. Mismatch and cancellation preserved the original. Confirming with the downloaded file returned to the menu and preserved unrelated storage.
 
 ## Stage 5
 

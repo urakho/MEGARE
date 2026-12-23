@@ -19,8 +19,9 @@ export const RESERVE = 128 * 1024; // UTF-16 code units
 const read = (store, keys) => Object.fromEntries(keys.map(k => [k, store.getItem(k)]));
 const mirror = data => Object.fromEntries(PROFILE_SAVE_KEYS.map(k => [k, data[k] ?? null]));
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
+class SaveDataError extends Error {}
 function check(ok, field) {
-    if (!ok) throw new Error('Ошибка данных сохранения — ' + field);
+    if (!ok) throw new SaveDataError('Ошибка данных сохранения — ' + field);
 }
 
 function write(store, values) {
@@ -73,14 +74,38 @@ function cleanup(store, keep) {
     }
 }
 
-function finishReset(store) {
+function resetKeys(store) {
     const keys = [...LIVE, ...SLOTS, PROBE, 'maintenanceBypassTime'];
     for (let i = 0; i < store.length; i++) {
         const key = store.key(i);
         if (historical(key)) keys.push(key);
     }
-    for (const key of keys) store.removeItem(key);
+    return keys;
+}
+
+function finishReset(store) {
+    for (const key of resetKeys(store)) store.removeItem(key);
     store.removeItem(STATE);
+}
+
+function beginReset(store) {
+    write(store, { [STATE]: JSON.stringify({ rollback: null, pending: 'reset' }) });
+    finishReset(store);
+}
+
+function unreadableSave(store, generation) {
+    function raw() {
+        check(store.getItem(GENERATION) === generation, 'владелец изменился');
+        const values = read(store, [...resetKeys(store), STATE].sort());
+        return JSON.stringify({ format: 'megare-raw', values });
+    }
+    return {
+        raw,
+        reset(file) {
+            check(raw() === file, 'выберите только что скачанный файл исходных данных');
+            beginReset(store);
+        }
+    };
 }
 
 // Caller holds the exclusive lock. A pending record is never a commit.
@@ -126,10 +151,10 @@ function replace(store, values, operation) {
 
 function parse(raw, key) {
     try { return JSON.parse(raw); }
-    catch { throw new Error('Повреждены данные — ' + key); }
+    catch { throw new SaveDataError('Повреждены данные — ' + key); }
 }
 
-function initialize(store) {
+function initialValues(store) {
     const raw = store.getItem(PROFILES);
     const active = store.getItem(ACTIVE) ?? '0';
     const profiles = raw === null ? [{
@@ -168,15 +193,11 @@ function initialize(store) {
         }
     }
     const slot = Number(active);
-    const values = { ...mirror(profiles[slot].data), [ACTIVE]: String(slot), [PROFILES]: JSON.stringify(profiles) };
-    const old = read(store, Object.keys(values));
-    try { write(store, values); }
-    catch (error) { write(store, old); throw error; }
-    return slot;
+    return { ...mirror(profiles[slot].data), [ACTIVE]: String(slot), [PROFILES]: JSON.stringify(profiles) };
 }
 
 export function openSaves(store, { reload = () => location.reload(), onError = console.error,
-    schedule = queueMicrotask, manual = false } = {}) {
+    schedule = queueMicrotask, manual = false, onUnreadable } = {}) {
     const rotate = () => {
         const id = crypto.randomUUID();
         write(store, { [GENERATION]: id });
@@ -184,7 +205,16 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
     };
     const generation = rotate();
     recover(store, manual);
-    const slot = initialize(store);
+    let values;
+    try { values = initialValues(store); }
+    catch (error) {
+        if (error instanceof SaveDataError) onUnreadable?.(unreadableSave(store, generation));
+        throw error;
+    }
+    const old = read(store, Object.keys(values));
+    try { write(store, values); }
+    catch (error) { write(store, old); throw error; }
+    const slot = Number(values[ACTIVE]);
     let closed = false, queued = false, failed = false, revision = 0;
     const pending = new Map();
     function owner() {
@@ -296,10 +326,7 @@ export function openSaves(store, { reload = () => location.reload(), onError = c
         },
         ...(typeof __DEVELOPER_TOOLS__ === 'undefined' || __DEVELOPER_TOOLS__ ? {
             reset() {
-                return transition(() => {
-                    write(store, { [STATE]: JSON.stringify({ rollback: null, pending: 'reset' }) });
-                    finishReset(store);
-                });
+                return transition(() => beginReset(store));
             }
         } : {}),
         current({ preview = false } = {}) {
