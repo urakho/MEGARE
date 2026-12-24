@@ -642,6 +642,7 @@ b { color: #ffcc00; }
 #mapEditorMobileBtn .sidebar-icon { background-position: 0 100%; }
 #mapEditorBtn .sidebar-icon { background-position: 33.333% 100%; }
 #profilesBtn .sidebar-icon { background-position: 66.667% 100%; }
+#gameInfoBtn .sidebar-icon { background-position: 100% 100%; }
 .menu-art {
     display: inline-block;
     width: 1.5em;

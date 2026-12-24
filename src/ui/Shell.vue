@@ -479,7 +479,7 @@ onUnmounted(() => {
                 <button id="mapEditorBtn" v-show="!view.mobile" @click="router.push('/editor')" class="btn btn-sidebar" title="Редактор карт (ПК)" style="margin:0;"><span class="sidebar-icon" aria-hidden="true"></span></button>
                 <button id="profilesBtn" @click="router.push('/profiles')" class="btn btn-sidebar" title="Профили / Аккаунты" style="margin:0;"><span class="sidebar-icon" aria-hidden="true"></span></button>
                 <button id="gameInfoBtn" @click="router.push('/about')" class="btn btn-sidebar" title="Описание игры" style="margin:0;">
-                    <span class="menu-art menu-art--game" aria-hidden="true"></span>
+                    <span class="sidebar-icon" aria-hidden="true"></span>
                 </button>
 
                 <div class="menu-sidebar-spacer" style="flex:1;"></div>
