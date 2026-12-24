@@ -1317,7 +1317,7 @@ function updateMusic() {
     if (document.hidden || (backgroundMuted && window.isPaused?.())) return;
     backgroundMuted = false;
     const vol = window.musicVolume;
-    const targetKey = (vol > 0) ? _getTargetMusicKey() : 'none';
+    const targetKey = (vol > 0 && !window.musicMuted) ? _getTargetMusicKey() : 'none';
     const track = _getMusicTrack(targetKey);
 
     // If music key changed — stop everything and switch

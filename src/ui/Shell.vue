@@ -39,6 +39,14 @@ const route = useRoute();
 const router = useRouter();
 const dialog = ref('');
 const trial = ref(false);
+const musicMuted = ref(false);
+const gameVersion = '3.82';
+
+function toggleMusic() {
+    musicMuted.value = !musicMuted.value;
+    window.musicMuted = musicMuted.value;
+    window.applyMusicVolume(window.musicVolume);
+}
 
 function tryVehicle(mode) {
     if (window.launchTrial(mode)) trial.value = false;
@@ -435,6 +443,25 @@ onUnmounted(() => {
 <!-- Main menu overlay -->
 <div id="mainMenu" v-show="!view.playing" class="modal-overlay" style="display:flex;">
     <div class="modal-box">
+        <div class="menu-sound">
+            <button type="button" class="menu-sound-button" :class="{ 'is-muted': musicMuted }"
+                    :aria-label="musicMuted ? 'Включить музыку' : 'Выключить музыку'"
+                    :aria-pressed="musicMuted" @click="toggleMusic">
+                <svg viewBox="0 0 40 40" aria-hidden="true">
+                    <path class="sound-speaker" d="M5.5 15h6l8-6v22l-8-6h-6z" />
+                    <path class="sound-speaker-shine" d="M8 17h4l4-3" />
+                    <g class="sound-wave">
+                        <path class="sound-wave-outline" d="M24 14c3.5 3.3 3.5 8.7 0 12 M28 10c5.6 5.5 5.6 14.5 0 20" />
+                        <path class="sound-wave-color" d="M24 14c3.5 3.3 3.5 8.7 0 12 M28 10c5.6 5.5 5.6 14.5 0 20" />
+                    </g>
+                    <g class="sound-cross">
+                        <path class="sound-cross-outline" d="M24 15l9 10 M33 15l-9 10" />
+                        <path class="sound-cross-color" d="M24 15l9 10 M33 15l-9 10" />
+                    </g>
+                </svg>
+            </button>
+            <span class="menu-version">v{{ gameVersion }}</span>
+        </div>
 
         <!-- Top header: MEGARE title + currencies, spanning full width -->
         <div class="menu-header">
@@ -554,7 +581,7 @@ onUnmounted(() => {
 <div v-show="dialog === 'version'" id="versionModal" style="display:flex;z-index:225" @click.self="back" class="modal-overlay">
     <div class="modal-box">
         <h2 class="modal-title">MEGARE</h2>
-        <p style="margin: 10px 0; font-size: 18px;">Версия: <span id="versionText" style="color: #2ecc71; font-weight: bold;">3.6</span></p>
+        <p style="margin: 10px 0; font-size: 18px;">Версия: <span id="versionText" style="color: #2ecc71; font-weight: bold;">{{ gameVersion }}</span></p>
         <p style="margin: 10px 0; font-size: 14px; color: #bdc3c7;">Retro Tanks with Procedural Walls</p>
         <button id="versionClose" @click="back" class="btn btn-shop" style="margin-top:20px;">Закрыть</button>
     </div>

@@ -214,6 +214,18 @@ test('blocked music waits for interaction before retrying', async () => {
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(tracks.menuMusic.paused, true);
     assert.equal(tracks.tankMusic.paused, false);
+    ctx.window.musicMuted = true;
+    ctx.updateMusic();
+    assert.equal(tracks.tankMusic.paused, true);
+    assert.equal(ctx.window.musicVolume, 0.5);
+    ctx.window.musicVolume = 0.25;
+    ctx.updateMusic();
+    assert.equal(tracks.tankMusic.paused, true);
+    ctx.window.musicMuted = false;
+    ctx.updateMusic();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tracks.tankMusic.paused, false);
+    assert.equal(tracks.tankMusic.volume, 0.25);
 });
 
 test('performance profiler is opt-in and reports phase counts and durations', () => {
