@@ -178,7 +178,9 @@ function showScreen(path, previous) {
             if (!window.isCustomMapTankType(type)) return router.replace('/collection');
             window.closeCharacterModal();
             window.showTankDetail(type);
-        } else window.prepareCollection();
+        } else nextTick(() => {
+            if (route.path === '/collection') window.prepareCollection();
+        });
     }
     if (path === '/profiles') window.renderProfilesList();
     if (path === '/achievements') window.renderAchievementsModal();

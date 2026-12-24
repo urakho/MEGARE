@@ -10,7 +10,6 @@ const state = shallowReactive({});
 const offline = offlineManager(state, window, __PWA_ORIGIN__, import.meta.env.BASE_URL);
 
 function offer(event) {
-    event.preventDefault();
     prompt.value = event;
 }
 async function install() {

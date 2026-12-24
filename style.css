@@ -585,7 +585,7 @@ b { color: #ffcc00; }
 }
 @keyframes startPulse {
     0%, 100% { box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 1.25rem rgba(255,100,0,0.55); }
-    50%       { box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 2.5rem rgba(255,160,0,0.9); border-color: #ffe100; }
+    50%       { box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 2.5rem rgba(255,160,0,0.9); }
 }
 .btn-start:hover { filter: brightness(1.12); transform: translateY(-0.25rem); }
 
