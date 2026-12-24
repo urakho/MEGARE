@@ -15,6 +15,7 @@ import Achievements from './Achievements.vue';
 import Trophies from './Trophies.vue';
 import { bindDialogKeys } from './dialogs.js';
 import { settingsDraft } from './settings.js';
+import { enableLandscape } from './landscape.js';
 
 const { view } = defineProps({ view: Object });
 const loading = view.loading;
@@ -35,10 +36,14 @@ function clearNotifications() {
 watch(() => loading.retry, retry => {
     if (retry) nextTick(() => byId('gameLoadingRetry')?.focus());
 });
+watch(() => loading.hidden, hidden => {
+    if (hidden && !entered.value) nextTick(() => byId('enterGame')?.focus());
+});
 const route = useRoute();
 const router = useRouter();
 const dialog = ref('');
 const trial = ref(false);
+const entered = ref(false);
 const musicMuted = ref(false);
 const gameVersion = '3.82';
 
@@ -46,6 +51,12 @@ function toggleMusic() {
     musicMuted.value = !musicMuted.value;
     window.musicMuted = musicMuted.value;
     window.applyMusicVolume(window.musicVolume);
+}
+
+function enterGame() {
+    entered.value = true;
+    enableLandscape(window);
+    nextTick(() => (top() || byId('startBtn'))?.focus());
 }
 
 function tryVehicle(mode) {
@@ -387,6 +398,15 @@ onUnmounted(() => {
             <button id="gameLoadingRetry" class="btn btn-secondary" :hidden="!loading.retry" @click="loading.retry()">{{ loading.label }}</button>
         </div>
     </div>
+    <Transition name="entry">
+    <button v-if="loading.hidden && !entered" id="enterGame" type="button" class="entry-overlay" @click="enterGame">
+        <span class="entry-prompt">
+            <span class="entry-label">Нажмите на экран</span>
+            <span class="entry-icon-art" :class="{ 'entry-icon-art--touch': view.mobile }" aria-hidden="true"></span>
+            <span class="entry-rotate">Для игры поверните телефон горизонтально</span>
+        </span>
+    </button>
+    </Transition>
 </Teleport>
 <TransitionGroup leave-active-class="notification-exit">
     <div v-for="notice in notifications" :key="notice.id" class="game-notification" role="status" :style="{ color: notice.color }">{{ notice.text }}</div>

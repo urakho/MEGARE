@@ -76,6 +76,8 @@ During arena preparation the loop clears its backlog and reschedules without dra
 
 The game canvas follows viewport resize events, including phone rotation, while world dimensions remain unchanged. Screen-space overlays and camera bounds use the resized canvas dimensions.
 
+After the first menu frame, the shell shows a tap or click prompt. On a coarse-pointer device that gesture also attempts fullscreen and a landscape orientation lock; browsers can reject either request, in which case the player can rotate the device manually. The installed app manifest requests landscape orientation. The prompt appears once per page load and does not change the mobile-control setting.
+
 Within `update()`, the main order is:
 
 1. Music, pause/state guards, training and duel-zone updates.

@@ -3974,6 +3974,95 @@ canvas.tank-display {
     #modeModal #modeBossFight { grid-column: 1 / -1; }
 }
 
+.entry-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20001;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100dvh;
+    box-sizing: border-box;
+    padding: 16px;
+    border: 0;
+    background: rgba(12, 16, 20, .58);
+    cursor: pointer;
+    font: inherit;
+}
+.entry-overlay:focus-visible { outline: none; }
+.entry-prompt {
+    position: relative;
+    width: min(100%, 278px);
+}
+.entry-label {
+    display: grid;
+    place-items: center;
+    min-height: 60px;
+    padding: 0 18px;
+    box-sizing: border-box;
+    border: 2px solid #ff9d00;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffb347, #e67e22, #c0520a);
+    color: #fff;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.2), 0 4px 0 #7a3000, 0 8px 20px #0008;
+    text-shadow: 1px 2px 0 #703000;
+    font-size: clamp(16px, 4vw, 20px);
+    font-weight: 800;
+    text-align: center;
+    transition: transform .15s ease, background-color .15s ease;
+    animation: entry-button-press 2s ease-in-out infinite;
+}
+.entry-overlay:focus-visible .entry-label { outline: 2px solid #ffc760; outline-offset: 5px; }
+.entry-overlay:active .entry-label { transform: translateY(3px); }
+@media (hover: hover) {
+    .entry-overlay:hover .entry-label { border-color: #ffc760; }
+}
+.entry-icon-art {
+    position: absolute;
+    top: calc(100% - 21px);
+    right: 1px;
+    width: 64px;
+    height: 64px;
+    background: url('pictures/png/entry-icons.png') 100% 0 / 200% 100% no-repeat;
+    pointer-events: none;
+    animation: entry-tap 2s ease-in-out infinite;
+}
+.entry-icon-art--touch { background-position: 0 0; }
+.entry-rotate {
+    display: none;
+    position: absolute;
+    top: calc(100% + 52px);
+    inset-inline: 0;
+    color: #f6ecda;
+    font-size: 13px;
+    line-height: 1.35;
+    text-align: center;
+    text-shadow: 0 2px 4px #000;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+    .entry-rotate { display: block; }
+}
+@keyframes entry-tap {
+    0%, 68%, 100% { transform: translateY(0); }
+    80% { transform: translateY(-5px); }
+}
+@keyframes entry-button-press {
+    0%, 68%, 100% { transform: translateY(0); }
+    80% { transform: translateY(3px); }
+}
+.entry-leave-active {
+    transition: opacity .45s ease;
+    pointer-events: none;
+}
+.entry-leave-active .entry-prompt { transition: transform .45s ease; }
+.entry-leave-to { opacity: 0; }
+.entry-leave-to .entry-prompt { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+    .entry-label { transition: none; animation: none; }
+    .entry-icon-art { animation: none; }
+    .entry-leave-active, .entry-leave-active .entry-prompt { transition: none; }
+}
+
 .game-loading {
     position: fixed;
     inset: 0;

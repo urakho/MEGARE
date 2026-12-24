@@ -20,6 +20,8 @@ Use localhost or trusted HTTPS. Web Locks require a secure context in every buil
 
 Bootstrap and the build share [classic-scripts.mjs](../classic-scripts.mjs). Keep version queries on requests and copy the bare file paths. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup. `main.js` refers to functions supplied by later scripts and starts the frame loop on `megare-ready` after ownership, recovery and script loading.
 
+Check the entry prompt with mobile controls on and off, keyboard activation, and a narrow touch viewport. On touch devices the entry gesture requests fullscreen and landscape orientation when supported; check that dismissal and manual rotation still work if those requests fail.
+
 Keep a consistent scheme, host and port for local progress. Dev and preview normally have separate localStorage areas. Use an isolated browser profile for fixtures. Browser music may require a click. See the [stage 0 baseline](../plans/STAGE_0_BASELINE.md) for target devices and verification limits.
 
 Both local servers use Vite's default ports and `Cache-Control: no-store`. Ordinary dev and preview never register a service worker or populate Cache Storage. HTTP headers alone cannot disable a previously registered service worker. If an old app appears, inspect its registration and remove only the unwanted worker from that origin. Projects served successively at the same origin share browser storage, so use an isolated browser profile when testing saved data.
