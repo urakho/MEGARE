@@ -167,7 +167,7 @@ defineEmits(['close', 'try']);
                 <button id="selectMechRocket" @click="$router.push('/collection/mechRocket')" class="btn" :class="view.vehicleStyles?.mechRocket || 'btn-shop'">Ракетный мех</button>
             </div>
         </div>
-        <button id="characterCancel" @click="$emit('close')" class="btn btn-secondary" data-dialog-close style="margin-top:20px;">Закрыть</button>
+        <button id="characterCancel" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
     </div>
 </div>
 
@@ -175,8 +175,14 @@ defineEmits(['close', 'try']);
 <!-- Tank Detail Modal (hidden by default) -->
 <div id="tankDetailModal" v-show="$route.params.vehicle" class="modal-overlay" style="display:flex">
     <div class="modal-box" style="position:relative;">
-        <button id="tankDetailClose" @click="$emit('close')" aria-label="Закрыть" style="position:absolute; top:8px; right:10px; width:34px; height:34px; padding:0; background:rgba(0,0,0,0.55); color:#fff; border:1px solid #555; border-radius:50%; font-size:20px; line-height:1; font-weight:bold; cursor:pointer; z-index:10;">✕</button>
-        <h2 id="tankDetailTitle" class="modal-title">{{ detail.name }}</h2>
+        <header class="tank-detail-heading">
+            <h2 id="tankDetailTitle" class="modal-title">{{ detail.name }}</h2>
+            <button id="tankDetailClose" type="button" class="dialog-close-button responsive-close" data-dialog-close
+                    @click="$emit('close')" aria-label="Закрыть">
+                <span class="close-label">Закрыть</span>
+                <span class="close-mark" aria-hidden="true"></span>
+            </button>
+        </header>
         <p id="tankDetailRarity" style="margin:0 0 4px 0; font-size:20px;"><span :style="detail.rarityStyle">{{ detail.rarityText }}</span></p>
         <div id="tankDetailTrio" v-if="detail.trio" :style="{ '--trio': detail.trio.color }">
             <span style="font-size:24px">{{ detail.trio.icon }}</span>

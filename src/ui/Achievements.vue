@@ -38,7 +38,7 @@ const game = window;
             </template>
         </div>
         <div class="dialog-close-footer" style="text-align:center; margin-top:14px; flex-shrink:0;">
-            <button id="achievementsModalClose" @click="$emit('close')" class="btn btn-secondary" data-dialog-close style="min-width:140px;">Закрыть</button>
+            <button id="achievementsModalClose" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>

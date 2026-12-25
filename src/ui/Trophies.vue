@@ -45,7 +45,7 @@ const game = window;
         </div>
 
         <div class="road-footer dialog-close-footer">
-            <button id="closeTrophyRoad" @click="$emit('close')" class="btn btn-secondary" data-dialog-close>Закрыть</button>
+            <button id="closeTrophyRoad" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>
@@ -100,7 +100,7 @@ const game = window;
                 </button>
             </div>
         </div>
-        <div class="road-footer tank-road-footer"><button class="btn btn-secondary" @click="view.road = null">Закрыть</button></div>
+        <div class="road-footer tank-road-footer"><button class="btn btn-secondary dialog-close-button" @click="view.road = null">Закрыть</button></div>
     </div>
 </div>
 <div v-if="view.reveal" id="tankRoadReveal" class="mastery-reveal" :class="{ 'trophy-reveal': view.reveal.leagueColor }"

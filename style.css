@@ -1117,28 +1117,92 @@ b { color: #ffcc00; }
 }
 .notification-dot { width: 9px; height: 9px; background: #f24f51; }
 #notificationsScreen {
-    position: fixed;
-    inset: 0;
+    display: flex;
     z-index: 210;
-    overflow: auto;
-    box-sizing: border-box;
-    padding: max(clamp(18px, 5dvh, 48px), env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
-        max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-    background: radial-gradient(ellipse at top, #243e55 0%, #142636 45%, #101c28 78%);
-    color: #edf5ff;
+    min-height: 0;
+    padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: rgb(6 13 22 / 75%);
 }
-#notificationsScreen > :not(dialog) { max-width: 680px; margin-inline: auto; }
+#notificationsScreen .notifications-panel {
+    width: min(100%, 560px);
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid #56728c;
+    border-radius: 18px;
+    background: radial-gradient(ellipse at top, #233d53, #142636 75%);
+    color: #edf5ff;
+    text-align: left;
+}
 .notifications-header {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 12px 20px;
-    margin-bottom: 24px;
-    padding-bottom: 16px;
+    justify-content: space-between;
+    flex: none;
+    gap: 12px;
+    padding: 10px clamp(12px, 4vw, 20px);
     border-bottom: 1px solid #406078;
 }
-.notifications-header h2 { margin: 0; font-size: clamp(1.35rem, 4vw, 2rem); }
-.notifications-header .btn { margin: 0; }
+.notifications-header h2 { margin: 0; font-size: clamp(1.15rem, 4.5vw, 1.65rem); }
+.notifications-actions { padding: 0 20px 20px; text-align: center; }
+.notifications-actions .btn { margin: 0; }
+.responsive-close {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: fit-content;
+    min-width: 140px;
+    min-height: 48px;
+    padding: 10px 20px;
+    border: 1px solid #718da4;
+    border-radius: 8px;
+    background: #2b455b;
+    color: #fff;
+    font: 700 16px/1.2 'Courier New', Courier, monospace;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.responsive-close:hover, .responsive-close:active {
+    background: #3b5e79;
+    border-color: #c2d9ec;
+}
+.responsive-close:focus-visible { outline: 2px solid #ffca53; outline-offset: 2px; }
+.notifications-mobile-close { display: none; }
+@media (min-width: 601px) and (pointer: fine) {
+    .btn.btn-secondary.dialog-close-button,
+    .btn.me-btn.dialog-close-button {
+        flex: 0 0 auto;
+        width: fit-content;
+        min-width: 140px;
+        min-height: 48px;
+        padding: 10px 20px;
+        font-size: 16px;
+    }
+}
+.close-mark { display: none; }
+.close-mark::before, .close-mark::after {
+    content: '';
+    grid-area: 1 / 1;
+    width: 18px;
+    height: 2.5px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: rotate(45deg);
+}
+.close-mark::after { transform: rotate(-45deg); }
+@media (max-width: 600px), (pointer: coarse) {
+    .responsive-close { width: 48px; min-width: 0; height: 48px; padding: 0; border-radius: 12px; }
+    .notifications-mobile-close { display: inline-grid; }
+    .notifications-actions { display: none; }
+    .responsive-close .close-label { display: none; }
+    .responsive-close .close-mark { display: grid; place-items: center; }
+}
+.tank-detail-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; margin-bottom: 12px; }
+.tank-detail-heading .modal-title { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.notifications-content { overflow-y: auto; overscroll-behavior: contain; padding: clamp(12px, 4vw, 20px); }
 .notifications-empty, .update-card, #updateProgress {
     box-sizing: border-box;
     padding: clamp(16px, 4vw, 28px);
@@ -1224,7 +1288,6 @@ b { color: #ffcc00; }
     padding-right: 8px;
     margin-bottom: 16px;
 }
-#gameInfoCloseBtn { width: 100%; flex-shrink: 0; }
 #achievementsModal .modal-box {
     background: #1e2a38;
     align-items: stretch;
@@ -1354,7 +1417,6 @@ b { color: #ffcc00; }
 .profile-actions .btn { min-height: 42px; padding: 9px 18px; border-radius: 8px; font-size: 13px; }
 #profileEditTitleSection:not(:empty) { margin-bottom: 16px; }
 .profile-primary { flex: 1; background: linear-gradient(135deg,#37b884,#19835e); color: white; }
-.profile-secondary { background: #273c49; color: #dce8eb; }
 .profile-selected-tank { box-sizing: border-box; padding: 8px; border-radius: 6px; background: rgba(52,152,219,.15); color: #3498db; font-size: 12px; font-weight: 600; text-align: center; }
 .profile-preview { display: flex; align-items: center; gap: 14px; margin: 14px 0 10px; padding: 10px; border: 1px solid rgba(124,177,185,.22); border-radius: 9px; background: rgba(0,0,0,.2); }
 .profile-preview-avatar { width: 68px; height: 68px; border-color: #68d8b5; font-size: 38px; }

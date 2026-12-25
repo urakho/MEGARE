@@ -90,7 +90,7 @@ onUnmounted(() => {
 
 <template>
     <Teleport to="#notificationsButtonHost">
-        <button id="notificationsBtn" class="btn btn-sidebar" title="Уведомления"
+        <button id="notificationsBtn" class="btn btn-sidebar" title="Уведомления" aria-haspopup="dialog"
                 :aria-label="unread ? 'Уведомления: новая версия' : pending ? 'Уведомления: обновление доступно' : 'Уведомления'"
                 @click="router.push('/notifications')">
             <span class="sidebar-icon notification-bell" aria-hidden="true"></span>
@@ -99,29 +99,41 @@ onUnmounted(() => {
         </button>
     </Teleport>
     <Teleport to="#notificationsScreenHost">
-        <section v-show="screen" id="notificationsScreen" aria-labelledby="notificationsHeading">
-            <header class="notifications-header">
-                <button class="btn btn-secondary" data-dialog-close @click="$emit('back')">← Назад</button>
-                <h2 id="notificationsHeading">Уведомления</h2>
-            </header>
-            <article v-if="installed && (pending || state.waiting)" class="update-card">
-                <span class="notification-bell update-card-icon" aria-hidden="true"></span>
-                <div>
-                    <h3>{{ state.waiting && !pending ? 'Обновление скачано' : 'Доступно обновление MEGARE' }}</h3>
-                    <p>{{ state.waiting && !pending ? 'Перезапустите игру, чтобы применить новую версию.' : 'Скачайте новую версию приложения.' }}</p>
-                    <p v-if="state.notice" role="status">{{ state.notice }}</p>
-                    <button v-if="state.downloading" class="btn btn-secondary" @click="showProgress">Ход загрузки</button>
-                    <button v-else-if="pending" class="btn btn-primary" :disabled="state.busy" @click="offline.downloadUpdate">
-                        {{ state.notice ? 'Повторить загрузку' : 'Скачать' }}
+        <section v-show="screen" id="notificationsScreen" class="modal-overlay" role="dialog" aria-modal="true"
+                 aria-labelledby="notificationsHeading" @click.self="$emit('back')">
+            <div class="modal-box notifications-panel">
+                <header class="notifications-header">
+                    <h2 id="notificationsHeading">Уведомления</h2>
+                    <button type="button" class="notifications-mobile-close responsive-close" aria-label="Закрыть уведомления"
+                            title="Закрыть" @click="$emit('back')">
+                        <span class="close-label">Закрыть</span>
+                        <span class="close-mark" aria-hidden="true"></span>
                     </button>
-                    <button v-else class="btn btn-primary" :disabled="!canRestart || state.updating || state.busy" @click="update">
-                        Перезапустить игру
-                    </button>
+                </header>
+                <div class="notifications-content">
+                    <article v-if="installed && (pending || state.waiting)" class="update-card">
+                        <span class="notification-bell update-card-icon" aria-hidden="true"></span>
+                        <div>
+                            <h3>{{ state.waiting && !pending ? 'Обновление скачано' : 'Доступно обновление MEGARE' }}</h3>
+                            <p>{{ state.waiting && !pending ? 'Перезапустите игру, чтобы применить новую версию.' : 'Скачайте новую версию приложения.' }}</p>
+                            <p v-if="state.notice" role="status">{{ state.notice }}</p>
+                            <button v-if="state.downloading" class="btn btn-secondary" @click="showProgress">Ход загрузки</button>
+                            <button v-else-if="pending" class="btn btn-primary" :disabled="state.busy" @click="offline.downloadUpdate">
+                                {{ state.notice ? 'Повторить загрузку' : 'Скачать' }}
+                            </button>
+                            <button v-else class="btn btn-primary" :disabled="!canRestart || state.updating || state.busy" @click="update">
+                                Перезапустить игру
+                            </button>
+                        </div>
+                    </article>
+                    <div v-else class="notifications-empty">
+                        <span class="notification-bell" aria-hidden="true"></span>
+                        <p>Пока нет уведомлений</p>
+                    </div>
                 </div>
-            </article>
-            <div v-else class="notifications-empty">
-                <span class="notification-bell" aria-hidden="true"></span>
-                <p>Пока нет уведомлений</p>
+                <footer class="notifications-actions">
+                    <button type="button" class="btn btn-secondary dialog-close-button" data-dialog-close @click="$emit('back')">Закрыть</button>
+                </footer>
             </div>
             <dialog id="updateProgress" ref="progress" aria-labelledby="updateProgressHeading"
                     :data-restarting="state.updating === true" @cancel.prevent>

@@ -463,7 +463,7 @@ onUnmounted(() => {
             Сражайся на картах с разными биомами или создай свою в редакторе. Карты можно сохранять и обменивать в формате .meg. Прогресс, профили, настройки и карты сохраняются в браузере; при очистке данных браузера они могут быть удалены. Онлайн-синхронизации нет.</p>
             <p>© <a href="https://epicvales.online" target="_blank" rel="noopener">EpicVales Studio</a> · <RouterLink to="/privacy">Политика конфиденциальности</RouterLink></p>
         </div>
-        <button id="gameInfoCloseBtn" @click="back" class="btn btn-secondary" data-dialog-close>Закрыть</button>
+        <button id="gameInfoCloseBtn" @click="back" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
     </div>
 </div>
 
@@ -602,7 +602,7 @@ onUnmounted(() => {
         </div>
         <div class="settings-actions">
             <button id="settingsClose" @click="save" class="btn btn-primary">Сохранить</button>
-            <button id="settingsCancel" @click="back" class="btn btn-secondary" data-dialog-close>Отмена</button>
+            <button id="settingsCancel" @click="back" class="btn btn-secondary" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>
@@ -611,7 +611,7 @@ onUnmounted(() => {
         <h2 class="modal-title">MEGARE</h2>
         <p style="margin: 10px 0; font-size: 18px;">Версия: <span id="versionText" style="color: #2ecc71; font-weight: bold;">{{ gameVersion }}</span></p>
         <p style="margin: 10px 0; font-size: 14px; color: #bdc3c7;">Retro Tanks with Procedural Walls</p>
-        <button id="versionClose" @click="back" class="btn btn-shop" style="margin-top:20px;">Закрыть</button>
+        <button id="versionClose" @click="back" class="btn btn-secondary dialog-close-button" style="margin-top:20px;">Закрыть</button>
     </div>
 </div>
 <NewsDialog v-if="dialog === 'news'" data-keep-emoji @close="back" />
@@ -628,7 +628,7 @@ onUnmounted(() => {
             <p><RouterLink to="/settings#privacy">Настройки конфиденциальности</RouterLink></p>
             <p>Обновлено 23 декабря 2026 г.</p>
         </div>
-        <button class="btn btn-secondary" data-dialog-close @click="back">Закрыть</button>
+        <button class="btn btn-secondary dialog-close-button" data-dialog-close @click="back">Закрыть</button>
     </div>
 </div>
 <div id="modeModal" v-show="route.path === '/modes'" style="display:flex" class="modal-overlay compact-dialog">

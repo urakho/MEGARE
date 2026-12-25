@@ -19,9 +19,9 @@ const close = () => emit('close');
                 </div>
             </div>
             <div class="news-actions">
-                <button id="newsClose" ref="closeButton" type="button" class="btn btn-secondary" aria-label="Закрыть" @click="close">
+                <button id="newsClose" ref="closeButton" type="button" class="dialog-close-button responsive-close" aria-label="Закрыть" @click="close">
                     <span class="close-label">Закрыть</span>
-                    <span class="close-icon" aria-hidden="true">×</span>
+                    <span class="close-mark" aria-hidden="true"></span>
                 </button>
             </div>
         </div>
@@ -32,11 +32,7 @@ const close = () => emit('close');
 .news-item { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; margin-bottom: 12px; }
 .news-date { margin: 6px 0; font-style: italic; color: #b0c4c9; }
 .news-actions { margin-top: 12px; text-align: center; }
-.close-icon { display: none; }
 @media (max-width: 600px), (pointer: coarse) {
     .news-actions { position: absolute; top: 6px; right: 8px; margin: 0; z-index: 2; }
-    #newsClose { width: 44px; height: 44px; padding: 0; border-radius: 50%; background: #293846; font-size: 24px; }
-    .close-label { display: none; }
-    .close-icon { display: inline; }
 }
 </style>

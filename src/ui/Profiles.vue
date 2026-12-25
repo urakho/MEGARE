@@ -54,7 +54,7 @@ function remove() {
         </div>
         <div class="profile-actions">
             <button id="profileCreateBtn" @click="edit(-1)" class="btn profile-primary">＋ Новый профиль</button>
-            <button id="profilesCloseBtn" @click="$emit('close')" class="btn btn-secondary profile-secondary" data-dialog-close>Закрыть</button>
+            <button id="profilesCloseBtn" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>
@@ -144,7 +144,7 @@ function remove() {
 
         <div class="profile-actions">
             <button id="profileEditSave" @click="save" class="btn profile-primary">Сохранить</button>
-            <button id="profileEditCancel" @click="view.editingProfile = false" class="btn btn-secondary profile-secondary" data-dialog-close>Отмена</button>
+            <button id="profileEditCancel" @click="view.editingProfile = false" class="btn btn-secondary" data-dialog-close>Отмена</button>
         </div>
     </div>
 </div>

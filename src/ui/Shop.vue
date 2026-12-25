@@ -210,7 +210,7 @@ defineEmits(['close']);
             </div>
         </div>
         <div class="dialog-close-footer" style="margin-top: 15px; text-align: center;">
-            <button id="shopCancel" @click="$emit('close')" class="btn btn-secondary" data-dialog-close>Закрыть</button>
+            <button id="shopCancel" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>

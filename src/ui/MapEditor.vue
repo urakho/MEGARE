@@ -52,7 +52,7 @@ function answer(yes) {
         <div class="me-primary-actions">
           <button id="meSaveBtn" @click="editor.handleSave()" class="btn me-btn me-btn-gold">Сохранить</button>
           <button id="mePlayBtn" @click="editor.handlePlay()" class="btn me-btn me-btn-green">▶ Испытать</button>
-          <button id="meCloseBtn" v-show="!view.touch" @click="editor.closeEditor()" class="btn me-btn me-btn-gray me-close-desktop" title="Закрыть редактор" aria-label="Закрыть редактор">✕</button>
+          <button id="meCloseBtn" v-show="!view.touch" @click="editor.closeEditor()" class="btn me-btn me-btn-gray dialog-close-button" title="Закрыть редактор">Закрыть</button>
         </div>
       </div>
       <div class="me-header-actions" aria-label="Файлы карты">
@@ -262,7 +262,7 @@ function answer(yes) {
     </div>
     <div class="me-maps-actions">
       <label id="meMapsUploadBtn" class="btn me-btn me-btn-blue">&#128229; Импорт<input ref="fileInput" id="meFileInput" @change="importFile" type="file" accept=".meg" style="display:none;"></label>
-      <button id="meMapsClose" @click="editor.handleMapsClose()" class="btn me-btn me-btn-gray" data-dialog-close>Закрыть</button>
+      <button id="meMapsClose" @click="editor.handleMapsClose()" class="btn me-btn me-btn-gray dialog-close-button" data-dialog-close>Закрыть</button>
     </div>
   </div>
 </div>
