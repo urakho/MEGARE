@@ -426,7 +426,7 @@ onUnmounted(() => {
 <!-- Game info modal -->
 <div v-show="route.path === '/about'" id="gameInfoModal" @click.self="back" class="modal-overlay compact-dialog" style="display:flex;z-index:199;">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title"><span class="menu-art menu-art--game" aria-hidden="true"></span> Об игре MEGARE</h2>
         <div class="game-info-content dialog-scroll">
             <p><strong>MEGARE</strong> — игра о боях танков и мехов против ботов. Выбирай технику, изучай её оружие и способности, используй укрытия и побеждай на разных картах.</p>
@@ -545,7 +545,7 @@ onUnmounted(() => {
 <div id="notificationsScreenHost"></div>
 <div v-show="route.path === '/settings'" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;">
     <div class="modal-box" style="text-align:left;">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title" style="text-align:center;"><span class="menu-art menu-art--settings" aria-hidden="true"></span> Настройки</h2>
 
         <div class="settings-content dialog-scroll">
@@ -617,7 +617,7 @@ onUnmounted(() => {
 <NewsDialog v-if="dialog === 'news'" data-keep-emoji @close="back" />
 <div v-if="route.path === '/privacy'" id="privacyModal" class="modal-overlay compact-dialog" style="display:flex;z-index:230">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title">Политика конфиденциальности</h2>
         <div class="game-info-content dialog-scroll" tabindex="0">
             <p>MEGARE работает в браузере без регистрации, аналитики и отслеживания. Профили существуют только на вашем устройстве.</p>
@@ -633,7 +633,7 @@ onUnmounted(() => {
 </div>
 <div id="modeModal" v-show="route.path === '/modes'" style="display:flex" class="modal-overlay compact-dialog">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="mode-picker">
             <div class="mode-heading">
                 <h2 class="modal-title">Выберите режим</h2>

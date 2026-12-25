@@ -59,7 +59,7 @@ function answer(yes) {
         <button id="meNewBtn" @click="editor.handleNew()"    class="btn me-btn me-btn-gray">➕ Новая</button>
         <button id="meMapsBtn" @click="editor.openMapsModal()"   class="btn me-btn me-btn-blue">📂 Мои карты</button>
         <button id="meImportBtn" @click="fileInput.click()" class="btn me-btn me-btn-gold">📥 Импорт .meg</button>
-        <button id="meCloseBtnMobile" v-show="view.touch" @click="editor.closeEditor()" class="btn me-btn me-btn-gray" aria-label="Закрыть редактор">✕</button>
+        <button id="meCloseBtnMobile" v-show="view.touch" @click="editor.closeEditor()" class="btn me-btn me-btn-gray" aria-label="Закрыть редактор"><span class="close-mark" aria-hidden="true"></span></button>
         <button id="meExportBtn" @click="editor.handleExport()" class="btn me-btn me-btn-orange">📤 Экспорт .meg</button>
       </div>
     </div>
@@ -247,7 +247,7 @@ function answer(yes) {
 <!-- My Maps popup -->
 <div v-show="view.mapList" id="meMapsModal" class="modal-overlay compact-dialog" style="display:flex; z-index:400;">
   <div class="modal-box me-maps-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="editor.handleMapsClose()">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="editor.handleMapsClose()"><span class="close-mark" aria-hidden="true"></span></button>
     <h2 class="modal-title">&#128194; Мои карты</h2>
     <div id="meMapsList" class="dialog-scroll">
       <div v-if="!view.mapList?.length" style="color:#aaa;text-align:center;padding:20px;">Нет сохранённых карт</div>

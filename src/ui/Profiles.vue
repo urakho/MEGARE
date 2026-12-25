@@ -30,7 +30,7 @@ function remove() {
 <!-- Profiles modal -->
 <div id="profilesModal" v-show="$route.path === '/profiles'" class="modal-overlay compact-dialog" style="display:flex">
     <div class="modal-box profile-panel">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="profile-panel-heading"><h2 class="modal-title">Профили</h2></div>
         <div id="profilesList" class="dialog-scroll">
             <div v-for="p of view.profiles" :key="p.idx" class="profile-card" :class="['profile-bg--' + p.background, { 'profile-card--active': p.active }]">
@@ -76,7 +76,7 @@ function remove() {
 <!-- Profile edit / create modal -->
 <div id="profileEditModal" v-if="view.editingProfile && draft" class="modal-overlay compact-dialog" style="display:flex;">
     <div class="modal-box profile-panel profile-edit-panel">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="view.editingProfile = false">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="view.editingProfile = false"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="profile-panel-heading"><h2 class="modal-title" id="profileEditTitle">{{ draft.index < 0 ? 'Новый профиль' : 'Редактирование профиля' }}</h2></div>
         <div class="profile-edit-content dialog-scroll">
             <div id="profileSelectedTank" class="profile-selected-tank">🎮 Выбранный танк: {{ draft.tank }}</div>

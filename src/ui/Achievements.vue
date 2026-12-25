@@ -8,7 +8,7 @@ const game = window;
 <!-- Achievements Modal -->
 <div id="achievementsModal" v-show="$route.path === '/achievements'" class="modal-overlay compact-dialog" style="display:flex">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title"><span class="menu-art menu-art--achievement" aria-hidden="true"></span> ДОСТИЖЕНИЯ</h2>
         <div id="achievementsList" class="dialog-scroll">
             <template v-for="(group, index) in view.achievements" :key="group.title">

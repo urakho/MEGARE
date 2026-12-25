@@ -33,7 +33,7 @@ defineEmits(['close']);
 <!-- Shop modal (hidden by default) -->
 <div id="shopModal" :class="{ 'mobile-controls-layout': view.mobile }" v-show="$route.path === '/shop'" class="modal-overlay compact-dialog" style="display:flex">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="menu-modal-heading">
         <h2 class="modal-title">🛒 Магазин</h2>
         <div class="menu-modal-balances" style="display:flex; justify-content:center; gap:20px; margin-bottom:15px; font-weight:bold; font-size:18px; background:rgba(0,0,0,0.3); padding:8px; border-radius:8px;">

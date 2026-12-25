@@ -3518,6 +3518,7 @@ canvas.tank-display {
 .tank-road-header p { font-size:13px; color:#d6d6d6; }
 .tank-road-kicker { font-size:13px; color:#f39c12; font-weight:bold; }
 .tank-road-close { position:absolute; top:-8px; right:-10px; width:34px; height:34px; background:rgba(255,255,255,.15); border:2px solid rgba(255,255,255,.3); color:#fff; border-radius:50%; font-size:20px; cursor:pointer; }
+.tank-road-close .close-mark { display: inline-grid; place-items: center; }
 .tank-road-list { min-height:0; overflow-y:auto; padding:18px 4px 8px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .tank-road-row { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:10px; padding:16px 12px; border:2px solid #59616a; border-radius:8px; background:rgba(0,0,0,.25); text-align:center; }
 .tank-road-row.is-open { border-color:#e79b2c; }
@@ -4031,6 +4032,47 @@ canvas.tank-display {
     white-space: nowrap;
 }
 #modeModal.compact-dialog > .modal-box > .modal-close-btn { display: none; }
+
+/* Match the notification close control across touch dialogs and the editor. */
+@media (max-width: 600px), (pointer: coarse) {
+    .modal-box > .modal-close-btn,
+    .compact-dialog > .modal-box > .modal-close-btn,
+    .tank-road-close,
+    #meCloseBtnMobile {
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        min-width: 48px;
+        height: 48px;
+        min-height: 48px;
+        padding: 0;
+        border: 1px solid #718da4;
+        border-radius: 12px;
+        background: #2b455b;
+        color: #fff;
+        box-shadow: none;
+        touch-action: manipulation;
+    }
+    .modal-box > .modal-close-btn { flex-basis: 48px; }
+    .tank-road-header { grid-template-columns: minmax(0, 1fr) 48px; }
+    .compact-dialog .modal-box > .modal-title,
+    .compact-dialog .menu-modal-heading,
+    .compact-dialog .profile-panel-heading { min-height: 48px; padding-right: 54px; }
+    :is(.modal-close-btn, .tank-road-close, #meCloseBtnMobile) .close-mark {
+        display: grid;
+        place-items: center;
+    }
+    :is(.modal-close-btn, .tank-road-close, #meCloseBtnMobile):is(:hover, :active) {
+        background: #3b5e79;
+        border-color: #c2d9ec;
+    }
+    :is(.modal-close-btn, .tank-road-close, #meCloseBtnMobile):focus-visible {
+        outline: 2px solid #ffca53;
+        outline-offset: 2px;
+    }
+    #modeModal.compact-dialog > .modal-box > .modal-close-btn { display: none; }
+}
 #modeModal .mode-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));

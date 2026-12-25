@@ -11,7 +11,7 @@ const game = window;
 <!-- Trophy Road modal -->
 <div id="trophyRoadModal" :style="{ '--league-color': road?.league.color }" v-show="$route.path === '/trophies'" class="modal-overlay compact-dialog" style="display:flex">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')">×</button>
+        <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="menu-modal-heading">
             <h2 class="modal-title"><span class="menu-art menu-art--trophy" aria-hidden="true"></span> Трофейная дорога</h2>
             <div class="trophy-road-balance">
@@ -83,7 +83,7 @@ const game = window;
 <div v-if="view.road" id="rankModal" class="tank-road-overlay" @click.self="view.road = null">
     <div class="modal-box tank-road-box">
         <div class="tank-road-header">
-            <button type="button" class="tank-road-close" aria-label="Закрыть" @click="view.road = null">×</button>
+            <button type="button" class="tank-road-close" aria-label="Закрыть" @click="view.road = null"><span class="close-mark" aria-hidden="true"></span></button>
             <div class="tank-road-kicker">ДОРОГА МАСТЕРСТВА</div>
             <h2 class="modal-title">{{ view.road.name }}</h2>
             <p>Трофеи: {{ view.road.current }} · Рекорд: {{ view.road.best }} / 10000</p>
