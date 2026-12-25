@@ -16,7 +16,7 @@ function ask(worker, command) {
 }
 
 export function canUpdate(view, path, layers) {
-    return path === '/' && view.loading.hidden && !view.playing && !view.result &&
+    return (path === '/' || path === '/notifications') && view.loading.hidden && !view.playing && !view.result &&
         !view.reward && !view.purchase && !view.container && !layers.length;
 }
 
@@ -31,6 +31,19 @@ export function offlineManager(state, env, origin, base) {
     let registration;
     let installing;
     let requested = false;
+    let installedApp = false;
+
+    async function lookForUpdate(activeBuild) {
+        if (!installedApp || !navigator.onLine || state.downloading) return;
+        try {
+            const response = await env.fetch(new URL('update.json', scope), { cache: 'no-store' });
+            if (!response.ok) return;
+            const { build } = await response.json();
+            if (/^[a-f0-9]{64}$/.test(build) && !state.downloading) {
+                state.release = build === activeBuild ? '' : build;
+            }
+        } catch { /* Keep the last known release when offline. */ }
+    }
 
     function fail(name) {
         state.busy = false;
@@ -47,9 +60,7 @@ export function offlineManager(state, env, origin, base) {
             if (worker !== registration.active || state.busy) return;
             state.ready = !!result.ready;
             if (!state.ready) fail(result.error);
-            if (refresh && navigator.onLine && !registration.waiting) {
-                registration.update().catch(() => {});
-            }
+            if (refresh) await lookForUpdate(result.build);
         } catch {
             state.ready = false;
             fail();
@@ -60,6 +71,7 @@ export function offlineManager(state, env, origin, base) {
         const worker = registration.installing;
         state.waiting = !!registration.waiting;
         if (!worker || worker === installing) return;
+        if (registration.active && !state.downloading) return;
         installing = worker;
         state.busy = true;
         state.progress = 0;
@@ -72,7 +84,7 @@ export function offlineManager(state, env, origin, base) {
                 check();
             } else if (worker.state === 'activated') {
                 state.waiting = state.busy = false;
-                check();
+                check(true);
             } else if (worker.state === 'redundant') {
                 if (!state.error) fail();
             }
@@ -101,18 +113,10 @@ export function offlineManager(state, env, origin, base) {
             if (!registration?.active) {
                 observe(await sw.register(url, { scope, updateViaCache: 'none' }));
                 if (registration.installing) return;
-            } else {
-                await registration.update();
-                if (registration.installing) return;
             }
-            const target = registration.waiting || registration.active;
+            const target = registration.active;
             const result = await ask(target, 'repair');
             state.busy = false;
-            if (target !== registration.active) {
-                if (!result.ready) fail(result.error);
-                else state.notice = '';
-                return check();
-            }
             state.ready = !!result.ready;
             if (!state.ready) fail(result.error);
         } catch (error) { fail(error.name); }
@@ -120,6 +124,7 @@ export function offlineManager(state, env, origin, base) {
 
     async function start(installed) {
         if (!enabled) return;
+        installedApp = installed;
         try {
             sw = navigator.serviceWorker;
             if (!sw) return;
@@ -129,27 +134,71 @@ export function offlineManager(state, env, origin, base) {
             state.available = true;
             sw.addEventListener('message', ({ source, data }) => {
                 if (source?.scriptURL !== url || data?.type !== 'megare-offline') return;
-                if (data.error) fail(data.error);
+                if (data.error && (source === installing || source === registration?.active || source === registration?.waiting)) fail(data.error);
                 if (data.missing) {
                     state.ready = false;
                     fail();
                 }
-                if (data.total) state.progress = Math.floor(100 * data.done / data.total);
+                if (data.total && (source === installing || source === registration?.active || source === registration?.waiting)) {
+                    state.progress = Math.floor(100 * data.done / data.total);
+                }
             }, options);
             if (reg) {
                 observe(reg);
-                await check();
+                await check(true);
             }
             if (installed && !state.ready) await prepare();
             env.addEventListener('online', () => {
                 if (!state.ready && (registration || requested)) prepare();
+                else check(true);
             }, options);
         } catch { fail(); }
     }
 
+    async function downloadUpdate() {
+        if (!installedApp || !registration?.active || (!state.release && !registration.waiting) ||
+            state.busy || state.downloading) return;
+        state.downloading = true;
+        state.progress = 0;
+        state.error = state.notice = '';
+        let approvals;
+        let approvalURL;
+        try {
+            if (registration.waiting) {
+                const result = await ask(registration.waiting, 'repair');
+                if (!result.ready) throw new Error('Incomplete update');
+                state.updateNeedsRepair = false;
+            } else {
+                approvals = await env.caches.open('megare-update:' + scope);
+                approvalURL = new URL('update.json?approve=' + state.release, scope).href;
+                await approvals.put(approvalURL, new Response(''));
+                await registration.update();
+                track();
+                const worker = registration.installing;
+                if (worker) await new Promise(resolve => {
+                    function settled() {
+                        if (worker.state === 'installing') return;
+                        worker.removeEventListener('statechange', settled);
+                        resolve();
+                    }
+                    worker.addEventListener('statechange', settled);
+                    settled();
+                });
+                if (!registration.waiting) throw new Error('Update unavailable');
+                state.waiting = true;
+            }
+        } catch (error) {
+            if (!state.error) fail(error.name);
+            state.notice = state.error;
+        } finally {
+            state.downloading = false;
+            if (approvalURL) await approvals.delete(approvalURL).catch(() => {});
+        }
+    }
+
     async function update(safe) {
         const worker = registration?.waiting;
-        if (!worker || state.busy || state.updating || !safe()) return;
+        if (!installedApp || !worker || state.busy || state.updating || !safe()) return;
         state.updating = true;
         state.notice = '';
         try {
@@ -160,7 +209,7 @@ export function offlineManager(state, env, origin, base) {
                 const activated = () => {
                     if (worker.state === 'activated') {
                         state.waiting = state.updating = false;
-                        if (safe()) location.reload();
+                        location.reload();
                     }
                 };
                 worker.addEventListener('statechange', activated, options);
@@ -168,11 +217,19 @@ export function offlineManager(state, env, origin, base) {
                 return;
             } else {
                 fail(result.error);
-                state.notice = 'Повторите загрузку в настройках.';
+                state.updateNeedsRepair = true;
+                state.notice = 'Повторите загрузку обновления.';
             }
         } catch { state.notice = 'Не удалось обновить игру. Попробуйте ещё раз.'; }
         state.updating = false;
     }
 
-    return { start, prepare, check, update, stop: () => lifetime.abort() };
+    function setInstalled(installed) {
+        installedApp = installed;
+        if (!installed) return;
+        if (state.ready) check(true);
+        else prepare();
+    }
+
+    return { start, setInstalled, prepare, check, downloadUpdate, update, stop: () => lifetime.abort() };
 }

@@ -69,12 +69,13 @@ const draft = ref({ volume: 0.5 });
 const screens = {
     '/about': 'gameInfoModal', '/settings': 'settingsModal', '/privacy': 'privacyModal', '/modes': 'modeModal',
     '/shop': 'shopModal', '/collection': 'characterModal', '/profiles': 'profilesModal',
-    '/trophies': 'trophyRoadModal', '/achievements': 'achievementsModal'
+    '/trophies': 'trophyRoadModal', '/achievements': 'achievementsModal', '/notifications': 'notificationsScreen'
 };
 const buttons = {
     '/modes': 'startBtn', '/settings': 'settingsBtn', '/about': 'gameInfoBtn',
     '/shop': 'shopBtn', '/collection': 'characterBtn', '/profiles': 'profilesBtn',
-    '/trophies': 'trophyRoadBtn', '/achievements': 'achievementsBtn', '/editor': 'mapEditorBtn'
+    '/trophies': 'trophyRoadBtn', '/achievements': 'achievementsBtn', '/editor': 'mapEditorBtn',
+    '/notifications': 'notificationsBtn'
 };
 const covers = ref({});
 const lava = ['lava', ...Array.from({ length: 10 }, (_, i) => 'lava-' + String(i + 1).padStart(2, '0'))];
@@ -268,6 +269,7 @@ function resetBalance() {
 function dismiss() {
     if (view.negativeBalance) return true;
     const backup = document.querySelector('dialog[open]');
+    if (backup?.id === 'updateProgress' && backup.dataset.restarting === 'true') return true;
     if (backup) backup.close();
     else switch (layers.value.at(-1)) {
         case 'rankModal': view.road = null; break;
@@ -504,7 +506,6 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <div id="updateNotice"></div>
         <!-- Body row: preview | action buttons | utility sidebar -->
         <div class="menu-body">
 
@@ -534,12 +535,14 @@ onUnmounted(() => {
                     <span class="sidebar-icon" aria-hidden="true"></span>
                 </button>
 
+                <div id="notificationsButtonHost"></div>
                 <div class="menu-sidebar-spacer" style="flex:1;"></div>
             </div>
 
         </div><!-- /menu-body -->
     </div>
 </div>
+<div id="notificationsScreenHost"></div>
 <div v-show="route.path === '/settings'" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;">
     <div class="modal-box" style="text-align:left;">
         <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back">×</button>
@@ -579,7 +582,7 @@ onUnmounted(() => {
                 <input type="range" id="settingMusicVolume" min="0" max="100" :value="Math.round(draft.volume * 100)" @input="draft.preview($event.target.value / 100)" style="width:100px;">
             </div>
 
-            <InstallGame :menu="canUpdate(view, route.path, layers)" :settings="route.path === '/settings'" />
+            <InstallGame :can-restart="canUpdate(view, route.path, layers)" @back="back" />
             <RouterLink to="/privacy">Политика конфиденциальности</RouterLink>
 
             <section class="settings-experimental" aria-labelledby="settingsExperimentalTitle">
@@ -619,7 +622,7 @@ onUnmounted(() => {
         <div class="game-info-content dialog-scroll" tabindex="0">
             <p>MEGARE работает в браузере без регистрации, аналитики и отслеживания. Профили существуют только на вашем устройстве.</p>
             <p>Браузер хранит прогресс, карты и настройки в localStorage. В разделе «Сохранения» можно скачать копию или восстановить данные из файла. При очистке данных сайта локальный прогресс удаляется.</p>
-            <p>Для игры без сети браузер хранит файлы игры и обновлений в Cache Storage. В приложении загрузка начинается автоматически, в браузере — по кнопке в настройках. Там же можно проверить готовность и повторить загрузку.</p>
+            <p>Для игры без сети браузер хранит файлы игры в Cache Storage. В приложении начальная загрузка запускается автоматически. В браузере её можно запустить в настройках. Обновления установленного приложения скачиваются через меню «Уведомления».</p>
             <p>При загрузке сайта на Render хостинг может обрабатывать IP-адрес и технические сведения о запросах. Подробнее — <a href="https://render.com/privacy" target="_blank" rel="noopener">политика Render</a> и <a href="https://render.com/dpa" target="_blank" rel="noopener">соглашение об обработке данных</a>.</p>
             <p>Сторонние сайты применяют собственные правила. Вы можете просмотреть, скопировать и удалить локальные данные через браузер. По вопросам доступа и исправления данных обращайтесь в <a href="https://epicvales.online" target="_blank" rel="noopener">EpicVales Studio</a>.</p>
             <p><RouterLink to="/settings#privacy">Настройки конфиденциальности</RouterLink></p>

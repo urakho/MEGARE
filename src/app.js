@@ -15,7 +15,7 @@ const router = createRouter({
     routes: [
         { path: '/collection/:vehicle?', name: 'collection', component: Shell },
         ...['/', '/settings', '/about', '/privacy', '/modes', '/shop',
-            '/profiles', '/trophies', '/achievements', '/editor'].map(path => ({ path, component: Shell })),
+            '/profiles', '/trophies', '/achievements', '/editor', '/notifications'].map(path => ({ path, component: Shell })),
         { path: '/:unknown(.*)*', redirect: '/' }
     ]
 });

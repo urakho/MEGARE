@@ -2,6 +2,8 @@
 const scope = self.registration.scope;
 const prefix = 'megare:' + scope + ':';
 const cacheName = prefix + build;
+const updatePolicy = 'megare-update:' + scope;
+const approvalURL = new URL('update.json?approve=' + build, scope).href;
 const assets = new Map(Object.entries(files).map(([path, hash]) => [new URL(path, scope).href, hash]));
 const entry = new URL('index.html', scope).href;
 
@@ -47,10 +49,18 @@ async function prepare(candidate) {
     }
 }
 
-self.addEventListener('install', event => event.waitUntil(prepare(true)));
+self.addEventListener('install', event => event.waitUntil((async () => {
+    // A worker from before manual updates must be able to install this feature once.
+    if (self.registration.active && (await caches.keys()).includes(updatePolicy)) {
+        const approvals = await caches.open(updatePolicy);
+        if (!(await approvals.delete(approvalURL))) throw new Error('Update not requested');
+    }
+    await prepare(true);
+})()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
     if ((await missingFiles(await caches.open(cacheName))).length) return;
+    await caches.open(updatePolicy);
     for (const name of await caches.keys()) {
         if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
     }
@@ -73,7 +83,7 @@ async function handleMessage(event) {
         }
         await self.skipWaiting();
     }
-    return { ready };
+    return { ready, build };
 }
 
 function assetURL(request) {

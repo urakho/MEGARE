@@ -100,7 +100,7 @@ The release targets `https://megare.epicvales.online`. The original GitHub Pages
 1. Open **Настройки** for installation instructions or the browser's install button. Use **Сохранения** to [transfer progress](#transfer-saves-on-the-migration-branch) if the installed app opens with separate storage.
 2. The installed app downloads the full game automatically on first launch. In a browser select **Скачать для игры без сети**. Allow about 141 MB for the files and extra space for updates.
 3. Wait for **Готово к игре без сети** before closing and reopening offline. If files disappear, reconnect and choose **Повторить загрузку**. Free space without clearing site data, which also removes local saves.
-4. To apply a waiting version while playing, finish the battle or edits, close other game tabs and press **Обновить** in the main menu. Closing all clients also lets the browser activate the update.
+4. In the installed app, open the bell in the main menu. The red dot marks an unread update and the circular arrow marks an update that still needs downloading. Choose **Скачать** and wait for the download to finish. Then close other game tabs and choose **Перезапустить игру**.
 
 ### Battles and map editing on the migration branch
 

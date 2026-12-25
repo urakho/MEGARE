@@ -1092,27 +1092,57 @@ b { color: #ffcc00; }
 .install-game h3 { margin: 12px 0 4px; }
 .install-game p { margin: 5px 0 0; }
 .install-game .offline-ready { color: #9ae6a2; }
-.install-game .btn, .update-bar .btn {
+.install-game .btn {
     margin: 8px 0 0;
     padding: 8px 14px;
     min-height: 44px;
     font-size: .95rem;
     white-space: normal;
 }
-#updateNotice { flex: none; }
-.update-bar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    margin: 4px auto;
-    padding-left: 12px;
-    width: fit-content;
-    border-radius: 8px;
-    background: #142432;
-    font-size: .94rem;
+#notificationsButtonHost { display: contents; }
+#notificationsBtn { position: relative; }
+.notification-bell { font-size: 1.35rem; }
+.notification-badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #236b9c;
+    color: white;
+    font: bold 14px/1 sans-serif;
 }
-.update-bar .btn { margin: 0; }
+.notification-dot { width: 9px; height: 9px; background: #f24f51; }
+#notificationsScreen {
+    position: fixed;
+    inset: 0;
+    z-index: 210;
+    overflow: auto;
+    box-sizing: border-box;
+    padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: #101c28;
+    color: #edf5ff;
+}
+#notificationsScreen > :not(dialog) { max-width: 660px; margin-inline: auto; }
+.notifications-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.notifications-header h2 { margin: 0; font-size: clamp(1.2rem, 4vw, 1.65rem); }
+.notifications-header .btn { margin: 0; }
+.update-card, #updateProgress {
+    padding: 20px;
+    border: 1px solid #36556d;
+    border-radius: 12px;
+    background: #182a3a;
+    color: #edf5ff;
+}
+.update-card h3, #updateProgress h3 { margin-top: 0; }
+#updateProgress { width: min(320px, calc(100vw - 48px)); box-sizing: border-box; }
+#updateProgress::backdrop { background: rgb(0 0 0 / 65%); }
+#updateProgress progress { width: calc(100% - 3em); accent-color: #54b7ed; }
+#updateProgress .btn { display: block; margin: 16px 0 0; }
 @media (display-mode: standalone) {
     #mainMenu .modal-box, #mapEditorModal .modal-box {
         height: 100dvh;

@@ -15,10 +15,10 @@ function digest(data) {
 
 test('release links stable base-relative install artwork and precaches every shipped file', async t => {
     const { build } = await import('vite');
-    const temp = fs.mkdtempDisposableSync(join(tmpdir(), 'megare-pwa-'));
-    t.after(() => temp.remove());
-    await build({ logLevel: 'error', build: { outDir: temp.path } });
-    const read = file => fs.readFileSync(join(temp.path, file));
+    const temp = fs.mkdtempSync(join(tmpdir(), 'megare-pwa-'));
+    t.after(() => fs.rmSync(temp, { recursive: true }));
+    await build({ logLevel: 'error', build: { outDir: temp } });
+    const read = file => fs.readFileSync(join(temp, file));
     const html = read('index.html').toString();
     const manifest = JSON.parse(read('manifest.webmanifest'));
     assert.equal(manifest.name, 'MEGARE');
@@ -47,12 +47,13 @@ test('release links stable base-relative install artwork and precaches every shi
     }
     const [version, list] = read('sw.js').toString().split('\n');
     const files = JSON.parse(list.slice('const files = '.length, -1));
-    const paths = fs.readdirSync(temp.path, { recursive: true })
-        .filter(file => file !== 'sw.js' && fs.statSync(join(temp.path, file)).isFile())
+    const paths = fs.readdirSync(temp, { recursive: true })
+        .filter(file => !['sw.js', 'update.json'].includes(file) && fs.statSync(join(temp, file)).isFile())
         .map(file => file.replaceAll('\\', '/')).sort();
     assert.deepEqual(Object.keys(files), paths);
     for (const file of paths) assert.equal(files[file], digest(read(file)), file);
     assert.equal(version, 'const build = "' + digest(fs.readFileSync('src/sw.js', 'utf8') + JSON.stringify(files)) + '";');
+    assert.equal(JSON.parse(read('update.json')).build, version.split('"')[1]);
     assert.equal(paths.filter(file => file.startsWith('music/')).length, 8);
     assert.ok(paths.filter(file => file.includes('/mode-covers/')).length >= 55);
     assert.ok(paths.some(file => file.endsWith('/vehicles-tier-5.png')));
@@ -115,7 +116,7 @@ test('only a complete candidate activates, cleanup respects other scopes, evicti
     const status = async () => (await context.handleMessage({ data: 'status' })).ready;
     assert.equal(await status(), true);
     await dispatch('activate');
-    assert.deepEqual(await caches.keys(), ['megare:' + scope + ':other', 'unrelated', 'megare:' + root + ':A']);
+    assert.deepEqual(await caches.keys(), ['megare:' + scope + ':other', 'unrelated', 'megare:' + root + ':A', 'megare-update:' + root]);
     cache.delete(root + 'index.html');
     assert.equal(await status(), false);
     await context.handleMessage({ data: 'repair' });
@@ -136,6 +137,23 @@ test('network, bad HTTP, mixed revisions, quota and silent cache loss discard on
         await assert.rejects(dispatch('install'), problem);
         assert.deepEqual(await caches.keys(), [old]);
     }
+});
+
+test('modern installs require one approval for the exact revision before downloading assets', async () => {
+    const { dispatch, context, root, caches } = workerFixture();
+    context.self.registration.active = {};
+    const policy = await caches.open('megare-update:' + root);
+    await policy.put(root + 'update.json?approve=other-build', new Response(''));
+    const fetch = context.fetch;
+    context.fetch = () => assert.fail('Downloaded assets before approval');
+    await assert.rejects(dispatch('install'), /not requested/);
+    assert.ok(!(await caches.keys()).includes(context.cacheName));
+    const approval = root + 'update.json?approve=A';
+    await policy.put(approval, new Response(''));
+    context.fetch = fetch;
+    await dispatch('install');
+    assert.equal(await policy.match(approval), undefined);
+    assert.equal((await context.handleMessage({ data: 'status' })).ready, true);
 });
 
 test('route only the app document and known GET assets, serve byte ranges from cached music', async () => {
@@ -164,6 +182,7 @@ test('route only the app document and known GET assets, serve byte ranges from c
 test('an update waits for a safe menu and the last client', async () => {
     const view = { loading: { hidden: true } };
     assert.equal(canUpdate(view, '/', []), true);
+    assert.equal(canUpdate(view, '/notifications', []), true);
     for (const key of ['playing', 'result', 'reward', 'purchase', 'container']) {
         assert.equal(canUpdate({ ...view, [key]: true }, '/', []), false);
     }
@@ -205,6 +224,40 @@ test('only the allowed origin opts in, legacy preferences never establish readin
         await manager.prepare();
         assert.equal(requests, allowed === origin ? 1 : 0);
         assert.equal(env.localStorage.settingOffline, 'true');
+        manager.stop();
+    }
+});
+
+test('standalone checks the release without asking the worker to download it', async () => {
+    const build = 'b'.repeat(64);
+    const reg = Object.assign(new EventTarget(), {
+        scope, update: () => assert.fail('Download started without confirmation'),
+        active: {
+            scriptURL: scope + 'sw.js',
+            postMessage(command, [port]) {
+                assert.equal(command, 'status');
+                port.postMessage({ ready: true, build: 'a'.repeat(64) });
+            }
+        }
+    });
+    for (const installed of [false, true]) {
+        const sw = Object.assign(new EventTarget(), { getRegistration: async () => reg });
+        let checks = 0;
+        const env = Object.assign(new EventTarget(), {
+            isSecureContext: true, caches: {}, location: new URL(scope),
+            navigator: { serviceWorker: sw, onLine: true },
+            async fetch(url, options) {
+                checks++;
+                assert.equal(url.href, scope + 'update.json');
+                assert.equal(options.cache, 'no-store');
+                return Response.json({ build });
+            }
+        });
+        const state = {};
+        const manager = offlineManager(state, env, origin, '/');
+        await manager.start(installed);
+        assert.equal(state.release, installed ? build : undefined);
+        assert.equal(checks, installed ? 1 : 0);
         manager.stop();
     }
 });
