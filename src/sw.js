@@ -18,13 +18,25 @@ async function notify(status) {
     }
 }
 
-async function download(url) {
-    const response = await fetch(url === entry ? scope : url, { cache: 'no-store', redirect: 'error' });
-    if (response.status !== 200) throw new Error('Missing file: ' + url);
-    // A deployment can change unversioned classic scripts halfway through a download.
+async function matchesRelease(url, response) {
     const hash = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
     const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (hex !== assets.get(url)) throw new Error('Wrong revision: ' + url);
+    return hex === assets.get(url);
+}
+
+async function download(url) {
+    const response = await fetch(url === entry ? scope : url, { cache: 'no-store', redirect: 'error' });
+    if (response.status !== 200) {
+        const error = new Error('Missing file: ' + url);
+        error.name = 'ReleaseFileError';
+        throw error;
+    }
+    // A deployment can change unversioned classic scripts halfway through a download.
+    if (!(await matchesRelease(url, response))) {
+        const error = new Error('Wrong revision: ' + url);
+        error.name = 'ReleaseFileError';
+        throw error;
+    }
     return response;
 }
 
@@ -32,11 +44,18 @@ async function prepare(candidate) {
     try {
         const cache = await caches.open(cacheName);
         const missing = await missingFiles(cache);
+        const previousName = candidate && self.registration.active &&
+            (await caches.keys()).find(name => name.startsWith(prefix) && name !== cacheName);
+        const previous = previousName ? await caches.open(previousName) : null;
         const total = assets.size;
         while (missing.length) {
             // Limit memory while writing large audio and atlas files. Finish all writes before cleanup.
             const batch = missing.splice(0, 4);
-            const results = await Promise.allSettled(batch.map(async url => cache.put(url, await download(url))));
+            const results = await Promise.allSettled(batch.map(async url => {
+                const stored = await previous?.match(url);
+                const response = stored && await matchesRelease(url, stored) ? stored : await download(url);
+                await cache.put(url, response);
+            }));
             const failure = results.find(result => result.status === 'rejected');
             if (failure) throw failure.reason;
             await notify({ done: total - missing.length, total });

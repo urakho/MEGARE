@@ -156,6 +156,29 @@ test('modern installs require one approval for the exact revision before downloa
     assert.equal((await context.handleMessage({ data: 'status' })).ready, true);
 });
 
+test('a new worker can update from the old cache without downloading unchanged files', async () => {
+    const { dispatch, context, root, caches } = workerFixture();
+    context.self.registration.active = {};
+    const previous = await caches.open('megare:' + root + ':old');
+    const music = root + 'music/test%20song.mp3';
+    await previous.put(music, new Response('0123456789'));
+    await previous.put(root + 'index.html', new Response('old page'));
+    const approval = await caches.open('megare-update:' + root);
+    await approval.put(root + 'update.json?approve=A', new Response(''));
+    const downloads = [];
+    context.fetch = async url => {
+        downloads.push(url);
+        if (url !== root) throw new Error('Unchanged file unavailable on the network');
+        return new Response('page');
+    };
+    await dispatch('install');
+    assert.deepEqual(downloads, [root]);
+    assert.equal(await (await previous.match(root + 'index.html')).text(), 'old page');
+    const candidate = await caches.open(context.cacheName);
+    assert.equal(await (await candidate.match(music)).text(), '0123456789');
+    assert.equal(await (await candidate.match(root + 'index.html')).text(), 'page');
+});
+
 test('route only the app document and known GET assets, serve byte ranges from cached music', async () => {
     const { dispatch, context, root } = workerFixture();
     const resolve = (path, mode = 'cors', method = 'GET') => context.assetURL({ url: new URL(path, root).href, method, mode });

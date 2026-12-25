@@ -33,23 +33,30 @@ export function offlineManager(state, env, origin, base) {
     let requested = false;
     let installedApp = false;
 
-    async function lookForUpdate(activeBuild) {
-        if (!installedApp || !navigator.onLine || state.downloading) return;
+    async function publishedBuild() {
         try {
             const response = await env.fetch(new URL('update.json', scope), { cache: 'no-store' });
             if (!response.ok) return;
             const { build } = await response.json();
-            if (/^[a-f0-9]{64}$/.test(build) && !state.downloading) {
-                state.release = build === activeBuild ? '' : build;
-            }
+            if (/^[a-f0-9]{64}$/.test(build)) return build;
         } catch { /* Keep the last known release when offline. */ }
+    }
+
+    async function lookForUpdate(activeBuild) {
+        if (!installedApp || !navigator.onLine || state.downloading) return;
+        const build = await publishedBuild();
+        if (build && !state.downloading) state.release = build === activeBuild ? '' : build;
     }
 
     function fail(name) {
         state.busy = false;
         state.error = name === 'QuotaExceededError'
             ? 'Не хватает места. Освободите память, сохранив данные игры.'
-            : 'Не удалось загрузить все файлы. Подключитесь к сети и повторите попытку.';
+            : name === 'ReleaseFileError'
+                ? 'На сервере не хватает файлов этой версии или они ещё обновляются. Попробуйте позже.'
+                : navigator.onLine === false
+                    ? 'Нет подключения к интернету. Подключитесь к сети и повторите попытку.'
+                    : 'Не удалось загрузить файлы игры. Попробуйте ещё раз.';
     }
 
     async function check(refresh = false) {
@@ -166,9 +173,14 @@ export function offlineManager(state, env, origin, base) {
         try {
             if (registration.waiting) {
                 const result = await ask(registration.waiting, 'repair');
-                if (!result.ready) throw new Error('Incomplete update');
+                if (!result.ready) {
+                    fail(result.error);
+                    throw new Error('Incomplete update');
+                }
                 state.updateNeedsRepair = false;
             } else {
+                const build = await publishedBuild();
+                if (build) state.release = build;
                 approvals = await env.caches.open('megare-update:' + scope);
                 approvalURL = new URL('update.json?approve=' + state.release, scope).href;
                 await approvals.put(approvalURL, new Response(''));
