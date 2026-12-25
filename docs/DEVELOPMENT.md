@@ -35,7 +35,7 @@ npm run preview -- --host 127.0.0.1 --port 4717 --strictPort
 
 Open `http://127.0.0.1:4717/` and follow the [download steps](../README.md#installation-and-offline-play-on-the-migration-branch). Close the tab, stop the server and reopen the same URL. To exercise repair, remove one cached track in that test profile, restart preview and reopen settings. Rebuild with `npm run build` before publishing. Only the dedicated test build enables that loopback origin. Beta omits the worker. Keep production headers independent of Vite's local settings.
 
-For updates, launch the installed test app, then serve a second offline-test build at the same origin. Verify that the bell shows a red dot and opening notifications changes it to an arrow. Check that asset download starts on **Скачать**, retry after a network failure, and confirm the new build loads after **Перезапустить игру**. Let `update.json` revalidate like `sw.js`.
+Check that the sidebar bell opens notifications in both the browser and the installed app, including after entering fullscreen. For updates, launch the installed test app, then serve a second offline-test build at the same origin. Verify that the bell shows a red dot and opening notifications changes it to an arrow. Check that asset download starts on **Скачать**, retry after a network failure, and confirm the new build loads after **Перезапустить игру**. Let `update.json` revalidate like `sw.js`.
 
 ### Save transfer and recovery
 

@@ -40,9 +40,11 @@ function clearPrompt() {
     prompt.value = null;
 }
 function changeDisplay() {
-    installed.value = display.matches || navigator.standalone === true;
-    if (installed.value) clearPrompt();
-    offline.setInstalled(installed.value);
+    // Entering browser fullscreen temporarily overrides the standalone media query.
+    if (installed.value || !display.matches) return;
+    installed.value = true;
+    clearPrompt();
+    offline.setInstalled(true);
 }
 function start() {
     offline.start(installed.value);
@@ -88,10 +90,10 @@ onUnmounted(() => {
 
 <template>
     <Teleport to="#notificationsButtonHost">
-        <button v-if="installed" id="notificationsBtn" class="btn btn-sidebar" title="Уведомления"
+        <button id="notificationsBtn" class="btn btn-sidebar" title="Уведомления"
                 :aria-label="unread ? 'Уведомления: новая версия' : pending ? 'Уведомления: обновление доступно' : 'Уведомления'"
                 @click="router.push('/notifications')">
-            <span class="notification-bell" aria-hidden="true">🔔</span>
+            <span class="sidebar-icon notification-bell" aria-hidden="true"></span>
             <span v-if="unread" class="notification-badge notification-dot" aria-hidden="true"></span>
             <span v-else-if="pending" class="notification-badge" aria-hidden="true">↻</span>
         </button>
@@ -103,19 +105,24 @@ onUnmounted(() => {
                 <h2 id="notificationsHeading">Уведомления</h2>
             </header>
             <article v-if="installed && (pending || state.waiting)" class="update-card">
-                <h3>{{ state.waiting && !pending ? 'Обновление скачано' : 'Доступно обновление MEGARE' }}</h3>
-                <p>{{ state.waiting && !pending ? 'Перезапустите игру, чтобы применить новую версию.' : 'Скачайте новую версию приложения.' }}</p>
-                <p v-if="state.notice" role="status">{{ state.notice }}</p>
-                <button v-if="state.downloading" class="btn btn-secondary" @click="showProgress">Ход загрузки</button>
-                <button v-else-if="pending" class="btn btn-primary" :disabled="state.busy" @click="offline.downloadUpdate">
-                    {{ state.notice ? 'Повторить загрузку' : 'Скачать' }}
-                </button>
-                <button v-else class="btn btn-primary" :disabled="!canRestart || state.updating || state.busy" @click="update">
-                    Перезапустить игру
-                </button>
+                <span class="notification-bell update-card-icon" aria-hidden="true"></span>
+                <div>
+                    <h3>{{ state.waiting && !pending ? 'Обновление скачано' : 'Доступно обновление MEGARE' }}</h3>
+                    <p>{{ state.waiting && !pending ? 'Перезапустите игру, чтобы применить новую версию.' : 'Скачайте новую версию приложения.' }}</p>
+                    <p v-if="state.notice" role="status">{{ state.notice }}</p>
+                    <button v-if="state.downloading" class="btn btn-secondary" @click="showProgress">Ход загрузки</button>
+                    <button v-else-if="pending" class="btn btn-primary" :disabled="state.busy" @click="offline.downloadUpdate">
+                        {{ state.notice ? 'Повторить загрузку' : 'Скачать' }}
+                    </button>
+                    <button v-else class="btn btn-primary" :disabled="!canRestart || state.updating || state.busy" @click="update">
+                        Перезапустить игру
+                    </button>
+                </div>
             </article>
-            <p v-else-if="installed">Новых уведомлений нет.</p>
-            <p v-else>Уведомления об обновлениях доступны в установленном приложении.</p>
+            <div v-else class="notifications-empty">
+                <span class="notification-bell" aria-hidden="true"></span>
+                <p>Пока нет уведомлений</p>
+            </div>
             <dialog id="updateProgress" ref="progress" aria-labelledby="updateProgressHeading"
                     :data-restarting="state.updating === true" @cancel.prevent>
                 <h3 id="updateProgressHeading">{{ state.updating ? 'Перезапускаем игру…' : 'Загружаем обновление…' }}</h3>
