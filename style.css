@@ -570,10 +570,10 @@ b { color: #ffcc00; }
 .action-icon--shop { background-position: 100% 0; }
 .action-icon--vehicles { background-position: 0 100%; }
 
-/* START — glowing amber, pixel-chunky shadow */
+/* Start button */
 .btn-start {
     background: linear-gradient(180deg, #ffb347, #e67e22, #c0520a);
-    box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 1.25rem rgba(255,100,0,0.55);
+    box-shadow: 0 0.375rem 0 #7a3000;
     border: 2px solid #ff9d00;
     color: #fff;
     font-size: 1.5rem;
@@ -581,11 +581,6 @@ b { color: #ffcc00; }
     padding: 1.25rem 0.625rem;
     letter-spacing: 0.19rem;
     text-shadow: 0 0 0.5rem rgba(255,180,0,0.8), 0.125rem 0.125rem 0 #000;
-    animation: startPulse 2.2s ease-in-out infinite;
-}
-@keyframes startPulse {
-    0%, 100% { box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 1.25rem rgba(255,100,0,0.55); }
-    50%       { box-shadow: 0 0.375rem 0 #7a3000, 0 0.5rem 2.5rem rgba(255,160,0,0.9); }
 }
 .btn-start:hover { filter: brightness(1.12); transform: translateY(-0.25rem); }
 
@@ -636,13 +631,15 @@ b { color: #ffcc00; }
     flex: none;
     background: url('pictures/png/sidebar-icons.png') 0 0 / 400% 200% no-repeat;
 }
-#achievementsBtn .sidebar-icon { background-position: 33.333% 0; }
-#newsBadge .sidebar-icon { background-position: 66.667% 0; }
-#trophyRoadBtn .sidebar-icon { background-position: 100% 0; }
-#mapEditorMobileBtn .sidebar-icon { background-position: 0 100%; }
-#mapEditorBtn .sidebar-icon { background-position: 33.333% 100%; }
-#profilesBtn .sidebar-icon { background-position: 66.667% 100%; }
-#gameInfoBtn .sidebar-icon { background-position: 100% 100%; }
+/* Center the visible artwork within each transparent sprite tile. */
+#settingsBtn .sidebar-icon { translate: -0.17% -4.79%; }
+#achievementsBtn .sidebar-icon { background-position: 33.333% 0; translate: 0.51% -5.02%; }
+#newsBadge .sidebar-icon { background-position: 66.667% 0; translate: -0.51% -5.36%; }
+#trophyRoadBtn .sidebar-icon { background-position: 100% 0; translate: 0.06% -6.48%; }
+#mapEditorMobileBtn .sidebar-icon { background-position: 0 100%; translate: 0.28% -2.87%; }
+#mapEditorBtn .sidebar-icon { background-position: 33.333% 100%; translate: -0.28% -1.63%; }
+#profilesBtn .sidebar-icon { background-position: 66.667% 100%; translate: 1.63% -1.63%; }
+#gameInfoBtn .sidebar-icon { background-position: 100% 100%; translate: -0.06% -2.54%; }
 .menu-art {
     display: inline-block;
     width: 1.5em;
@@ -1544,8 +1541,8 @@ b { color: #ffcc00; }
     animation: none;
 }
 #mainMenu .megare-title::after { content: none; }
-#activeProfileName { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; margin-top: 5px; color: #e3e9ed; font-size: 18px; font-weight: 700; cursor: pointer; user-select: none; }
-#activeProfileName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#activeProfileName { position: absolute; right: 64px; top: 27px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: max-content; max-width: min(220px, 35vw); margin: 0; color: #e3e9ed; font-size: 18px; font-weight: 700; cursor: pointer; user-select: none; }
+#activeProfileName > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-currency {
     display: flex;
     gap: 1.25rem;
@@ -1611,6 +1608,7 @@ b { color: #ffcc00; }
 }
 .menu-sidebar::-webkit-scrollbar { display: none; }
 .menu-sidebar .btn { margin: 0; box-shadow: inset 0 1px rgba(255,255,255,.1); }
+#mainMenu .menu-sidebar .btn-sidebar { padding: 0; box-sizing: border-box; }
 
 /* Subtle accent panel for menu controls */
 .ui { background: linear-gradient(90deg, rgba(255,255,255,0.02), transparent); padding: 0.75rem 1.125rem; border-radius: 0.625rem; }
@@ -3000,7 +2998,7 @@ canvas.tank-display {
     #mainMenu .menu-header {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas: 'brand profile' 'balances balances';
+        grid-template-areas: 'brand brand' 'balances balances';
         gap: 7px 12px;
         padding: 0 64px 0 0;
     }
@@ -3013,10 +3011,8 @@ canvas.tank-display {
     }
     #mainMenu .megare-title::before, #mainMenu .megare-title::after { content: none; }
     #mainMenu #activeProfileName {
-        grid-area: profile;
-        justify-self: end;
         justify-content: flex-start;
-        max-width: 100%;
+        max-width: min(180px, 35vw);
         min-width: 0;
         margin: 0;
         font-size: .875rem;

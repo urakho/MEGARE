@@ -53,10 +53,13 @@ function toggleMusic() {
     window.applyMusicVolume(window.musicVolume);
 }
 
-function enterGame() {
+function enterGame(event) {
     entered.value = true;
     enableLandscape(window);
-    nextTick(() => (top() || byId('startBtn'))?.focus());
+    nextTick(() => {
+        const target = top() || (event.detail === 0 ? byId('startBtn') : null);
+        target?.focus();
+    });
 }
 
 function tryVehicle(mode) {
@@ -466,6 +469,10 @@ onUnmounted(() => {
 <div id="mainMenu" v-show="!view.playing" class="modal-overlay" style="display:flex;">
     <div class="modal-box">
         <div class="menu-sound">
+            <div id="activeProfileName" title="Сменить профиль" role="button" tabindex="0" data-keep-emoji
+                 @click="router.push('/profiles')" @keydown.enter="router.push('/profiles')">
+                <span v-html="view.profile?.avatarArt"></span><span>{{ view.profile?.name }}</span>
+            </div>
             <button type="button" class="menu-sound-button" :class="{ 'is-muted': musicMuted }"
                     :aria-label="musicMuted ? 'Включить музыку' : 'Выключить музыку'"
                     :aria-pressed="musicMuted" @click="toggleMusic">
@@ -494,10 +501,6 @@ onUnmounted(() => {
                 <CurrencyTotal kind="gem" :value="view.resources.gems" />
                 <CurrencyTotal kind="part" :value="view.resources.parts" />
                 <CurrencyTotal kind="trophy" :value="view.resources.trophies" />
-            </div>
-            <div id="activeProfileName" title="Сменить профиль" role="button" tabindex="0" data-keep-emoji
-                 @click="router.push('/profiles')" @keydown.enter="router.push('/profiles')">
-                <span v-html="view.profile?.avatarArt"></span><span>{{ view.profile?.name }}</span>
             </div>
         </div>
 
