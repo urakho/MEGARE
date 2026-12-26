@@ -600,7 +600,7 @@ onUnmounted(() => {
             </section>
             <button id="openBackup" @click="openBackup" class="btn btn-secondary">Сохранения</button>
         </div>
-        <div class="settings-actions">
+        <div class="dialog-actions">
             <button id="settingsClose" @click="save" class="btn btn-primary">Сохранить</button>
             <button id="settingsCancel" @click="back" class="btn btn-secondary" data-dialog-close>Закрыть</button>
         </div>

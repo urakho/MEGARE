@@ -1277,8 +1277,8 @@ b { color: #ffcc00; }
     padding: 8px 0 0;
     border-bottom: 0;
 }
-.settings-actions { text-align: center; margin-top: 24px; }
-.settings-actions .btn { min-width: 140px; }
+.dialog-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
+.dialog-actions .btn { min-width: 140px; }
 #gameInfoModal .modal-box { max-width: 680px; width: 94%; max-height: 85vh; }
 #gameInfoModal .modal-title { margin-bottom: 16px; flex-shrink: 0; }
 .game-info-content {
@@ -1315,16 +1315,10 @@ b { color: #ffcc00; }
 #newsContent { color: #ddd; font-size: 16px; line-height: 1.6; flex: 1; min-height: 0; overflow: hidden auto; width: 100%; }
 /* Styled maps modal for map editor */
 .me-maps-box {
-    background: #0a0a18;
-    border: 3px solid #f39c12;
     display: flex;
     flex-direction: column;
     gap: 0.625rem;
     max-height: min(88vh, 88dvh);
-}
-.me-maps-box .modal-title {
-    color: #f39c12;
-    text-shadow: 0 0 0.75rem #f39c12, 0.125rem 0.125rem 0 #000;
 }
 .me-map-card {
     display: flex;
@@ -1338,16 +1332,8 @@ b { color: #ffcc00; }
 }
 .me-map-details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .me-map-details small { display: block; margin-top: 4px; color: #c3c9cf; font-size: 12px; }
-.me-maps-actions, .me-map-card-actions { display: flex; flex: none; gap: 8px; }
-.me-maps-actions { margin-top: 4px; width: 100%; }
-.me-maps-actions > .btn { flex: 1; }
-.me-maps-actions #meMapsUploadBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-.me-map-card-actions .btn { font-size: 12px; padding: 5px 10px; margin: 0; min-height: 30px; }
+.me-map-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-map-card-actions .btn { margin: 0 0 6px; padding-inline: 12px; }
 #trophyRoadModal .modal-box {
     background: #1a0e00;
 }
@@ -2955,7 +2941,7 @@ canvas.tank-display {
 .me-input:focus { border-color: #f3b653; }
 .me-select { appearance: auto; }
 #meBotModal .modal-box, #meSettingsModal .modal-box { align-items: stretch; background: #182430; }
-#meBotModal .modal-box, #meSettingsModal .modal-box, #meMapsModal .modal-box, #meConfirmOverlay .modal-box {
+#meBotModal .modal-box, #meSettingsModal .modal-box, #meConfirmOverlay .modal-box {
     border: 1px solid #536578;
     border-radius: .75rem;
     padding: 1.5rem;
@@ -2963,7 +2949,7 @@ canvas.tank-display {
     scrollbar-width: thin;
     scrollbar-color: #586a79 #182430;
 }
-#meBotModal .modal-title, #meSettingsModal .modal-title, #meMapsModal .modal-title {
+#meBotModal .modal-title, #meSettingsModal .modal-title {
     font: 700 1.25rem Arial, sans-serif;
     color: #ffce7a;
     text-shadow: none;
@@ -3833,7 +3819,7 @@ canvas.tank-display {
 
     #settingsModal .settings-row { padding-block: 10px; }
     #settingsModal .settings-experimental { margin-top: 10px; padding: 10px; }
-    .settings-actions, .compact-dialog .profile-actions {
+    .dialog-actions, .compact-dialog .profile-actions {
         display: flex;
         flex: none;
         justify-content: center;
@@ -3841,7 +3827,7 @@ canvas.tank-display {
         margin-top: 6px;
         padding-top: 4px;
     }
-    .settings-actions .btn, .compact-dialog .profile-actions .btn {
+    .dialog-actions .btn, .compact-dialog .profile-actions .btn, .me-map-card-actions .btn {
         width: auto;
         min-width: 0;
         min-height: 44px;
@@ -3876,19 +3862,6 @@ canvas.tank-display {
     #meMapsModal .me-maps-box { gap: 0; min-height: min(100%, 15rem); }
     .me-map-card { flex-wrap: wrap; }
     .me-map-details { flex-basis: 160px; }
-    .me-map-card-actions { flex-wrap: wrap; }
-    .me-map-card-actions .btn {
-        width: auto;
-        min-width: 40px;
-        min-height: 40px !important;
-    }
-    .me-maps-actions #meMapsUploadBtn {
-        width: auto;
-        justify-content: center;
-        border-color: #5498c2;
-        margin: 0;
-        min-height: 44px !important;
-    }
 
     #trophyRoadModal > .modal-box { height: 100%; }
     #trophyRoadModal .menu-modal-heading { gap: 6px; }

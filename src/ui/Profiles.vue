@@ -52,9 +52,9 @@ function remove() {
                 </div>
             </div>
         </div>
-        <div class="profile-actions">
-            <button id="profileCreateBtn" @click="edit(-1)" class="btn profile-primary">＋ Новый профиль</button>
-            <button id="profilesCloseBtn" @click="$emit('close')" class="btn btn-secondary dialog-close-button" data-dialog-close>Закрыть</button>
+        <div class="dialog-actions">
+            <button id="profileCreateBtn" @click="edit(-1)" class="btn btn-primary">Новый профиль</button>
+            <button id="profilesCloseBtn" @click="$emit('close')" class="btn btn-secondary" data-dialog-close>Закрыть</button>
         </div>
     </div>
 </div>

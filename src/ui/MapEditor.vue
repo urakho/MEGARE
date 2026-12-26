@@ -42,7 +42,7 @@ function answer(yes) {
 <div id="meToast" role="status" :style="{ opacity: view.editorToast ? 1 : 0, background: view.editorToast?.isError ? '#c0392b' : '#27ae60' }"
     style="position:fixed;bottom:30px;left:50%;transform:translateX(-50%);color:#fff;padding:10px 22px;border-radius:8px;font-size:14px;z-index:9999;transition:opacity .3s;pointer-events:none">{{ view.editorToast?.msg }}</div>
 <!-- ══════════════════════ MAP EDITOR MODAL ══════════════════════ -->
-<div v-show="$route.path === '/editor' && !view.playing" id="mapEditorModal" class="modal-overlay" style="display:flex; z-index:300;">
+<div v-show="$route.path === '/editor' && !view.playing && !view.mobile" id="mapEditorModal" class="modal-overlay" style="display:flex; z-index:300;">
   <div class="modal-box me-shell" style="padding:0; overflow:hidden; display:flex; flex-direction:column;">
 
     <!-- Header bar -->
@@ -254,19 +254,19 @@ function answer(yes) {
       <div v-for="entry of view.mapList" :key="entry.name" class="me-map-card">
         <span class="me-map-details"><b>{{ entry.name }}</b><small>{{ entry.map.objects.length }} объектов{{ entry.date ? ' · ' + entry.date : '' }}</small></span>
         <div class="me-map-card-actions">
-          <button v-if="!view.mobile" class="btn me-btn me-btn-blue" @click="editor.editMap(entry)">✏️ Изменить</button>
-          <button class="btn me-btn me-btn-green" @click="editor.playMap(entry)">▶ Играть</button>
-          <button class="btn me-btn me-btn-gray" :aria-label="'Удалить карту «' + entry.name + '»'" @click="editor.deleteMap(entry.name)">🗑️</button>
+          <button v-if="!view.mobile" class="btn btn-shop" @click="editor.editMap(entry)">✏️ Изменить</button>
+          <button class="btn btn-mode" @click="editor.playMap(entry)">▶ Играть</button>
+          <button class="btn btn-secondary" :aria-label="'Удалить карту «' + entry.name + '»'" @click="editor.deleteMap(entry.name)">🗑️</button>
         </div>
       </div>
     </div>
-    <div class="me-maps-actions">
-      <label id="meMapsUploadBtn" class="btn me-btn me-btn-blue">&#128229; Импорт<input ref="fileInput" id="meFileInput" @change="importFile" type="file" accept=".meg" style="display:none;"></label>
-      <button id="meMapsClose" @click="editor.handleMapsClose()" class="btn me-btn me-btn-gray dialog-close-button" data-dialog-close>Закрыть</button>
+    <div class="dialog-actions">
+      <button type="button" id="meMapsUploadBtn" class="btn btn-primary" @click="fileInput.click()">Импорт</button>
+      <input ref="fileInput" id="meFileInput" @change="importFile" type="file" accept=".meg" hidden>
+      <button id="meMapsClose" @click="editor.handleMapsClose()" class="btn btn-secondary" data-dialog-close>Закрыть</button>
     </div>
   </div>
 </div>
-<!-- hidden file input for .meg import is now inside meMapsUploadBtn label -->
 
 <!-- Map editor confirm dialog -->
 <div v-show="view.confirmMap" id="meConfirmOverlay" class="modal-overlay" style="display:flex; z-index:500;">
