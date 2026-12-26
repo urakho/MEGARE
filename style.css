@@ -3774,7 +3774,7 @@ canvas.tank-display {
                  max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
         overflow: hidden;
     }
-    :is(#gameInfoModal, #newsModal, #settingsModal, #profilesModal, #profileEditModal,
+    :is(#gameInfoModal, #privacyModal, #newsModal, #settingsModal, #profilesModal, #profileEditModal,
         #trophyRoadModal, #modeModal, #characterModal, #shopModal,
         #achievementsModal, #meMapsModal).compact-dialog > .modal-box {
         width: min(100%, 44rem);
