@@ -35,6 +35,8 @@ npm run preview -- --host 127.0.0.1 --port 4717 --strictPort
 
 Open `http://127.0.0.1:4717/`, install the game through the browser and open the installed app online. After its cache is populated, close the app, stop preview and reopen the app. To exercise repair, remove one cached track in that test profile, restart preview and relaunch the app online. Rebuild with `npm run build` before publishing. Only the dedicated test build enables that loopback origin. Beta omits the worker. Keep production headers independent of Vite's local settings.
 
+To test offline preparation in a browser tab, open **Настройки → Установка** and choose **Скачать для игры без сети**. Switch settings tabs during the download and return to check progress. Wait for **Готово к игре без сети**, then reload the page with preview stopped.
+
 Check that the sidebar bell opens notifications in both the browser and the installed app, including after entering fullscreen. For updates, launch the installed test app, then serve a second offline-test build at the same origin. Verify that the bell shows a red dot and opening notifications changes it to an arrow. Check that asset download starts on **Скачать**, retry after a network failure, and confirm the new build loads after **Перезапустить игру**. Let `update.json` revalidate like `sw.js`.
 
 ### Save transfer and recovery

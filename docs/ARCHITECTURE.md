@@ -152,7 +152,7 @@ Screen state is split between `gameState` (menu, playing, win, lose), `currentMo
 
 ### Installation and offline lifecycle
 
-The [manifest](../public/manifest.webmanifest) uses a stable tank emblem. The browser favicon still rotates. [InstallGame.vue](../src/ui/InstallGame.vue) owns the game update notifications and detects standalone mode. Its [offline manager](../src/offline.js) starts after `megare-ready` in the document with the save lock. Only the approved release origin or a dedicated [offline test build](DEVELOPMENT.md#run-the-game) can register. Standalone launch starts offline preparation.
+The [manifest](../public/manifest.webmanifest) uses a stable tank emblem. The browser favicon still rotates. [InstallGame.vue](../src/ui/InstallGame.vue) owns the installation settings, offline status and game update notifications. Its [offline manager](../src/offline.js) starts after `megare-ready` in the document with the save lock. Only the approved release origin or a dedicated [offline test build](DEVELOPMENT.md#run-the-game) can register. Players can start offline preparation from settings in a browser tab. Standalone launch starts it automatically.
 
 After Vite and the classic asset copy finish, [offline-build.mjs](../offline-build.mjs) embeds the sorted file hashes and worker revision in `sw.js`. The [worker](../src/sw.js) verifies downloads in groups of four and checks the cache keys for completeness. It serves known GET paths, maps only the root and entry document to the app, and slices cached music for Range requests. Save data never enters this inventory.
 

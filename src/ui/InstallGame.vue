@@ -1,14 +1,16 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { offlineManager } from '../offline.js';
 
-const props = defineProps({ canRestart: Boolean });
+const props = defineProps({ canRestart: Boolean, installationOpen: Boolean });
 defineEmits(['back']);
 const route = useRoute();
 const router = useRouter();
 const display = matchMedia('(display-mode: standalone)');
 const installed = ref(display.matches || navigator.standalone === true);
+const installedFromBrowser = ref(false);
+const installPrompt = shallowRef(null);
 const state = shallowReactive({});
 const offline = offlineManager(state, window, __PWA_ORIGIN__, import.meta.env.BASE_URL);
 const screen = computed(() => route.path === '/notifications');
@@ -31,7 +33,25 @@ function changeDisplay() {
     // Entering browser fullscreen temporarily overrides the standalone media query.
     if (installed.value || !display.matches) return;
     installed.value = true;
+    installPrompt.value = null;
     offline.setInstalled(true);
+}
+function offerInstall(event) {
+    event.preventDefault();
+    installPrompt.value = event;
+}
+function confirmInstall() {
+    installPrompt.value = null;
+    installedFromBrowser.value = true;
+}
+async function install() {
+    const event = installPrompt.value;
+    installPrompt.value = null;
+    try {
+        await event.prompt();
+    } catch {
+        // Browser menu instructions are available if the prompt fails.
+    }
 }
 function start() {
     offline.start(installed.value);
@@ -46,6 +66,9 @@ function update() {
 watch(() => route.path, path => {
     if (path === '/notifications') offline.check(true);
 });
+watch(() => props.installationOpen, open => {
+    if (open) offline.check();
+});
 watch([screen, () => state.downloading, () => state.updating], ([open, downloading, updating]) => {
     if (open && (downloading || updating)) showProgress();
     else progress.value?.close();
@@ -55,12 +78,16 @@ function showProgress() {
 }
 
 onMounted(() => {
+    window.addEventListener('beforeinstallprompt', offerInstall);
+    window.addEventListener('appinstalled', confirmInstall);
     display.addEventListener('change', changeDisplay);
     document.addEventListener('megare-ready', start, { once: true });
     document.addEventListener('visibilitychange', check);
     updateTimer = window.setInterval(check, 60000);
 });
 onUnmounted(() => {
+    window.removeEventListener('beforeinstallprompt', offerInstall);
+    window.removeEventListener('appinstalled', confirmInstall);
     display.removeEventListener('change', changeDisplay);
     document.removeEventListener('megare-ready', start);
     document.removeEventListener('visibilitychange', check);
@@ -71,6 +98,36 @@ onUnmounted(() => {
 </script>
 
 <template>
+    <Teleport to="#installationSettingsHost">
+        <section class="installation-card">
+            <h3 class="settings-label">Установить приложение</h3>
+            <p v-if="installed || installedFromBrowser" class="installation-ready" role="status">Приложение установлено</p>
+            <template v-else>
+                <p>Запускайте MEGARE с главного экрана или из списка приложений.</p>
+                <button v-if="installPrompt" type="button" class="btn btn-primary" @click="install">Установить</button>
+                <template v-else>
+                    <p><strong>Safari на iPhone и iPad</strong> · Поделиться → На экран «Домой»</p>
+                    <p><strong>Chrome</strong> · Меню → Установить приложение</p>
+                </template>
+                <p>Если прогресс не появился в приложении, перенесите его через раздел «Сохранения».</p>
+            </template>
+        </section>
+        <section class="installation-card">
+            <h3 class="settings-label">Игра без сети</h3>
+            <div role="status">
+                <p v-if="!state.available">Загрузка недоступна в этой версии или браузере.</p>
+                <p v-else-if="state.busy && !state.downloading">Загружаем игру · {{ state.progress || 0 }}%</p>
+                <p v-else-if="state.ready" class="installation-ready">Готово к игре без сети</p>
+                <p v-else-if="state.error">{{ state.error }} <span v-if="state.free >= 0">Доступно около {{ state.free }} МБ.</span></p>
+                <p v-else>Скачайте файлы игры, включая графику и музыку. Понадобится около 141 МБ.</p>
+            </div>
+            <progress v-if="state.busy && !state.downloading" :value="state.progress || 0" max="100" aria-label="Загрузка игры"></progress>
+            <button v-if="state.available && !state.busy && !state.downloading && !state.ready"
+                    type="button" class="btn btn-secondary" @click="offline.prepare">
+                {{ state.error ? 'Повторить загрузку' : 'Скачать для игры без сети' }}
+            </button>
+        </section>
+    </Teleport>
     <Teleport to="#notificationsButtonHost">
         <button id="notificationsBtn" class="btn btn-sidebar" title="Уведомления" aria-haspopup="dialog"
                 :aria-label="unread ? 'Уведомления: новая версия' : pending ? 'Уведомления: обновление доступно' : 'Уведомления'"

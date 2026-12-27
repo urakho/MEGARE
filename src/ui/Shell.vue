@@ -71,7 +71,7 @@ function tryVehicle(mode) {
 const draft = ref({ volume: 0.5 });
 const backupOpen = ref(false);
 const stickEditorOpen = ref(false);
-const settingsSections = ['Видео', 'Управление', 'Звук', 'Сохранения'];
+const settingsSections = ['Видео', 'Управление', 'Звук', 'Сохранения', 'Установка'];
 const settingsSection = ref('Видео');
 const bindingAction = ref(null);
 const bindingHint = ref('');
@@ -624,7 +624,6 @@ onUnmounted(() => {
     </div>
 </div>
 <div id="notificationsScreenHost"></div>
-<InstallGame :can-restart="canUpdate(view, route.path, layers)" @back="back" />
 <div v-show="route.path === '/settings' && !backupOpen" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;" @wheel.capture="captureBindingWheel">
     <div class="modal-box" style="text-align:left;">
         <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
@@ -638,7 +637,7 @@ onUnmounted(() => {
                     {{ section }}
                 </button>
             </div>
-            <div class="settings-content dialog-scroll" :key="settingsSection">
+            <div v-if="settingsSection !== 'Установка'" class="settings-content dialog-scroll" :key="settingsSection">
               <template v-if="settingsSection === 'Видео'">
                 <div class="settings-row">
                     <div>
@@ -764,6 +763,7 @@ onUnmounted(() => {
                 <button id="openBackup" type="button" @click="openBackup" class="btn btn-secondary">Резервные копии</button>
               </template>
             </div>
+            <div v-show="settingsSection === 'Установка'" id="installationSettingsHost" class="settings-content dialog-scroll"></div>
         </div>
         <div class="dialog-actions">
             <button id="settingsClose" @click="save" class="btn btn-primary">Сохранить</button>
@@ -771,6 +771,8 @@ onUnmounted(() => {
         </div>
     </div>
 </div>
+<InstallGame :can-restart="canUpdate(view, route.path, layers)"
+             :installation-open="route.path === '/settings' && settingsSection === 'Установка'" @back="back" />
 <div v-show="dialog === 'version'" id="versionModal" style="display:flex;z-index:225" @click.self="back" class="modal-overlay">
     <div class="modal-box">
         <h2 class="modal-title">MEGARE</h2>
@@ -787,7 +789,7 @@ onUnmounted(() => {
         <div class="game-info-content dialog-scroll" tabindex="0">
             <p>MEGARE работает в браузере без регистрации, аналитики и отслеживания. Профили существуют только на вашем устройстве.</p>
             <p>Браузер хранит прогресс, карты и настройки в localStorage. В разделе «Сохранения» можно скачать копию или восстановить данные из файла. При очистке данных сайта локальный прогресс удаляется.</p>
-            <p>Для игры без сети браузер хранит файлы игры в Cache Storage. В приложении начальная загрузка запускается автоматически. Обновления установленного приложения скачиваются через меню «Уведомления».</p>
+            <p>Для игры без сети браузер хранит файлы игры в Cache Storage. Загрузку можно начать в разделе «Установка». В приложении начальная загрузка запускается автоматически. Обновления установленного приложения скачиваются через меню «Уведомления».</p>
             <p>При загрузке сайта на Render хостинг может обрабатывать IP-адрес и технические сведения о запросах. Подробнее — <a href="https://render.com/privacy" target="_blank" rel="noopener">политика Render</a> и <a href="https://render.com/dpa" target="_blank" rel="noopener">соглашение об обработке данных</a>.</p>
             <p>Сторонние сайты применяют собственные правила. Вы можете просмотреть, скопировать и удалить локальные данные через браузер. По вопросам доступа и исправления данных обращайтесь в <a href="https://epicvales.online" target="_blank" rel="noopener">EpicVales Studio</a>.</p>
             <p>Обновлено 23 декабря 2026 г.</p>

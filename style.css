@@ -1120,6 +1120,19 @@ b { color: #ffcc00; }
 .settings-content .binding-key { min-width: 96px; }
 .binding-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .settings-content .binding-status { display: block; }
+.installation-card {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid #556b79;
+    border-radius: 8px;
+    background: #182735;
+}
+.installation-card + .installation-card { margin-top: 8px; }
+.installation-card p { margin: 0; color: #bdc3c7; }
+.installation-card .installation-ready { color: #8fdfa9; }
+.installation-card .btn { justify-self: start; margin: 0 0 3px; white-space: normal; }
+.installation-card progress { width: 100%; accent-color: #f07368; }
 .keyboard-settings, .immersion-settings {
     display: grid;
     grid-template-rows: 1fr;

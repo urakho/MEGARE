@@ -145,11 +145,11 @@ The [manifest](../public/manifest.webmanifest) resolves its identity, scope, lau
 | iPhone / Safari | Share → Add to Home Screen → Open as Web App where offered → Add. See [Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27). | Launch from the icon, confirm standalone display, import a save and export a backup, rotate with a notch, suspend during multi-touch, resume audio after a gesture and relaunch. |
 | Android / Chrome | Use the browser's install action. See [Chrome Help](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en). | Verify installation versus a shortcut, system Back, touch cancellation, orientation, app switching and a cold launch. |
 
-Offer platform instructions when no install event is available. Only show a programmatic prompt when supported and eligible. Keep the browser game usable without installation. Verify [installability criteria](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) separately from offline readiness.
+**Настройки → Установка** offers platform instructions when no install event is available and uses the browser's install prompt when eligible. The browser game remains available without installation. Verify [installability criteria](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) separately from offline readiness.
 
 ### Offline contract and update safety
 
-**Offline play (D8)** — The installed PWA prepares the whole game asset set, including art and music, on first launch. Once preparation finishes, a cold launch from the icon works without a network: all supported modes, rewards, shop, editor and local progress. Installation alone does not establish readiness.
+**Offline play (D8)** — In a browser tab, players can prepare the whole game asset set, including art and music, from **Настройки → Установка**. The installed PWA starts preparation on first launch. Once preparation finishes, the game can start without a network and supports all modes, rewards, shop, editor and local progress. Readiness depends on the cached game files.
 
 WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; Android browsers are limited mainly by free device storage. The game's assets total about 135 MiB. Verify quota and eviction on the target devices.
 
