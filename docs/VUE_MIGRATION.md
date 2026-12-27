@@ -145,7 +145,7 @@ The [manifest](../public/manifest.webmanifest) resolves its identity, scope, lau
 | iPhone / Safari | Share → Add to Home Screen → Open as Web App where offered → Add. See [Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27). | Launch from the icon, confirm standalone display, import a save and export a backup, rotate with a notch, suspend during multi-touch, resume audio after a gesture and relaunch. |
 | Android / Chrome | Use the browser's install action. See [Chrome Help](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en). | Verify installation versus a shortcut, system Back, touch cancellation, orientation, app switching and a cold launch. |
 
-**Настройки → Установка** offers platform instructions when no install event is available and uses the browser's install prompt when eligible. The browser game remains available without installation. Verify [installability criteria](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) separately from offline readiness.
+**Настройки → Установка** offers platform instructions when no install event is available and uses the browser's install prompt when eligible. Installation confirmation clears the used prompt. The browser tab can accept a fresh prompt after removal. The browser game remains available without installation. Verify [installability criteria](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) separately from offline readiness.
 
 ### Offline contract and update safety
 
@@ -167,7 +167,7 @@ The [build step](../offline-build.mjs) runs after the classic scripts and assets
 
 ### Preparation, recovery and updates
 
-- In standalone mode preparation begins automatically. The worker keeps the install event alive while downloading, subject to browser limits. A reconnect can restart an incomplete request while the page remains open.
+- In standalone mode preparation begins automatically. The worker keeps the install event alive while downloading, subject to browser limits. A reconnect can restart an incomplete request while the page remains open. If the initial download is interrupted, a retry of the same build keeps verified files and requests the missing ones.
 - The [worker](../src/sw.js) checks HTTP status and SHA-256 before storing each file, then checks all required URLs. Returning to the installed app rechecks the active cache. The manager requests persistent storage and estimates available space where supported. Keep a backup of saves before managing browser storage.
 - The worker serves cached app documents, versioned classic scripts, bundles and media, including single audio byte ranges. During an update it reuses files from the previous cache when their hashes match the new build and downloads the rest. Missing assets must match the expected revision before being used online. Cache cleanup is restricted to the current MEGARE scope.
 - The sidebar bell opens the **Уведомления** dialog over the main menu on the website and in the installed app, including fullscreen. Close it with **Закрыть** on desktop, the × button on a touch screen, or Escape. The installed app checks the generated, network-only `update.json` for a new build. Opening notifications marks the revision read. **Скачать** starts the asset download. The worker requires approval for that build before caching its files. A one-time upgrade from the older automatic worker installs through the old update flow.

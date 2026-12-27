@@ -9,8 +9,8 @@ const route = useRoute();
 const router = useRouter();
 const display = matchMedia('(display-mode: standalone)');
 const installed = ref(display.matches || navigator.standalone === true);
-const installedFromBrowser = ref(false);
 const installPrompt = shallowRef(null);
+const installationSupported = location.origin === __PWA_ORIGIN__;
 const state = shallowReactive({});
 const offline = offlineManager(state, window, __PWA_ORIGIN__, import.meta.env.BASE_URL);
 const screen = computed(() => route.path === '/notifications');
@@ -37,12 +37,12 @@ function changeDisplay() {
     offline.setInstalled(true);
 }
 function offerInstall(event) {
+    if (!installationSupported) return;
     event.preventDefault();
     installPrompt.value = event;
 }
 function confirmInstall() {
     installPrompt.value = null;
-    installedFromBrowser.value = true;
 }
 async function install() {
     const event = installPrompt.value;
@@ -99,15 +99,16 @@ onUnmounted(() => {
 
 <template>
     <Teleport to="#installationSettingsHost">
-        <section class="installation-card">
-            <h3 class="settings-label">Установить приложение</h3>
-            <p v-if="installed || installedFromBrowser" class="installation-ready" role="status">Приложение установлено</p>
+        <section v-if="!installed" class="installation-card">
+            <h3 class="settings-label">Веб-приложение MEGARE</h3>
+            <p v-if="!installationSupported">Установка доступна на megare.epicvales.online.</p>
             <template v-else>
-                <p>Запускайте MEGARE с главного экрана или из списка приложений.</p>
-                <button v-if="installPrompt" type="button" class="btn btn-primary" @click="install">Установить</button>
+                <p>Браузер добавит значок MEGARE. Чтобы открыть игру в отдельном окне, запустите её через этот значок.</p>
+                <button v-if="installPrompt" type="button" class="btn btn-primary" @click="install">Установить приложение</button>
                 <template v-else>
                     <p><strong>Safari на iPhone и iPad</strong> · Поделиться → На экран «Домой»</p>
                     <p><strong>Chrome</strong> · Меню → Установить приложение</p>
+                    <p>Если вы удалили приложение и пункта установки нет, обновите страницу.</p>
                 </template>
                 <p>Если прогресс не появился в приложении, перенесите его через раздел «Сохранения».</p>
             </template>
@@ -115,7 +116,8 @@ onUnmounted(() => {
         <section class="installation-card">
             <h3 class="settings-label">Игра без сети</h3>
             <div role="status">
-                <p v-if="!state.available">Загрузка недоступна в этой версии или браузере.</p>
+                <p v-if="!installationSupported">Загрузка игры без сети доступна на megare.epicvales.online.</p>
+                <p v-else-if="!state.available">Браузер не предоставил хранилище для игры без сети.</p>
                 <p v-else-if="state.busy && !state.downloading">Загружаем игру · {{ state.progress || 0 }}%</p>
                 <p v-else-if="state.ready" class="installation-ready">Готово к игре без сети</p>
                 <p v-else-if="state.error">{{ state.error }} <span v-if="state.free >= 0">Доступно около {{ state.free }} МБ.</span></p>
@@ -124,7 +126,7 @@ onUnmounted(() => {
             <progress v-if="state.busy && !state.downloading" :value="state.progress || 0" max="100" aria-label="Загрузка игры"></progress>
             <button v-if="state.available && !state.busy && !state.downloading && !state.ready"
                     type="button" class="btn btn-secondary" @click="offline.prepare">
-                {{ state.error ? 'Повторить загрузку' : 'Скачать для игры без сети' }}
+                {{ state.error ? 'Продолжить загрузку' : 'Скачать для игры без сети' }}
             </button>
         </section>
     </Teleport>

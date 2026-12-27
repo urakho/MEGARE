@@ -126,6 +126,7 @@ test('only a complete candidate activates, cleanup respects other scopes, evicti
 test('network, bad HTTP, mixed revisions, quota and silent cache loss discard only the candidate', async () => {
     for (const problem of ['network', '404', 'changed', 'quota', 'evicted']) {
         const { dispatch, context, caches, root } = workerFixture();
+        context.self.registration.active = {};
         const old = 'megare:' + root + ':old';
         await caches.open(old);
         const candidate = await caches.open(context.cacheName);
@@ -137,6 +138,35 @@ test('network, bad HTTP, mixed revisions, quota and silent cache loss discard on
         await assert.rejects(dispatch('install'), problem);
         assert.deepEqual(await caches.keys(), [old]);
     }
+});
+
+test('retrying a first download resumes from the verified files', async () => {
+    const { dispatch, context, caches, root, windows } = workerFixture();
+    const entry = root + 'index.html';
+    const music = root + 'music/test%20song.mp3';
+    const messages = [];
+    windows[0].postMessage = message => messages.push(message);
+    const get = context.fetch;
+    context.fetch = async url => {
+        if (url === music) throw new Error('Connection dropped');
+        return get(url);
+    };
+    await assert.rejects(dispatch('install'), /Connection dropped/);
+    assert.ok((await caches.keys()).includes(context.cacheName));
+    const cache = await caches.open(context.cacheName);
+    assert.equal(await (await cache.match(entry)).text(), 'page');
+    assert.equal(await cache.match(music), undefined);
+    assert.equal((await context.handleMessage({ data: 'status' })).ready, false);
+
+    const downloads = [];
+    context.fetch = async url => {
+        downloads.push(url);
+        return get(url);
+    };
+    await dispatch('install');
+    assert.deepEqual(downloads, [music]);
+    assert.ok(messages.some(message => message.done === 1 && message.total === 2));
+    assert.equal((await context.handleMessage({ data: 'status' })).ready, true);
 });
 
 test('modern installs require one approval for the exact revision before downloading assets', async () => {
@@ -283,6 +313,37 @@ test('standalone checks the release without asking the worker to download it', a
         assert.equal(checks, installed ? 1 : 0);
         manager.stop();
     }
+});
+
+test('a failed first installation allows retry once the worker settles', async () => {
+    const sw = new EventTarget();
+    const worker = Object.assign(new EventTarget(), { scriptURL: scope + 'sw.js', state: 'installing' });
+    const registration = Object.assign(new EventTarget(), { scope, installing: worker });
+    sw.getRegistration = async () => undefined;
+    let registrations = 0;
+    sw.register = async () => { registrations++; return registration; };
+    const env = Object.assign(new EventTarget(), {
+        isSecureContext: true, caches: {}, location: new URL(scope), navigator: { serviceWorker: sw }
+    });
+    const state = {};
+    const manager = offlineManager(state, env, origin, '/');
+    await manager.start(false);
+    await manager.prepare();
+    sw.dispatchEvent(Object.assign(new Event('message'), {
+        source: worker, data: { type: 'megare-offline', error: 'QuotaExceededError' }
+    }));
+    await manager.prepare();
+    assert.equal(registrations, 1);
+    worker.state = 'redundant';
+    registration.installing = null;
+    worker.dispatchEvent(new Event('statechange'));
+    assert.equal(state.busy, false);
+    assert.match(state.error, /Не хватает места/);
+    registration.installing = Object.assign(new EventTarget(), { scriptURL: worker.scriptURL, state: 'installing' });
+    await manager.prepare();
+    assert.equal(registrations, 2);
+    assert.equal(state.busy, true);
+    manager.stop();
 });
 
 test('the manager rechecks active files, repairs on reconnect and respects other registrations', async t => {

@@ -41,13 +41,15 @@ async function download(url) {
 }
 
 async function prepare(candidate) {
+    const updating = candidate && !!self.registration.active;
     try {
         const cache = await caches.open(cacheName);
         const missing = await missingFiles(cache);
-        const previousName = candidate && self.registration.active &&
+        const previousName = updating &&
             (await caches.keys()).find(name => name.startsWith(prefix) && name !== cacheName);
         const previous = previousName ? await caches.open(previousName) : null;
         const total = assets.size;
+        if (missing.length && missing.length < total) await notify({ done: total - missing.length, total });
         while (missing.length) {
             // Limit memory while writing large audio and atlas files. Finish all writes before cleanup.
             const batch = missing.splice(0, 4);
@@ -62,7 +64,7 @@ async function prepare(candidate) {
         }
         if ((await missingFiles(cache)).length) throw new Error('Incomplete cache');
     } catch (error) {
-        if (candidate) await caches.delete(cacheName);
+        if (updating) await caches.delete(cacheName);
         await notify({ error: error.name });
         throw error;
     }

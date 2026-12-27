@@ -30,6 +30,7 @@ export function offlineManager(state, env, origin, base) {
     const options = { signal: lifetime.signal };
     let registration;
     let installing;
+    let installError;
     let requested = false;
     let installedApp = false;
 
@@ -69,6 +70,7 @@ export function offlineManager(state, env, origin, base) {
             if (!state.ready) fail(result.error);
             if (refresh) await lookForUpdate(result.build);
         } catch {
+            if (worker !== registration.active || state.busy) return;
             state.ready = false;
             fail();
         }
@@ -80,6 +82,7 @@ export function offlineManager(state, env, origin, base) {
         if (!worker || worker === installing) return;
         if (registration.active && !state.downloading) return;
         installing = worker;
+        installError = undefined;
         state.busy = true;
         state.progress = 0;
         state.error = '';
@@ -93,7 +96,8 @@ export function offlineManager(state, env, origin, base) {
                 state.waiting = state.busy = false;
                 check(true);
             } else if (worker.state === 'redundant') {
-                if (!state.error) fail();
+                installing = null;
+                if (!state.error) fail(installError);
             }
         }, options);
     }
@@ -141,7 +145,10 @@ export function offlineManager(state, env, origin, base) {
             state.available = true;
             sw.addEventListener('message', ({ source, data }) => {
                 if (source?.scriptURL !== url || data?.type !== 'megare-offline') return;
-                if (data.error && (source === installing || source === registration?.active || source === registration?.waiting)) fail(data.error);
+                if (data.error) {
+                    if (source === installing && !registration?.active) installError = data.error;
+                    else if (source === installing || source === registration?.active || source === registration?.waiting) fail(data.error);
+                }
                 if (data.missing) {
                     state.ready = false;
                     fail();
