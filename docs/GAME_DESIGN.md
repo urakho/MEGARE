@@ -28,8 +28,10 @@ Standard victory is reached when the enemy collection is empty; defeat is normal
 
 ## Controls, movement, and collisions
 
-- WASD moves the player. Left/right arrows or the mouse wheel rotate the turret. Space fires; E activates the selected vehicle's special ability where implemented. These are separate movement and aiming controls.
-- Touch mode provides movement and attack/aim controls plus ability input. Hiding the tab pauses combat and music until the player resumes. Escape toggles pause and result and pause screens provide restart/menu actions.
+- Video settings offer strong, normal, reduced, or disabled screen shake for immersion reactions, including impact, barrage, music hits and the defeat explosion. Strong shake is 1.5 times the normal strength. Other immersion visuals remain active.
+
+- By default, WASD moves the player, the mouse wheel rotates the turret in one-key mode, Space fires, and E activates the selected vehicle's special ability where implemented. Two-key mode uses the left and right arrows by default. A held key or mouse button in one-key mode rotates the turret to the right. Each action accepts up to two bindings when touch controls are off.
+- Touch mode provides movement and attack/aim controls plus ability input. The controls editor supports one shared layout or separate layouts for vehicles with and without an ability, selected by the same ability visibility used by the combat HUD. Each layout can be reset independently. Positions save after each drag independently of the mobile-mode setting. Hiding the tab pauses combat and music until the player resumes. Escape toggles pause and result and pause screens provide restart/menu actions.
 - Escape toggles pause during combat. Back requests pause. Training exit and Enter on a completed result return in place, including when the legacy offline preference is disabled. Leaving a borrowed vehicle restores the selection held before the trial, even after Imitator changes form.
 - Vehicles have type-specific HP and speed, modified by upgrades and active effects. Chassis orientation/animation follows movement and can differ from turret direction.
 - Movement respects world bounds and obstacle rectangles. `moveSmallSteps` in [src/bot.js](../src/bot.js) is shared by bots and collision-aware movement/knockback paths.

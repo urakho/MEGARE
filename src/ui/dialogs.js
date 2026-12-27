@@ -1,4 +1,4 @@
-export function bindDialogKeys(target, current, close, version) {
+export function bindDialogKeys(target, current, close, version, capturingKey = () => false) {
     function handleKey(event) {
         const dialog = current();
         if (!dialog) {
@@ -10,6 +10,7 @@ export function bindDialogKeys(target, current, close, version) {
             }
             return;
         }
+        if (event.key !== 'Escape' && capturingKey(event.target)) return;
         if (event.key !== 'Escape' && event.key !== 'Tab' && !(event.altKey && event.code === 'KeyV')) return;
         event.stopPropagation();
         if (event.key === 'Escape') {

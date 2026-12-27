@@ -22,6 +22,24 @@ test('dialog keys consume Alt+V, close once and detach on remount', () => {
     stop();
 });
 
+test('Tab reaches a binding button during capture and moves focus otherwise', () => {
+    const { bindDialogKeys } = require('../src/ui/dialogs.js');
+    const target = new EventTarget();
+    const button = { getClientRects: () => [1], focus() { target.activeElement = button; } };
+    const next = { getClientRects: () => [1], focus() { target.activeElement = next; } };
+    target.activeElement = button;
+    let capturing = true;
+    const stop = bindDialogKeys(target, () => ({ querySelectorAll: () => [button, next] }),
+        () => {}, () => {}, () => capturing);
+    const tab = () => Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab' });
+    assert.equal(target.dispatchEvent(tab()), true);
+    assert.equal(target.activeElement, button);
+    capturing = false;
+    assert.equal(target.dispatchEvent(tab()), false);
+    assert.equal(target.activeElement, next);
+    stop();
+});
+
 test('Back consumes dialogs, editor and pause, and waits for result presentation', () => {
     const main = require('node:fs').readFileSync('src/main.js', 'utf8');
     const window = { gameSession: {}, GameLoading: {}, gameState: 'menu' };

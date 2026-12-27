@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const keyboard = require('../src/key-bindings.js');
 
 test('admin shortcut accepts sequential keys in the unobstructed main menu', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
@@ -11,13 +12,14 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     const commandModal = { style: { display: 'none' } };
     const commandInput = { value: '', focus() { this.focused = true; } };
     const context = {
-        window: { MEGARE_DEV: true, addEventListener(name, callback) { this[name] = callback; } },
+        window: { MEGARE_DEV: true, keyboard, keyBindings: { ...keyboard.defaultBindings, KeyW: 'KeyI' },
+            addEventListener(name, callback) { this[name] = callback; } },
         document: { activeElement: null, querySelector: () => title, getElementById: () => null },
         getComputedStyle: element => element.style,
         gameView: {}, commandModal, commandInput, gameSession: {}, keys: {}, gameState: 'menu'
     };
     vm.runInNewContext(handler, context);
-    const down = code => context.window.keydown({ code });
+    const down = code => context.window.keydown({ code, preventDefault() {} });
     const up = code => context.window.keyup({ code });
     ['KeyA', 'KeyD', 'KeyM', 'KeyN'].forEach(code => { down(code); up(code); });
     assert.equal(commandModal.style.display, 'none');
@@ -43,6 +45,27 @@ test('admin shortcut accepts sequential keys in the unobstructed main menu', () 
     context.gameState = 'playing';
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN', 'Slash'].forEach(down);
     assert.equal(commandModal.style.display, 'none');
+    assert.equal(context.keys.KeyW, true);
+    up('KeyI');
+    down('KeyW');
+    assert.equal(context.keys.KeyW, false);
+    down('MouseWheel');
+    assert.notEqual(context.keys.ArrowRight, true);
+    down('ArrowLeft');
+    down('ArrowRight');
+    assert.equal(context.keys.ArrowLeft, true);
+    assert.equal(context.keys.ArrowRight, true);
+    up('ArrowLeft');
+    up('ArrowRight');
+    context.window.keyBindings.turretSingle = true;
+    down('ArrowLeft');
+    down('ArrowRight');
+    assert.notEqual(context.keys.ArrowLeft, true);
+    assert.notEqual(context.keys.ArrowRight, true);
+    down('MouseWheel');
+    assert.equal(context.keys.ArrowRight, true);
+    up('MouseWheel');
+    assert.equal(context.keys.ArrowRight, false);
     context.gameState = 'menu';
     context.window.MEGARE_DEV = false;
     ['KeyA', 'KeyD', 'KeyM', 'KeyI', 'KeyN'].forEach(down);

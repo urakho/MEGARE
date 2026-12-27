@@ -1,4 +1,4 @@
-import { PROFILE_SAVE_KEYS, SETTINGS } from './saves.js';
+import { PROFILE_SAVE_KEYS, SETTINGS, validSetting } from './saves.js';
 import { removeNeutralMapData } from './map-validation.js';
 
 export const MAX_BYTES = 2 * 1024 * 1024, MAX_MAPS = 256, MAX_NAME = 128;
@@ -82,8 +82,7 @@ function validate(file, catalog) {
     check(object(file.settings), 'настройки');
     const settings = pick(file.settings, SETTINGS);
     for (const [key, value] of Object.entries(settings)) {
-        check(typeof value === 'string' && (key === 'settingMusicVolume' ?
-            /^(0(\.\d+)?|1(\.0+)?)$/.test(value) : ['true','false'].includes(value)), key);
+        check(validSetting(key, value), key);
     }
     check(Array.isArray(file.maps) && file.maps.length <= MAX_MAPS, 'карты (до 256)');
     const maps = Object.create(null);

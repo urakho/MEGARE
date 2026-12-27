@@ -1138,6 +1138,33 @@ if (adminTitle) adminTitle.addEventListener('click', () => {
     }
 }, { signal: gameSession.signal });
 // @enddev
+function playerKey(code) {
+    if (gameState === 'playing' && !window.deviceModeMobile) {
+        return window.keyboard.combatAction(window.keyBindings, code);
+    }
+    return code;
+}
+
+const heldBattleInputs = new Map();
+const pendingInputPulses = new Set();
+
+function holdBattleInput(code, action) {
+    heldBattleInputs.set(code, action);
+    keys[action] = true;
+}
+
+function releaseBattleInput(code) {
+    const action = heldBattleInputs.get(code);
+    heldBattleInputs.delete(code);
+    if (action && ![...heldBattleInputs.values()].includes(action)) keys[action] = false;
+    return !!action;
+}
+
+function acceptsMouseBindings() {
+    return gameState === 'playing' && !window.deviceModeMobile && !window.isPaused?.() &&
+        !gameSession.blocked && !window.GameLoading?.preparing;
+}
+
 window.addEventListener('keydown', e => {
     // Не регистрировать клавишу если зажаты модификаторы (Ctrl, Cmd) или если фокус на командном вводе
     // @dev
@@ -1146,7 +1173,7 @@ window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || editingCommand) adminShortcutIndex = 0;
     if (editingCommand) return;
     // @enddev
-    if (e.ctrlKey || e.metaKey || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     if (gameSession?.blocked || window.GameLoading?.preparing) {
         if (e.code === 'F5') e.preventDefault();
         return;
@@ -1155,8 +1182,13 @@ window.addEventListener('keydown', e => {
         if (!e.repeat && e.target?.tagName !== 'BUTTON') window.sessionBack();
         return;
     }
-    keys[e.code] = true;
-    if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
+    const action = playerKey(e.code);
+    const desktopBattleKey = action && gameState === 'playing' && !window.deviceModeMobile && !window.isPaused?.();
+    const modifierKey = /^(Control|Alt|Meta)(Left|Right)$/.test(e.code);
+    if ((e.ctrlKey || e.metaKey || e.altKey) && !(desktopBattleKey && modifierKey)) return;
+    if (desktopBattleKey) holdBattleInput(e.code, action);
+    else if (action) keys[action] = true;
+    if (desktopBattleKey || (action && gameState === 'playing' && (e.code === 'Space' || e.code.startsWith('Arrow')))) e.preventDefault();
 
     // @dev
     if (canOpenAdminCommands()) {
@@ -1171,14 +1203,30 @@ window.addEventListener('keydown', e => {
         adminShortcutIndex = 0;
     }
     // @enddev
-    if (e.code === 'F5' && gameState !== 'menu') {
+    if (e.code === 'F5' && gameState !== 'menu' && !desktopBattleKey) {
         e.preventDefault();
         if (typeof window.goToMenuNoReload === 'function') window.goToMenuNoReload();
     }
 }, { signal: gameSession.signal });
 window.addEventListener('keyup', e => {
-    keys[e.code] = false;
-    if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
+    if (releaseBattleInput(e.code) || (gameState === 'playing' && !window.deviceModeMobile)) return;
+    const action = playerKey(e.code);
+    if (action) keys[action] = false;
+}, { signal: gameSession.signal });
+window.addEventListener('mousedown', e => {
+    if (!acceptsMouseBindings() || e.defaultPrevented) return;
+    const code = window.keyboard.mouseBinding(e.button);
+    const action = playerKey(code);
+    if (!action) return;
+    e.preventDefault();
+    holdBattleInput(code, action);
+    pendingInputPulses.add(action);
+}, { signal: gameSession.signal });
+window.addEventListener('mouseup', e => {
+    releaseBattleInput(window.keyboard.mouseBinding(e.button));
+}, { signal: gameSession.signal });
+window.addEventListener('contextmenu', e => {
+    if (acceptsMouseBindings() && playerKey('MouseRight')) e.preventDefault();
 }, { signal: gameSession.signal });
 // @dev
 window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps = 0; }, { signal: gameSession.signal });
@@ -1190,6 +1238,8 @@ window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps =
 window.effectsEnabled = gameStorage.getItem('settingEffects') !== 'false';
 window.immersionEnabled = gameStorage.getItem('settingImmersion') === 'true';
 window.deviceModeMobile = gameStorage.getItem('settingMobile') === 'true';
+window.screenShake = gameStorage.getItem('settingScreenShake') || 'normal';
+window.keyBindings = window.keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings'));
 
 // Read saved music volume. Use explicit null/isNaN checks so 0 is preserved.
 {
@@ -1210,10 +1260,13 @@ function applyMusicVolume(volume) {
     updateMusic();
 }
 
-function applySettings({ effects, immersion, mobile, volume }) {
+function applySettings({ effects, immersion, mobile, volume, bindings, shake }) {
     window.effectsEnabled = effects;
     window.immersionEnabled = immersion;
     window.deviceModeMobile = mobile;
+    window.screenShake = shake || 'normal';
+    window.keyBindings = { ...bindings };
+    window.releaseInputs?.();
     if (!effects) particles.length = 0;
     window.dispatchEvent(new Event('effectschange'));
     applyMusicVolume(volume);
@@ -1221,6 +1274,8 @@ function applySettings({ effects, immersion, mobile, volume }) {
     gameStorage.setItem('settingImmersion', immersion);
     gameStorage.setItem('settingMobile', mobile);
     gameStorage.setItem('settingMusicVolume', volume);
+    gameStorage.setItem('settingKeyBindings', JSON.stringify(bindings));
+    gameStorage.setItem('settingScreenShake', window.screenShake);
     syncTouchMode();
 }
 
@@ -1744,10 +1799,17 @@ let updateMobileHud = null;
 })();
 
 window.addEventListener('wheel', (e) => {
-    if (gameState === 'playing' && !window.isPaused?.() && !gameSession.blocked) {
-        tank.turretAngle += e.deltaY * 0.0015;
+    if (!acceptsMouseBindings() || e.defaultPrevented || !e.deltaY || e.ctrlKey) return;
+    const action = playerKey('MouseWheel');
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'ArrowLeft' || action === 'ArrowRight') {
+        const delta = window.keyBindings.turretSingle ? e.deltaY : Math.abs(e.deltaY) * (action === 'ArrowLeft' ? -1 : 1);
+        tank.turretAngle += delta * 0.0015;
+    } else {
+        pendingInputPulses.add(action);
     }
-}, { signal: gameSession.signal });
+}, { passive: false, signal: gameSession.signal });
 
 
 // Preview canvas drawing
@@ -2140,6 +2202,7 @@ function prepareBattle(mode) {
     if (mode !== 'duel') duelState = null;
 
 
+    window.releaseInputs?.();
     gameView.playing = true;
     gameState = 'playing';
     // Hide training exit button (unless training mode)
@@ -2366,6 +2429,7 @@ window.startCustomMapMode = function(customObjects, worldW, worldH, enemySpawns,
     window.currentMode = currentMode;
 
 
+    window.releaseInputs?.();
     gameView.playing = true;
 
     gameState = 'playing';
@@ -5683,7 +5747,12 @@ function gameLoop(now) {
         let steps = 0;
         while (gameLoopAccumulator >= GAME_LOOP_STEP && steps < MAX_CATCHUP_STEPS && gameState === 'playing') {
             window.frameCount++;
+            for (const action of pendingInputPulses) keys[action] = true;
             _measureGamePhase('update', update);
+            for (const action of pendingInputPulses) {
+                if (![...heldBattleInputs.values()].includes(action)) keys[action] = false;
+            }
+            pendingInputPulses.clear();
             gameLoopAccumulator -= GAME_LOOP_STEP;
             steps++;
             if (performance.now() - start >= 8) break;
@@ -5714,6 +5783,8 @@ function gameLoop(now) {
 }
 
 window.releaseInputs = () => {
+    heldBattleInputs.clear();
+    pendingInputPulses.clear();
     for (const key of Object.keys(keys)) keys[key] = false;
     window.resetTouch?.();
 };
@@ -6604,6 +6675,8 @@ function refreshProfileState() {
     window.effectsEnabled = gameStorage.getItem('settingEffects') !== 'false';
     window.immersionEnabled = gameStorage.getItem('settingImmersion') === 'true';
     window.deviceModeMobile = gameStorage.getItem('settingMobile') === 'true';
+    window.screenShake = gameStorage.getItem('settingScreenShake') || 'normal';
+    window.keyBindings = window.keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings'));
     applyMusicVolume(Number(gameStorage.getItem('settingMusicVolume') ?? 0.5));
     window.dispatchEvent(new Event('effectschange'));
     syncTouchMode();

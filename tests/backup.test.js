@@ -5,6 +5,8 @@ const { MAX_BYTES, MAX_MAPS, MAX_NAME, exportBackup, readBackup } = require('../
 const { RESERVE } = require('../src/saves.js');
 const { validateMegData } = require('../src/map-validation.js');
 const fixtures = require('./fixtures/stage0.json');
+const { defaultBindings, readKeyBindings, assignBinding, combatAction } = require('../src/key-bindings.js');
+const { createStickLayouts, readStickLayout } = require('../src/ui/stick-layout.js');
 const catalog = {
     vehicle: id => ['normal','ice','machinegun'].includes(id),
     background: id => ['forest','arctic'].includes(id),
@@ -29,6 +31,11 @@ test('round trip keeps inactive slots, queue order and maps, filters service and
     const store = new Store({ ...fixtures.profiles, unrelated: 'x', trophyChoice_1000: 'ice' });
     const session = store.open();
     session.setItem('tankDevUnlocked', true);
+    const bindings = JSON.stringify({ ...defaultBindings, KeyW: 'KeyI', turretSingle: true, secondary: { Space: 'MouseLeft' } });
+    session.setItem('settingKeyBindings', bindings);
+    session.setItem('settingScreenShake', 'strong');
+    const stickLayout = JSON.stringify({ move: { x: 0.1, y: 0.2 }, attack: { x: 0.8, y: 0.7 }, ability: { x: 0.9, y: 0.4 } });
+    session.setItem('settingStickLayout', stickLayout);
     const file = JSON.parse(await encode(session.current()).text());
     assert.doesNotMatch(JSON.stringify(file), /megare_generation|tankDevUnlocked|unrelated|trophyChoice/);
     Object.assign(file.profiles[0].data, { tankDevUnlocked: 'true', tankChromatic_ice: 'true' });
@@ -37,12 +44,41 @@ test('round trip keeps inactive slots, queue order and maps, filters service and
         file.maps.push([key, { v: 1, name: key, objects: [] }]);
     const values = await readBackup(blob(file), catalog);
     assert.equal(values.settingMusicVolume, '0');
+    assert.equal(values.settingKeyBindings, bindings);
+    const legacyBindings = { ...defaultBindings, ArrowRight: 'KeyL', turretSingle: true };
+    delete legacyBindings.TurretClockwise;
+    const migrated = readKeyBindings(JSON.stringify(legacyBindings));
+    assert.equal(migrated.TurretClockwise, 'MouseWheel');
+    assert.equal(migrated.ArrowRight, 'KeyL');
+    const wheelBindings = { ...readKeyBindings(null), secondary: {} };
+    assignBinding(wheelBindings, 'Space', 2, 'MouseWheel');
+    const storedWheelBindings = readKeyBindings(JSON.stringify(wheelBindings));
+    assert.equal(storedWheelBindings.TurretClockwise, null);
+    assert.equal(combatAction(storedWheelBindings, 'MouseWheel'), 'Space');
+    assert.equal(combatAction(storedWheelBindings, 'Space'), 'Space');
+    assert.equal(values.settingScreenShake, 'strong');
+    assert.equal(values.settingStickLayout, stickLayout);
+    const legacyLayout = JSON.parse(stickLayout);
+    const migratedLayout = readStickLayout(stickLayout);
+    assert.equal(migratedLayout.mode, 'common');
+    assert.deepEqual(migratedLayout.withAbility, legacyLayout);
+    assert.deepEqual(migratedLayout.withoutAbility, legacyLayout);
+    const separate = createStickLayouts(legacyLayout);
+    separate.mode = 'separate';
+    separate.withoutAbility.move.x = 0.6;
+    assert.equal(readStickLayout(JSON.stringify(separate)).withoutAbility.move.x, 0.6);
+    assert.equal(readStickLayout(JSON.stringify(separate)).withAbility.move.x, 0.1);
+    session.setItem('settingMobile', 'true');
+    session.setItem('settingMobile', 'false');
+    session.flush();
+    assert.equal(session.getItem('settingStickLayout'), stickLayout);
     assert.equal(values.tankDevUnlocked, null);
     assert.equal(values.pendingFreeContainers, fixtures.profiles.megare_profiles[0].data.pendingFreeContainers);
     assert.deepEqual(JSON.parse(values.me_maps).Legacy.triggers, []);
     assert.equal(JSON.parse(values.me_maps).__proto__.v, 1);
     assert.ok(session.restore(values, session.revision));
     const restored = store.open();
+    assert.equal(restored.getItem('settingStickLayout'), stickLayout);
     assert.equal(restored.profiles()[1].data.tankSelected, 'machinegun');
     assert.equal(store.getItem('trophyChoice_1000'), 'ice');
     assert.equal(store.getItem('tankChromatic_ice'), null);
@@ -56,6 +92,11 @@ test('invalid final fields, item IDs and conflicting names reject the entire pre
     const count = store.log.length;
     for (const change of [
         f => f.schemaVersion++, f => f.activeProfile = -1, f => f.settings.settingMusicVolume = '2',
+        f => f.settings.settingKeyBindings = JSON.stringify({ ...defaultBindings, KeyW: 'KeyS' }),
+        f => f.settings.settingScreenShake = 'invalid',
+        f => f.settings.settingStickLayout = '{"move":{"x":2,"y":0}}',
+        f => f.settings.settingStickLayout = JSON.stringify({ ...createStickLayouts(), mode: 'invalid' }),
+        f => f.settings.settingKeyBindings = JSON.stringify({ ...defaultBindings, turretSingle: 'yes' }),
         f => f.profiles.at(-1).data.tankCoins = '-1', f => f.profiles.at(-1).data.tankSelected = 'ice',
         f => f.profiles[0].data.tankUpgrades = '{"unknown":{"hp":1}}', f => f.profiles[0].data.tankClaimedRewards = '[900]',
         f => f.profiles[0].data.pendingFreeContainers = '["unknown"]', f => f.profiles[0].data.tankRoadProgress = '{',

@@ -8,6 +8,7 @@ import Shell from './ui/Shell.vue';
 import { openSaves, recoveryCopy } from './saves.js';
 import { loadScripts, whenReady, withOwnership } from './startup.js';
 import * as mapRules from './map-validation.js';
+import * as keyboard from './key-bindings.js';
 import { backupActions, downloadFile } from './backup-ui.js';
 
 const router = createRouter({
@@ -147,6 +148,7 @@ async function start(manual = false) {
     loading.status = 'Загрузка игры…';
     gameSession = createSession(window.gameStorage, block);
     window.mapRules = mapRules;
+    window.keyboard = keyboard;
     window.removeNeutralMapData = mapRules.removeNeutralMapData;
     let failed;
     const report = event => { if (event.error) failed = event.error; };

@@ -1,3 +1,6 @@
+import { readKeyBindings } from './key-bindings.js';
+import { readStickLayout } from './ui/stick-layout.js';
+
 export const PROFILE_SAVE_KEYS = [
     'tankCoins','tankTokens','tankGems','tankParts','tankTrophies',
     'tankClaimedRewards','tankUnlockedTanks','tankUpgrades',
@@ -6,7 +9,22 @@ export const PROFILE_SAVE_KEYS = [
     'playerTitle','playerTitleUnlocks','pendingFreeContainers','cosmeticShop','tankRoadProgress','secretLeagueVisible','inhumanLeagueVisible','megareAlphaRewardV2'
 ];
 
-export const SETTINGS = ['settingEffects', 'settingImmersion', 'settingMobile', 'settingOffline', 'settingMusicVolume'];
+export const SETTINGS = ['settingEffects', 'settingImmersion', 'settingMobile', 'settingOffline', 'settingMusicVolume', 'settingKeyBindings', 'settingScreenShake', 'settingStickLayout'];
+
+export function validSetting(key, value) {
+    if (typeof value !== 'string') return false;
+    if (key === 'settingStickLayout') {
+        try { return readStickLayout(value) !== null; }
+        catch { return false; }
+    }
+    if (key === 'settingScreenShake') return ['strong', 'normal', 'reduced', 'off'].includes(value);
+    if (key === 'settingKeyBindings') {
+        try { readKeyBindings(value); return true; }
+        catch { return false; }
+    }
+    if (key === 'settingMusicVolume') return /^(0(\.\d+)?|1(\.0+)?)$/.test(value);
+    return ['true', 'false'].includes(value);
+}
 const PROFILES = 'megare_profiles', ACTIVE = 'megare_activeProfile';
 const PROFILE_FIELDS = [PROFILES, ACTIVE, ...PROFILE_SAVE_KEYS];
 const LIVE = [...PROFILE_FIELDS, ...SETTINGS, 'me_maps'];
@@ -62,6 +80,10 @@ function snapshot(store, slot, switching = false) {
     check(String(checksum(text)) === raw.slice(0, raw.indexOf(':')), 'контрольная сумма копии');
     const values = JSON.parse(text);
     const keys = switching ? PROFILE_FIELDS : LIVE;
+    // Snapshots from before keyboard remapping used the default bindings.
+    if (!switching && record(values) && !Object.hasOwn(values, 'settingKeyBindings')) values.settingKeyBindings = null;
+    if (!switching && record(values) && !Object.hasOwn(values, 'settingScreenShake')) values.settingScreenShake = null;
+    if (!switching && record(values) && !Object.hasOwn(values, 'settingStickLayout')) values.settingStickLayout = null;
     check(record(values) && Object.keys(values).length === keys.length && keys.every(k =>
         values[k] === null || typeof values[k] === 'string'), 'копия');
     check(Array.isArray(JSON.parse(values[PROFILES])) && JSON.parse(values[PROFILES])[values[ACTIVE]], PROFILES);
@@ -164,8 +186,7 @@ function initialValues(store) {
     check(Array.isArray(profiles) && /^\d+$/.test(active) && profiles[Number(active)], ACTIVE);
     for (const key of SETTINGS) {
         const value = store.getItem(key);
-        if (value !== null) check(key === 'settingMusicVolume' ?
-            /^(0(\.\d+)?|1(\.0+)?)$/.test(value) : ['true','false'].includes(value), key);
+        if (value !== null) check(validSetting(key, value), key);
     }
     const maps = parse(store.getItem('me_maps') ?? '{}', 'me_maps');
     check(record(maps) && Object.values(maps).every(map => Array.isArray(map?.objects)), 'me_maps');

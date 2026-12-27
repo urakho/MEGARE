@@ -7,6 +7,8 @@ import InstallGame from './InstallGame.vue';
 import { canUpdate } from '../offline.js';
 import MapEditor from './MapEditor.vue';
 import Combat from './Combat.vue';
+import StickEditor from './StickEditor.vue';
+import { readStickLayout } from './stick-layout.js';
 import Rewards from './Rewards.vue';
 import Profiles from './Profiles.vue';
 import Shop from './Shop.vue';
@@ -15,6 +17,7 @@ import Achievements from './Achievements.vue';
 import Trophies from './Trophies.vue';
 import { bindDialogKeys } from './dialogs.js';
 import { settingsDraft } from './settings.js';
+import { assignBinding, isBindingKey, mouseBinding, readKeyBindings } from '../key-bindings.js';
 import { enableLandscape } from './landscape.js';
 
 const { view } = defineProps({ view: Object });
@@ -66,6 +69,63 @@ function tryVehicle(mode) {
     if (window.launchTrial(mode)) trial.value = false;
 }
 const draft = ref({ volume: 0.5 });
+const backupOpen = ref(false);
+const stickEditorOpen = ref(false);
+const settingsSections = ['Видео', 'Управление', 'Звук', 'Сохранения'];
+const settingsSection = ref('Видео');
+const bindingAction = ref(null);
+const bindingHint = ref('');
+const bindingLabels = {
+    KeyW: 'Вперёд', KeyS: 'Назад', KeyA: 'Влево', KeyD: 'Вправо',
+    Space: 'Огонь', KeyE: 'Способность'
+};
+const turretLabels = { ArrowLeft: 'Влево', ArrowRight: 'Вправо', TurretClockwise: 'Вращение вправо' };
+const keyLabels = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Пробел',
+    MouseLeft: 'ЛКМ', MouseRight: 'ПКМ', MouseMiddle: 'СКМ', MouseWheel: 'Колесо' };
+
+function keyLabel(code) {
+    if (!code) return 'Добавить';
+    return keyLabels[code] || code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ')
+        .replace(/^Control/, 'Ctrl').replace(/(Left|Right)$/, ' $1');
+}
+
+function beginBinding(event, action, slot) {
+    if (bindingAction.value === `${action}:${slot}` && event.detail) {
+        captureBinding(event, action, slot, 'MouseLeft');
+        return;
+    }
+    event.currentTarget.focus();
+    bindingAction.value = `${action}:${slot}`;
+    bindingHint.value = 'Нажми клавишу, кнопку мыши или прокрути колесо. Esc отменяет выбор';
+}
+
+function captureBinding(event, action, slot, code = event.code) {
+    if (bindingAction.value !== `${action}:${slot}`) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (!isBindingKey(code)) {
+        bindingHint.value = 'Браузер не распознал клавишу. Попробуй другую';
+        return;
+    }
+    assignBinding(draft.value.bindings, action, slot, code);
+    bindingAction.value = null;
+}
+
+function captureBindingWheel(event) {
+    if (!bindingAction.value || !event.deltaY || event.ctrlKey) return;
+    const [action, slot] = bindingAction.value.split(':');
+    captureBinding(event, action, Number(slot), 'MouseWheel');
+}
+
+function bindingKeydown(event, action, slot) {
+    if (!bindingAction.value && slot === 2 && event.code === 'Delete' && draft.value.bindings.secondary[action]) {
+        event.preventDefault();
+        delete draft.value.bindings.secondary[action];
+        return;
+    }
+    captureBinding(event, action, slot);
+}
 const screens = {
     '/about': 'gameInfoModal', '/settings': 'settingsModal', '/privacy': 'privacyModal', '/modes': 'modeModal',
     '/shop': 'shopModal', '/collection': 'characterModal', '/profiles': 'profilesModal',
@@ -98,6 +158,7 @@ let unbind;
 let leavingEditor = false;
 
 const layers = computed(() => [
+    stickEditorOpen.value && 'stickEditor',
     dialog.value && dialog.value + 'Modal',
     trial.value && 'tryModeModal',
     view.editingProfile && 'profileEditModal',
@@ -193,15 +254,16 @@ function showScreen(path, previous) {
         window.openMapEditor();
     }
     if (path === '/settings' && !draft.value.save) {
+        settingsSection.value = 'Видео';
         draft.value = settingsDraft(window, window.applyMusicVolume, window.applySettings);
     }
-    if (path !== '/settings' && path !== '/privacy' && draft.value.cancel) {
+    if (path !== '/settings' && draft.value.cancel) {
+        bindingAction.value = null;
         draft.value.cancel();
         draft.value = { volume: 0.5 };
     }
     nextTick(() => {
         if (path === '/' && !view.playing) byId(previous === '/editor' && view.mobile ? 'mapEditorMobileBtn' : buttons[previous])?.focus();
-        else if (route.hash === '#privacy') byId('openBackup').focus();
         else if (path === '/editor' && !view.mobile) byId('meSettingsBtn').focus();
         else focusDialog(top(), '[data-dialog-close]');
     });
@@ -242,13 +304,17 @@ function open(name) {
 function openBackup() {
     view.backup.open();
     byId('backupDialog').showModal();
+    backupOpen.value = true;
     protectBack();
 }
 
 function backupClosed() {
+    backupOpen.value = false;
     view.backup.clear();
     releaseBack();
-    byId('openBackup').focus();
+    nextTick(() => {
+        if (route.path === '/settings') byId('openBackup')?.focus();
+    });
 }
 
 function selectBackup() {
@@ -257,6 +323,12 @@ function selectBackup() {
     file.value = '';
     file.click();
 }
+
+watch(() => view.backup?.status, status => {
+    if (status && byId('backupDialog')?.open) {
+        nextTick(() => byId('backupStatus')?.scrollIntoView({ block: 'nearest' }));
+    }
+});
 
 function resetBalance() {
     window.resetNegativeBalance();
@@ -272,6 +344,7 @@ function dismiss() {
     if (backup?.id === 'updateProgress' && backup.dataset.restarting === 'true') return true;
     if (backup) backup.close();
     else switch (layers.value.at(-1)) {
+        case 'stickEditor': stickEditorOpen.value = false; break;
         case 'rankModal': view.road = null; break;
         case 'tankRoadReveal': view.reveal.next(); break;
         case 'tryModeModal': trial.value = false; break;
@@ -297,6 +370,10 @@ function dismiss() {
 }
 
 function back() {
+    if (bindingAction.value) {
+        bindingAction.value = null;
+        return;
+    }
     if (loading.retry || window.GameLoading?.preparing || dismiss()) return;
     if (view.paused) return window.closePauseMenu();
     if (view.result) return window.sessionBack();
@@ -332,18 +409,22 @@ function onPop(event) {
 }
 
 function save() {
+    bindingAction.value = null;
     draft.value.save();
     draft.value = { volume: 0.5 };
     back();
 }
 
 function activate() {
+    view.stickLayout = readStickLayout(window.gameStorage.getItem('settingStickLayout'));
     ready = true;
     if (route.path !== '/') showScreen(route.path);
-    unbind = bindDialogKeys(document, top, back, () => open('version'));
+    unbind = bindDialogKeys(document, top, back, () => open('version'),
+        target => !!bindingAction.value && target?.classList?.contains('binding-key'));
 }
 
 function resetDraft() {
+    view.stickLayout = readStickLayout(window.gameStorage.getItem('settingStickLayout'));
     clearNotifications();
     draft.value = { volume: window.musicVolume };
 }
@@ -457,7 +538,7 @@ onUnmounted(() => {
             </ul>
 
             <p><strong>Управление</strong><br>
-            WASD — движение; стрелки влево и вправо или колесо мыши — поворот башни; пробел — выстрел; E — способность, если она доступна; Escape — пауза. На сенсорном экране доступны экранные кнопки.</p>
+            По умолчанию WASD отвечают за движение, пробел стреляет, E включает способность, а Escape открывает паузу. Башня поворачивается стрелками в режиме «Двумя кнопками» и колесом мыши в режиме «Одной кнопкой». В разделе «Управление» можно изменить привязки или включить экранные джойстики.</p>
 
             <p><strong>Карты и сохранения</strong><br>
             Сражайся на картах с разными биомами или создай свою в редакторе. Карты можно сохранять и обменивать в формате .meg. Прогресс, профили, настройки и карты сохраняются в браузере; при очистке данных браузера они могут быть удалены. Онлайн-синхронизации нет.</p>
@@ -543,62 +624,146 @@ onUnmounted(() => {
     </div>
 </div>
 <div id="notificationsScreenHost"></div>
-<div v-show="route.path === '/settings'" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;">
+<InstallGame :can-restart="canUpdate(view, route.path, layers)" @back="back" />
+<div v-show="route.path === '/settings' && !backupOpen" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;" @wheel.capture="captureBindingWheel">
     <div class="modal-box" style="text-align:left;">
         <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title" style="text-align:center;"><span class="menu-art menu-art--settings" aria-hidden="true"></span> Настройки</h2>
 
-        <div class="settings-content dialog-scroll">
-            <!-- Effects -->
-            <div class="settings-row">
-                <div>
-                    <div class="settings-label">Эффекты частиц</div>
-                    <div class="settings-desc">Взрывы, дым, искры</div>
-                </div>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="settingEffects" v-model="draft.effects">
-                    <span class="toggle-track"></span>
-                </label>
+        <div class="settings-layout">
+            <div class="settings-sidebar" role="group" aria-label="Разделы настроек">
+                <button v-for="section in settingsSections" :key="section" type="button"
+                        class="btn settings-side-button" :aria-pressed="settingsSection === section"
+                        @click="settingsSection = section; bindingAction = null">
+                    {{ section }}
+                </button>
             </div>
-
-            <!-- Device mode -->
-            <div class="settings-row">
-                <div>
-                    <div class="settings-label">Мобильное управление</div>
-                    <div class="settings-desc">Джойстики на экране</div>
-                </div>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="settingMobile" v-model="draft.mobile">
-                    <span class="toggle-track"></span>
-                </label>
-            </div>
-
-            <!-- Music Volume -->
-            <div class="settings-row">
-                <div>
-                    <div class="settings-label">Громкость музыки</div>
-                    <div class="settings-desc">От 0% до 100%</div>
-                </div>
-                <input type="range" id="settingMusicVolume" min="0" max="100" :value="Math.round(draft.volume * 100)" @input="draft.preview($event.target.value / 100)" style="width:100px;">
-            </div>
-
-            <InstallGame :can-restart="canUpdate(view, route.path, layers)" @back="back" />
-            <RouterLink to="/privacy">Политика конфиденциальности</RouterLink>
-
-            <section class="settings-experimental" aria-labelledby="settingsExperimentalTitle">
-                <h3 id="settingsExperimentalTitle">Экспериментальное</h3>
+            <div class="settings-content dialog-scroll" :key="settingsSection">
+              <template v-if="settingsSection === 'Видео'">
                 <div class="settings-row">
                     <div>
-                        <div class="settings-label">Эффекты погружения</div>
-                        <div class="settings-desc">Погода, повреждения и реакции на атаки на экране</div>
+                        <label class="settings-label" for="settingEffects">Эффекты частиц</label>
+                        <div class="settings-desc">Взрывы, дым, искры</div>
                     </div>
                     <label class="toggle-switch">
-                        <input type="checkbox" id="settingImmersion" v-model="draft.immersion" aria-label="Эффекты погружения">
+                        <input type="checkbox" id="settingEffects" v-model="draft.effects">
                         <span class="toggle-track"></span>
                     </label>
                 </div>
-            </section>
-            <button id="openBackup" @click="openBackup" class="btn btn-secondary">Сохранения</button>
+
+                <div class="settings-row">
+                    <div>
+                        <label class="settings-label" for="settingImmersion">Эффекты погружения</label>
+                        <div class="settings-desc">Погода, повреждения и реакции на атаки на экране</div>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="settingImmersion" v-model="draft.immersion">
+                        <span class="toggle-track"></span>
+                    </label>
+                </div>
+                <Transition name="immersion-settings">
+                  <div v-show="draft.immersion" class="immersion-settings" :inert="!draft.immersion">
+                    <div class="immersion-settings-inner">
+                        <fieldset class="shake-settings">
+                            <legend class="settings-label">Тряска экрана</legend>
+                            <div class="shake-options">
+                                <label class="shake-option shake-option--strong">
+                                    <input v-model="draft.shake" type="radio" name="screenShake" value="strong">
+                                    <span><i class="shake-meter" aria-hidden="true"><b></b><b></b><b></b></i>Сильная</span>
+                                </label>
+                                <label class="shake-option shake-option--normal">
+                                    <input v-model="draft.shake" type="radio" name="screenShake" value="normal">
+                                    <span><i class="shake-meter" aria-hidden="true"><b></b><b></b><b></b></i>Обычная</span>
+                                </label>
+                                <label class="shake-option shake-option--reduced">
+                                    <input v-model="draft.shake" type="radio" name="screenShake" value="reduced">
+                                    <span><i class="shake-meter" aria-hidden="true"><b></b><b></b><b></b></i>Слабая</span>
+                                </label>
+                                <label class="shake-option shake-option--off">
+                                    <input v-model="draft.shake" type="radio" name="screenShake" value="off">
+                                    <span><i class="shake-meter" aria-hidden="true"><b></b><b></b><b></b></i>Выключено</span>
+                                </label>
+                            </div>
+                        </fieldset>
+                    </div>
+                  </div>
+                </Transition>
+              </template>
+              <template v-else-if="settingsSection === 'Управление'">
+                <div class="settings-row">
+                    <div>
+                        <label class="settings-label" for="settingMobile">Мобильное управление</label>
+                        <div class="settings-desc">Сенсорные джойстики в бою после сохранения</div>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="settingMobile" v-model="draft.mobile" @change="bindingAction = null">
+                        <span class="toggle-track"></span>
+                    </label>
+                </div>
+                <button v-if="draft.mobile" type="button" class="btn btn-secondary" @click="stickEditorOpen = true">Настроить джойстики</button>
+
+                <Transition name="keyboard-settings">
+                  <div v-if="draft.bindings" v-show="!draft.mobile" class="keyboard-settings" :inert="draft.mobile">
+                    <div class="keyboard-settings-inner">
+                    <fieldset class="turret-settings">
+                        <legend class="settings-label">Вращение башни</legend>
+                        <div class="turret-options">
+                            <label><input type="radio" name="turretMode" :checked="!draft.bindings.turretSingle" @change="draft.bindings.turretSingle = false"> Двумя кнопками</label>
+                            <label><input type="radio" name="turretMode" :checked="!!draft.bindings.turretSingle" @change="draft.bindings.turretSingle = true"> Одной кнопкой</label>
+                        </div>
+                        <div v-for="(label, action) in turretLabels" v-show="!!draft.bindings.turretSingle === (action === 'TurretClockwise')" :key="action" class="settings-row">
+                            <span class="settings-label">{{ label }}</span>
+                            <div class="binding-slots">
+                                <template v-for="slot in 2" :key="slot">
+                                    <button type="button" class="btn btn-secondary binding-key"
+                                            :title="slot === 2 && draft.bindings.secondary[action] ? 'Delete удаляет вторую привязку' : undefined"
+                                            :aria-label="label + ', ' + slot + ': ' + keyLabel(slot === 1 ? draft.bindings[action] : draft.bindings.secondary[action])"
+                                            @click="beginBinding($event, action, slot)" @blur="bindingAction = null"
+                                            @keydown="bindingKeydown($event, action, slot)"
+                                            @contextmenu="captureBinding($event, action, slot, 'MouseRight')"
+                                            @auxclick="captureBinding($event, action, slot, mouseBinding($event.button))">
+                                        {{ bindingAction === action + ':' + slot ? 'Выберите' : keyLabel(slot === 1 ? draft.bindings[action] : draft.bindings.secondary[action]) }}
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <div v-for="(label, action) in bindingLabels" :key="action" class="settings-row">
+                        <span class="settings-label">{{ label }}</span>
+                        <div class="binding-slots">
+                            <template v-for="slot in 2" :key="slot">
+                                <button type="button" class="btn btn-secondary binding-key"
+                                        :title="slot === 2 && draft.bindings.secondary[action] ? 'Delete удаляет вторую привязку' : undefined"
+                                        :aria-label="label + ', ' + slot + ': ' + keyLabel(slot === 1 ? draft.bindings[action] : draft.bindings.secondary[action])"
+                                        @click="beginBinding($event, action, slot)" @blur="bindingAction = null"
+                                        @keydown="bindingKeydown($event, action, slot)"
+                                        @contextmenu="captureBinding($event, action, slot, 'MouseRight')"
+                                        @auxclick="captureBinding($event, action, slot, mouseBinding($event.button))">
+                                    {{ bindingAction === action + ':' + slot ? 'Выберите' : keyLabel(slot === 1 ? draft.bindings[action] : draft.bindings.secondary[action]) }}
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-secondary" @click="draft.bindings = { ...readKeyBindings(null), secondary: {} }; bindingAction = null">Сбросить клавиши</button>
+                    <span class="settings-desc binding-status" role="status">{{ bindingAction ? bindingHint : '' }}</span>
+                    </div>
+                  </div>
+                </Transition>
+              </template>
+              <template v-else-if="settingsSection === 'Звук'">
+                <div class="settings-row">
+                    <div>
+                        <label class="settings-label" for="settingMusicVolume">Громкость музыки</label>
+                        <div class="settings-desc">{{ Math.round(draft.volume * 100) }}%</div>
+                    </div>
+                    <input type="range" id="settingMusicVolume" min="0" max="100" :value="Math.round(draft.volume * 100)" @input="draft.preview($event.target.value / 100)" style="width:100px;">
+                </div>
+
+              </template>
+              <template v-else>
+                <button id="openBackup" type="button" @click="openBackup" class="btn btn-secondary">Резервные копии</button>
+              </template>
+            </div>
         </div>
         <div class="dialog-actions">
             <button id="settingsClose" @click="save" class="btn btn-primary">Сохранить</button>
@@ -622,10 +787,9 @@ onUnmounted(() => {
         <div class="game-info-content dialog-scroll" tabindex="0">
             <p>MEGARE работает в браузере без регистрации, аналитики и отслеживания. Профили существуют только на вашем устройстве.</p>
             <p>Браузер хранит прогресс, карты и настройки в localStorage. В разделе «Сохранения» можно скачать копию или восстановить данные из файла. При очистке данных сайта локальный прогресс удаляется.</p>
-            <p>Для игры без сети браузер хранит файлы игры в Cache Storage. В приложении начальная загрузка запускается автоматически. В браузере её можно запустить в настройках. Обновления установленного приложения скачиваются через меню «Уведомления».</p>
+            <p>Для игры без сети браузер хранит файлы игры в Cache Storage. В приложении начальная загрузка запускается автоматически. Обновления установленного приложения скачиваются через меню «Уведомления».</p>
             <p>При загрузке сайта на Render хостинг может обрабатывать IP-адрес и технические сведения о запросах. Подробнее — <a href="https://render.com/privacy" target="_blank" rel="noopener">политика Render</a> и <a href="https://render.com/dpa" target="_blank" rel="noopener">соглашение об обработке данных</a>.</p>
             <p>Сторонние сайты применяют собственные правила. Вы можете просмотреть, скопировать и удалить локальные данные через браузер. По вопросам доступа и исправления данных обращайтесь в <a href="https://epicvales.online" target="_blank" rel="noopener">EpicVales Studio</a>.</p>
-            <p><RouterLink to="/settings#privacy">Настройки конфиденциальности</RouterLink></p>
             <p>Обновлено 23 декабря 2026 г.</p>
         </div>
         <button class="btn btn-secondary dialog-close-button" data-dialog-close @click="back">Закрыть</button>
@@ -693,6 +857,7 @@ onUnmounted(() => {
         </div>
 </div>
 <Combat :view="view" @edit-map="editMap" />
+<StickEditor v-if="stickEditorOpen" :view="view" @close="back" />
 <Rewards :view="view" />
 <!-- Try Mode Modal (shown when clicking "Испытать") -->
 <div id="tryModeModal" v-show="trial" style="display:flex" class="modal-overlay">
@@ -717,15 +882,39 @@ onUnmounted(() => {
     </div>
 </div>
 <dialog id="backupDialog" @close="backupClosed" aria-labelledby="backupTitle" data-keep-emoji>
-    <h2 id="backupTitle">Сохранения</h2>
-    <p>Копия включает все профили, сохранённые настройки и карты. Синхронизации между устройствами нет.</p>
-    <button id="downloadBackup" @click="view.backup.download(byId('versionText').textContent)" class="btn btn-primary">Скачать копию</button>
-    <button id="selectBackup" @click="selectBackup" class="btn btn-secondary">Выбрать файл</button>
-    <input id="backupFile" @change="$event.target.files[0] && view.backup.preview($event.target.files[0])" type="file" accept=".json,application/json" hidden>
-    <button id="rollbackBackup" :disabled="!view.backup?.rollback" @click="view.backup.preview()" class="btn btn-secondary">Откатить импорт</button>
-    <p id="backupStatus" role="status">{{ view.backup?.status }}</p>
-    <button id="confirmBackup" class="btn btn-primary" :hidden="!view.backup?.confirm" @click="view.backup.confirm()">Заменить всё</button>
-    <button id="closeBackup" @click="byId('backupDialog').close()" class="btn btn-secondary">Отмена</button>
+    <header class="backup-header">
+        <h2 id="backupTitle">Сохранения</h2>
+        <p>Профили, настройки и карты хранятся в браузере</p>
+    </header>
+    <div class="backup-content">
+        <div class="backup-actions">
+            <section class="backup-card">
+                <h3>Создать копию</h3>
+                <p>Сохрани все данные игры в один файл</p>
+                <button id="downloadBackup" @click="view.backup.download(byId('versionText').textContent)" class="btn btn-primary">Скачать копию</button>
+            </section>
+            <section class="backup-card">
+                <h3>Восстановить из файла</h3>
+                <p>Проверь сохранённую копию перед заменой</p>
+                <button id="selectBackup" @click="selectBackup" class="btn btn-secondary">Выбрать файл</button>
+                <input id="backupFile" @change="$event.target.files[0] && view.backup.preview($event.target.files[0])" type="file" accept=".json,application/json" hidden>
+            </section>
+        </div>
+        <section class="backup-rollback">
+            <div>
+                <h3>Откат импорта</h3>
+                <p>{{ view.backup?.rollback ? 'Вернуть данные до последнего импорта' : 'Доступен после импорта сохранений' }}</p>
+            </div>
+            <button id="rollbackBackup" :disabled="!view.backup?.rollback" @click="view.backup.preview()" class="btn btn-secondary">Откатить импорт</button>
+        </section>
+        <div class="backup-review" :class="{ 'backup-review--visible': view.backup?.status }" role="status" aria-live="polite">
+            <p id="backupStatus">{{ view.backup?.status }}</p>
+        </div>
+    </div>
+    <footer class="backup-footer">
+        <button id="confirmBackup" class="btn btn-primary" :hidden="!view.backup?.confirm" @click="view.backup.confirm()">Заменить всё</button>
+        <button id="closeBackup" @click="byId('backupDialog').close()" class="btn btn-secondary">{{ view.backup?.confirm ? 'Отмена' : 'Закрыть' }}</button>
+    </footer>
 </dialog>
 </template>
 

@@ -5,6 +5,15 @@ const emit = defineEmits(['edit-map']);
 const props = defineProps({ view: Object });
 const result = computed(() => props.view.result);
 const hud = computed(() => props.view.hud || {});
+const layout = computed(() => {
+    const saved = props.view.stickLayout;
+    if (!saved) return null;
+    return saved.mode === 'common' ? saved.common : saved[hud.value.visible ? 'withAbility' : 'withoutAbility'];
+});
+function stickPosition(key) {
+    const point = layout.value?.[key];
+    return point ? { left: (point.x * 100) + '%', top: (point.y * 100) + '%' } : {};
+}
 const ultStyle = computed(() => {
     const { active, ready } = hud.value;
     return {
@@ -67,22 +76,23 @@ function editMap() {
 </div>
 <button id="trainingExitBtn" v-show="view.training" @click="game.exitTraining()" style=" position:fixed; top:20px; left:50%; transform:translateX(-50%); z-index:600; background:rgba(90,100,110,0.92); color:#dde; border:none; border-radius:10px; padding:12px 32px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow:0 4px 15px rgba(0,0,0,0.5);">🚪 Выйти из тренировки</button>
 <!-- Mobile controls overlay -->
-<div id="mobileControls" v-show="view.playing && hud.mobile" style="display:block">
+<div id="mobileControls" v-show="view.playing && hud.mobile" :class="{ 'mobile-controls--custom': view.stickLayout }" style="display:block">
     <!-- Left: move joystick -->
-    <div id="joystickZone">
+    <div id="joystickZone" :style="stickPosition('move')">
         <div id="joystickBase">
             <div id="joystickKnob"></div>
         </div>
+        <span class="attack-label move-label">ДВИЖЕНИЕ</span>
     </div>
     <!-- Right: attack joystick -->
-    <div id="attackZone">
+    <div id="attackZone" :style="stickPosition('attack')">
         <div id="attackBase">
             <div id="attackKnob"></div>
             <div id="attackArrow"></div>
         </div>
         <span id="attackLabel" class="attack-label">АТАКА</span>
     </div>
-    <div id="ultZone" v-show="hud.visible" style="display:flex">
+    <div id="ultZone" v-show="hud.visible" :style="stickPosition('ability')" style="display:flex">
         <div id="ultBase" :style="ultStyle">
             <div id="ultKnob"></div>
         </div>

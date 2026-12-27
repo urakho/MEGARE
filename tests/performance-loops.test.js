@@ -98,6 +98,7 @@ test('one loop renders and catches up after a slow frame, without simulating pau
     const ctx = vm.createContext({
         gameSession: { signal: new AbortController().signal, schedule: fn => frames.push(fn) }, window: { addEventListener() {}, isPaused: () => paused, deviceModeMobile: true, renderActiveGameFrame: () => { renders++; } },
         gameState: 'playing', gameView: { screen: '/settings' }, performance: { now: () => now },
+        keys: {}, pendingInputPulses: new Set(), heldBattleInputs: new Map(),
         requestAnimationFrame: fn => { frames.push(fn); },
         document: { addEventListener: (event, fn) => { listeners[event] = fn; } },
         update: () => { if (!paused && ctx.gameState === 'playing') updates++; },

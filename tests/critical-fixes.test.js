@@ -46,16 +46,23 @@ test('mech health display and war respawns use the actual maximum health', () =>
 
 test('settings cancel restores previewed music and discards edits; save persists them', () => {
     const { settingsDraft } = require('../src/ui/settings.js');
+    const keyboard = require('../src/key-bindings.js');
     const gameStorage = storage();
-    const window = { effectsEnabled: true, immersionEnabled: false, deviceModeMobile: false, musicVolume: 0.5, dispatchEvent() {} };
+    const handlers = {};
+    const keys = { KeyW: true };
+    const window = { effectsEnabled: true, immersionEnabled: false, deviceModeMobile: false, musicVolume: 0.5, keyboard,
+        dispatchEvent() {}, addEventListener(type, handler) { handlers[type] = handler; }, releaseInputs() { keys.KeyW = false; } };
     const tracks = Object.fromEntries(['menuMusic', 'fightMusic', 'duelMusic', 'exfightMusic', 'teamMusic', 'tankMusic'].map(id => [id, { volume: 0.5 }]));
     let updates = 0;
     const context = vm.createContext({ window, gameStorage, document: { getElementById: () => null },
-        ...tracks, particles: [], updateMusic() { updates++; }, Event: class {}, syncTouchMode() {} });
+        ...tracks, particles: [], keys, gameState: 'playing', gameView: {}, gameSession: {},
+        updateMusic() { updates++; }, Event: class {}, syncTouchMode() {} });
     vm.runInContext(section(main, 'function applyMusicVolume(', '    window.goToMenuNoReload ='), context);
     const draft = settingsDraft(window, context.applyMusicVolume, context.applySettings);
     draft.effects = false;
     draft.mobile = true;
+    draft.shake = 'off';
+    draft.bindings.KeyW = 'KeyI';
     draft.preview(0);
     assert.equal(window.musicVolume, 0);
     draft.cancel();
@@ -66,14 +73,73 @@ test('settings cancel restores previewed music and discards edits; save persists
     const next = settingsDraft(window, context.applyMusicVolume, context.applySettings);
     assert.equal(next.effects, true);
     assert.equal(next.mobile, false);
+    assert.equal(next.shake, 'normal');
+    assert.equal(next.bindings.KeyW, 'KeyW');
+    assert.equal(next.bindings.turretSingle, true);
     assert.equal(next.volume, 0.5);
     next.mobile = true;
+    next.shake = 'reduced';
+    next.bindings.KeyW = 'KeyI';
     next.preview(0.25);
     next.save();
     assert.equal(gameStorage.getItem('settingMobile'), 'true');
     assert.equal(gameStorage.getItem('settingMusicVolume'), '0.25');
+    assert.equal(gameStorage.getItem('settingScreenShake'), 'reduced');
+    assert.equal(JSON.parse(gameStorage.getItem('settingKeyBindings')).KeyW, 'KeyI');
     assert.equal(window.musicVolume, 0.25);
     assert.ok(updates >= 2);
+    next.mobile = false;
+    next.save();
+    assert.equal(keys.KeyW, false);
+    const input = section(main, 'function playerKey(', '// SETTINGS');
+    vm.runInContext(input.replace(/^[ \t]*\/\/ @dev\r?\n[\s\S]*?^[ \t]*\/\/ @enddev[^\n]*\n/gm, ''), context);
+    handlers.keydown({ code: 'KeyW' });
+    assert.equal(keys.KeyW, false);
+    handlers.keydown({ code: 'KeyI', preventDefault() {} });
+    assert.equal(keys.KeyW, true);
+    handlers.keyup({ code: 'KeyI' });
+    assert.equal(keys.KeyW, false);
+    for (const [code, modifier] of [['ShiftLeft', 'shiftKey'], ['ControlLeft', 'ctrlKey'], ['AltRight', 'altKey'], ['Tab'], ['Enter'], ['F5']]) {
+        next.bindings.KeyW = code;
+        next.save();
+        window.keyBindings = keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings'));
+        let prevented = false;
+        const event = { code, preventDefault() { prevented = true; } };
+        if (modifier) event[modifier] = true;
+        handlers.keydown(event);
+        assert.equal(keys.KeyW, true, code);
+        assert.equal(prevented, true, code);
+        handlers.keyup(event);
+        assert.equal(keys.KeyW, false, code);
+    }
+    next.bindings.secondary.Space = 'MouseLeft';
+    next.save();
+    const event = { button: 0, preventDefault() {} };
+    handlers.keydown({ code: 'Space', preventDefault() {} });
+    handlers.mousedown(event);
+    handlers.mouseup(event);
+    assert.equal(keys.Space, true, 'releasing the mouse keeps the held spacebar active');
+    handlers.keyup({ code: 'Space' });
+    assert.equal(keys.Space, false);
+    handlers.mousedown(event);
+    assert.equal(keys.Space, true);
+    handlers.mouseup(event);
+    assert.equal(keys.Space, false);
+
+    context.tank = { turretAngle: 0 };
+    vm.runInContext(section(main, "window.addEventListener('wheel'", '// Preview canvas drawing'), context);
+    const scroll = { deltaY: 100, preventDefault() {} };
+    next.bindings.turretSingle = false;
+    next.save();
+    assert.equal(keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings')).turretSingle, false);
+    handlers.wheel(scroll);
+    assert.equal(context.tank.turretAngle, 0, 'the one-key wheel binding is inactive in two-key mode');
+    next.bindings.turretSingle = true;
+    next.save();
+    handlers.wheel(scroll);
+    assert.equal(context.tank.turretAngle, 0.15);
+    handlers.wheel({ ...scroll, deltaY: -100 });
+    assert.equal(context.tank.turretAngle, 0);
 });
 
 test('cosmetic shop provides twenty unique titles without reusing tank titles', () => {

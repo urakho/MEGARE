@@ -4153,6 +4153,20 @@ function drawBossOn(ctx, w, h, turretAngle, phase) {
     ctx.restore(); // end turret rotation
 }
 
+window.drawStickEditorScene = function (canvas) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const context = canvas.getContext('2d');
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    GameTerrain.drawGround(context, 0, 0, width, height, 'forest', 0, [], true);
+    drawTankOn(context, width / 2, height / 2, 56, 56,
+        tankBaseColors[tankType] || tank.color || '#3498db', -Math.PI / 2, 1, tankType, null, 0);
+};
+
 let lastPreviewDrawAt = -Infinity;
 let lastPreviewDrawKey = '';
 function drawPreview() {
@@ -7290,6 +7304,13 @@ function drawImmersionImpactReactions(ctx, width, height, state, time) {
     ctx.restore();
 }
 
+function screenShakeStrength() {
+    if (window.screenShake === 'off') return 0;
+    if (window.screenShake === 'reduced') return 0.35;
+    if (window.screenShake === 'strong') return 1.5;
+    return 1;
+}
+
 function drawImmersionCombatEffects(ctx, width, height, state, time) {
     ctx.save(); ctx.globalAlpha = 1;
     const impact = state.impactAge < 0.85, barrage = state.barrageAge < 1.1, music = state.musicAge < 0.9;
@@ -7303,7 +7324,8 @@ function drawImmersionCombatEffects(ctx, width, height, state, time) {
         snapshot.globalCompositeOperation = 'copy'; snapshot.drawImage(ctx.canvas, 0, 0, width, height);
         snapshot.globalCompositeOperation = 'source-over'; scene = immersionSceneSnapshot;
     }
-    if (scene && (impact || barrage || music)) {
+    const shake = screenShakeStrength();
+    if (scene && shake > 0 && (impact || barrage || music)) {
         let dx = 0, dy = 0;
         if (impact) {
             const age = state.impactAge, strength = Math.min(24, Math.min(width, height) * 0.045) * Math.pow(1 - age / 0.85, 2);
@@ -7321,7 +7343,8 @@ function drawImmersionCombatEffects(ctx, width, height, state, time) {
         const margin = impact ? 0.04 : (barrage ? 0.018 * Math.pow(Math.max(0, 1 - state.barrageShockAge / 0.4), 2) : 0)
             + (music ? 0.004 * Math.max(0, 1 - state.musicAge / 0.3) : 0);
         ctx.fillStyle = '#211c13'; ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(scene, -width * margin + dx, -height * margin + dy, width * (1 + margin * 2), height * (1 + margin * 2));
+        ctx.drawImage(scene, (-width * margin + dx) * shake, (-height * margin + dy) * shake,
+            width * (1 + margin * 2 * shake), height * (1 + margin * 2 * shake));
     }
     if (scene && music) drawImmersionMusicDistortion(ctx, width, height, state.musicPulses || [], scene, time);
     if (impact) {
@@ -7452,7 +7475,7 @@ function drawImmersionEffects(ctx, width, height, unit) {
         Object.assign(death.blast, { x: width / 2, y: height * 0.6, radius: Math.hypot(width, height) * 0.85, life: 1 - progress });
         // Camera recoil affects only the overlay and settles before the result window.
         ctx.save();
-        const recoil = Math.pow(1 - progress, 3) * Math.min(width, height) * 0.025;
+        const recoil = Math.pow(1 - progress, 3) * Math.min(width, height) * 0.025 * screenShakeStrength();
         ctx.translate(Math.sin(progress * 83) * recoil, Math.cos(progress * 97) * recoil);
         drawTankExplosion(ctx, death.blast);
         ctx.restore();
