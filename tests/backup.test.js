@@ -34,6 +34,7 @@ test('round trip keeps inactive slots, queue order and maps, filters service and
     const bindings = JSON.stringify({ ...defaultBindings, KeyW: 'KeyI', turretSingle: true, secondary: { Space: 'MouseLeft' } });
     session.setItem('settingKeyBindings', bindings);
     session.setItem('settingScreenShake', 'strong');
+    session.setItem('settingFullscreen', true);
     const stickLayout = JSON.stringify({ move: { x: 0.1, y: 0.2 }, attack: { x: 0.8, y: 0.7 }, ability: { x: 0.9, y: 0.4 } });
     session.setItem('settingStickLayout', stickLayout);
     const file = JSON.parse(await encode(session.current()).text());
@@ -57,6 +58,7 @@ test('round trip keeps inactive slots, queue order and maps, filters service and
     assert.equal(combatAction(storedWheelBindings, 'MouseWheel'), 'Space');
     assert.equal(combatAction(storedWheelBindings, 'Space'), 'Space');
     assert.equal(values.settingScreenShake, 'strong');
+    assert.equal(values.settingFullscreen, 'true');
     assert.equal(values.settingStickLayout, stickLayout);
     const legacyLayout = JSON.parse(stickLayout);
     const migratedLayout = readStickLayout(stickLayout);
@@ -79,6 +81,7 @@ test('round trip keeps inactive slots, queue order and maps, filters service and
     assert.ok(session.restore(values, session.revision));
     const restored = store.open();
     assert.equal(restored.getItem('settingStickLayout'), stickLayout);
+    assert.equal(restored.getItem('settingFullscreen'), 'true');
     assert.equal(restored.profiles()[1].data.tankSelected, 'machinegun');
     assert.equal(store.getItem('trophyChoice_1000'), 'ice');
     assert.equal(store.getItem('tankChromatic_ice'), null);

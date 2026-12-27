@@ -18,7 +18,7 @@ import Trophies from './Trophies.vue';
 import { bindDialogKeys } from './dialogs.js';
 import { settingsDraft } from './settings.js';
 import { assignBinding, isBindingKey, mouseBinding, readKeyBindings } from '../key-bindings.js';
-import { enableLandscape } from './landscape.js';
+import { enterFullscreen } from './landscape.js';
 
 const { view } = defineProps({ view: Object });
 const loading = view.loading;
@@ -58,18 +58,25 @@ function toggleMusic() {
 
 function enterGame(event) {
     entered.value = true;
-    enableLandscape(window);
     nextTick(() => {
         const target = top() || (event.detail === 0 ? byId('startBtn') : null);
         target?.focus();
     });
 }
 
+let fullscreenPending = false;
+async function handleFullscreenGesture(event) {
+    if (!event.isTrusted || !entered.value || !loading.hidden || !window.autoFullscreen || fullscreenPending) return;
+    if (event.type === 'pointerup' && (event.pointerType === 'mouse' || !view.playing || view.paused)) return;
+    fullscreenPending = true;
+    try { await enterFullscreen(window, window.autoFullscreen); }
+    finally { fullscreenPending = false; }
+}
+
 function tryVehicle(mode) {
     if (window.launchTrial(mode)) trial.value = false;
 }
 const draft = ref({ volume: 0.5 });
-const backupOpen = ref(false);
 const stickEditorOpen = ref(false);
 const settingsSections = ['Видео', 'Управление', 'Звук', 'Сохранения', 'Установка'];
 const settingsSection = ref('Видео');
@@ -301,21 +308,11 @@ function open(name) {
     dialog.value = name;
 }
 
-function openBackup() {
-    view.backup.open();
-    byId('backupDialog').showModal();
-    backupOpen.value = true;
-    protectBack();
-}
-
-function backupClosed() {
-    backupOpen.value = false;
-    view.backup.clear();
-    releaseBack();
-    nextTick(() => {
-        if (route.path === '/settings') byId('openBackup')?.focus();
-    });
-}
+const savesOpen = computed(() => route.path === '/settings' && settingsSection.value === 'Сохранения');
+watch([savesOpen, () => view.backup], ([open, backup], [, previousBackup]) => {
+    if (open) backup?.open();
+    else (previousBackup || backup)?.clear();
+});
 
 function selectBackup() {
     view.backup.clear();
@@ -325,8 +322,8 @@ function selectBackup() {
 }
 
 watch(() => view.backup?.status, status => {
-    if (status && byId('backupDialog')?.open) {
-        nextTick(() => byId('backupStatus')?.scrollIntoView({ block: 'nearest' }));
+    if (status && savesOpen.value) {
+        nextTick(() => byId('backupStatus')?.parentElement.scrollIntoView({ block: 'nearest' }));
     }
 });
 
@@ -410,7 +407,11 @@ function onPop(event) {
 
 function save() {
     bindingAction.value = null;
+    const exitFullscreen = window.autoFullscreen && !draft.value.fullscreen;
     draft.value.save();
+    if (exitFullscreen && document.fullscreenElement === document.documentElement) {
+        document.exitFullscreen?.().catch(() => {});
+    }
     draft.value = { volume: 0.5 };
     back();
 }
@@ -450,6 +451,8 @@ function editorClosed() {
 onMounted(() => {
     document.addEventListener('megare-ready', activate, { once: true });
     window.addEventListener('popstate', onPop, true);
+    window.addEventListener('click', handleFullscreenGesture);
+    window.addEventListener('pointerup', handleFullscreenGesture);
     document.addEventListener('battle-started', battleStarted);
     document.addEventListener('profile-changed', resetDraft);
     document.addEventListener('editor-closed', editorClosed);
@@ -461,6 +464,8 @@ onUnmounted(() => {
     unbind?.();
     document.removeEventListener('megare-ready', activate);
     window.removeEventListener('popstate', onPop, true);
+    window.removeEventListener('click', handleFullscreenGesture);
+    window.removeEventListener('pointerup', handleFullscreenGesture);
     document.removeEventListener('battle-started', battleStarted);
     document.removeEventListener('profile-changed', resetDraft);
     document.removeEventListener('editor-closed', editorClosed);
@@ -624,7 +629,7 @@ onUnmounted(() => {
     </div>
 </div>
 <div id="notificationsScreenHost"></div>
-<div v-show="route.path === '/settings' && !backupOpen" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;" @wheel.capture="captureBindingWheel">
+<div v-show="route.path === '/settings'" id="settingsModal" class="modal-overlay compact-dialog" style="display:flex;z-index:210;" @wheel.capture="captureBindingWheel">
     <div class="modal-box" style="text-align:left;">
         <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="back"><span class="close-mark" aria-hidden="true"></span></button>
         <h2 class="modal-title" style="text-align:center;"><span class="menu-art menu-art--settings" aria-hidden="true"></span> Настройки</h2>
@@ -639,6 +644,16 @@ onUnmounted(() => {
             </div>
             <div v-if="settingsSection !== 'Установка'" class="settings-content dialog-scroll" :key="settingsSection">
               <template v-if="settingsSection === 'Видео'">
+                <div class="settings-row">
+                    <div>
+                        <label class="settings-label" for="settingFullscreen">Полноэкранный режим</label>
+                        <div class="settings-desc">Включается при нажатии в игре</div>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="settingFullscreen" v-model="draft.fullscreen">
+                        <span class="toggle-track"></span>
+                    </label>
+                </div>
                 <div class="settings-row">
                     <div>
                         <label class="settings-label" for="settingEffects">Эффекты частиц</label>
@@ -760,7 +775,39 @@ onUnmounted(() => {
 
               </template>
               <template v-else>
-                <button id="openBackup" type="button" @click="openBackup" class="btn btn-secondary">Резервные копии</button>
+                <div v-if="view.backup" class="backup-actions" data-keep-emoji>
+                    <section class="backup-card">
+                        <div>
+                            <h3>Создать копию</h3>
+                            <p>Профили, настройки и карты в одном файле</p>
+                        </div>
+                        <button id="downloadBackup" type="button" class="btn btn-primary" @click="view.backup.download(gameVersion)">Скачать копию</button>
+                    </section>
+                    <section class="backup-card">
+                        <div>
+                            <h3>Восстановить из файла</h3>
+                            <p>Проверь копию перед заменой данных</p>
+                        </div>
+                        <button id="selectBackup" type="button" class="btn btn-secondary" @click="selectBackup">Выбрать файл</button>
+                        <input id="backupFile" type="file" accept=".json,application/json" hidden
+                               @change="$event.target.files[0] && view.backup.preview($event.target.files[0])">
+                    </section>
+                    <section class="backup-card">
+                        <div>
+                            <h3>Откат импорта</h3>
+                            <p>{{ view.backup.rollback ? 'Вернуть данные до последнего импорта' : 'Доступен после импорта сохранений' }}</p>
+                        </div>
+                        <button id="rollbackBackup" type="button" class="btn btn-secondary" :disabled="!view.backup.rollback"
+                                @click="view.backup.preview()">Откатить импорт</button>
+                    </section>
+                    <div v-show="view.backup.status" class="backup-review">
+                        <p id="backupStatus" role="status">{{ view.backup.status }}</p>
+                        <div v-if="view.backup.confirm" class="backup-confirm">
+                            <button id="confirmBackup" type="button" class="btn btn-primary" @click="view.backup.confirm()">Заменить всё</button>
+                            <button type="button" class="btn btn-secondary" @click="view.backup.clear()">Отмена</button>
+                        </div>
+                    </div>
+                </div>
               </template>
             </div>
             <div v-show="settingsSection === 'Установка'" id="installationSettingsHost" class="settings-content dialog-scroll"></div>
@@ -883,41 +930,6 @@ onUnmounted(() => {
         </div>
     </div>
 </div>
-<dialog id="backupDialog" @close="backupClosed" aria-labelledby="backupTitle" data-keep-emoji>
-    <header class="backup-header">
-        <h2 id="backupTitle">Сохранения</h2>
-        <p>Профили, настройки и карты хранятся в браузере</p>
-    </header>
-    <div class="backup-content">
-        <div class="backup-actions">
-            <section class="backup-card">
-                <h3>Создать копию</h3>
-                <p>Сохрани все данные игры в один файл</p>
-                <button id="downloadBackup" @click="view.backup.download(byId('versionText').textContent)" class="btn btn-primary">Скачать копию</button>
-            </section>
-            <section class="backup-card">
-                <h3>Восстановить из файла</h3>
-                <p>Проверь сохранённую копию перед заменой</p>
-                <button id="selectBackup" @click="selectBackup" class="btn btn-secondary">Выбрать файл</button>
-                <input id="backupFile" @change="$event.target.files[0] && view.backup.preview($event.target.files[0])" type="file" accept=".json,application/json" hidden>
-            </section>
-        </div>
-        <section class="backup-rollback">
-            <div>
-                <h3>Откат импорта</h3>
-                <p>{{ view.backup?.rollback ? 'Вернуть данные до последнего импорта' : 'Доступен после импорта сохранений' }}</p>
-            </div>
-            <button id="rollbackBackup" :disabled="!view.backup?.rollback" @click="view.backup.preview()" class="btn btn-secondary">Откатить импорт</button>
-        </section>
-        <div class="backup-review" :class="{ 'backup-review--visible': view.backup?.status }" role="status" aria-live="polite">
-            <p id="backupStatus">{{ view.backup?.status }}</p>
-        </div>
-    </div>
-    <footer class="backup-footer">
-        <button id="confirmBackup" class="btn btn-primary" :hidden="!view.backup?.confirm" @click="view.backup.confirm()">Заменить всё</button>
-        <button id="closeBackup" @click="byId('backupDialog').close()" class="btn btn-secondary">{{ view.backup?.confirm ? 'Отмена' : 'Закрыть' }}</button>
-    </footer>
-</dialog>
 </template>
 
 <style scoped>

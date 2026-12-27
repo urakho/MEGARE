@@ -31,7 +31,6 @@ Action: extend the catalog mock and add a profile fixture with those fields so r
 - `src/saves.js`: `restore` calls `this.rollback()`. Read the snapshot directly or keep the method bound if the API is ever destructured.
 - `src/saves.js`: `transition` returns `false` without a message when `owner()` becomes `false` inside `flush`; `src/backup-ui.js` ignores that return. Only an external generation or active-slot change triggers it.
 - `src/app.js`: malformed `megare_operation` JSON raises `SyntaxError`, which falls into the generic storage message in `block()`.
-- `src/backup-ui.js`: closing `#backupDialog` does not restore focus to the opener. Finish with the Vue dialog stack in 4.1.
 
 ### TD-6 — Unused `tankDevUnlocked` profile key
 

@@ -5,6 +5,7 @@ export function settingsDraft(state, preview, apply) {
     return {
         effects: state.effectsEnabled,
         immersion: state.immersionEnabled,
+        fullscreen: state.autoFullscreen === true,
         shake: state.screenShake || 'normal',
         mobile: state.deviceModeMobile,
         bindings: { ...(state.keyBindings || readKeyBindings(null)), secondary: { ...state.keyBindings?.secondary } },

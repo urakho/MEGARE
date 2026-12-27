@@ -113,7 +113,7 @@ onUnmounted(() => {
                 <p>Если прогресс не появился в приложении, перенесите его через раздел «Сохранения».</p>
             </template>
         </section>
-        <section class="installation-card">
+        <section class="installation-card installation-card--offline">
             <h3 class="settings-label">Игра без сети</h3>
             <div role="status">
                 <p v-if="!installationSupported">Загрузка игры без сети доступна на megare.epicvales.online.</p>

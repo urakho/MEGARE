@@ -124,7 +124,6 @@ function refreshProfile() {
     const next = openWriter();
     gameSession.replaceWriter(next);
     window.gameStorage = next;
-    byId('backupDialog').close();
     window.refreshProfileState();
     connectBackup(next);
     document.dispatchEvent(new Event('profile-changed'));

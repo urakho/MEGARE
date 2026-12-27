@@ -1,11 +1,11 @@
-export async function enableLandscape(target) {
-    if (!target.matchMedia('(pointer: coarse)').matches) return;
+export async function enterFullscreen(target, enabled) {
+    const { document } = target;
+    if (!enabled || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
     try {
-        if (!target.document.fullscreenElement && target.document.documentElement.requestFullscreen) {
-            await target.document.documentElement.requestFullscreen();
-        }
+        await document.documentElement.requestFullscreen();
     } catch {
-        // Fullscreen may be unavailable even when orientation locking is supported.
+        return;
     }
+    if (!target.matchMedia('(pointer: coarse)').matches) return;
     try { await target.screen.orientation?.lock?.('landscape'); } catch { /* Browser does not allow locking. */ }
 }

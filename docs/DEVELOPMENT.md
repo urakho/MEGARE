@@ -20,7 +20,7 @@ Use localhost or trusted HTTPS. Web Locks require a secure context in every buil
 
 Bootstrap and the build share [classic-scripts.mjs](../classic-scripts.mjs). Keep version queries on requests and copy the bare file paths. See [ARCHITECTURE.md](ARCHITECTURE.md) before moving declarations or changing startup. `main.js` refers to functions supplied by later scripts and starts the frame loop on `megare-ready` after ownership, recovery and script loading.
 
-Check the entry prompt with mobile controls on and off, keyboard activation, and a narrow touch viewport. On touch devices the entry gesture requests fullscreen and landscape orientation when supported; check that dismissal and manual rotation still work if those requests fail.
+Check the entry prompt with mobile controls on and off, keyboard activation, and a narrow touch viewport. With fullscreen disabled, entry and later taps stay windowed. With fullscreen enabled, test entry, a new gesture after leaving fullscreen, landscape lock on touch, and a browser that rejects the request. Check that menu buttons, scrolling areas, and settings navigation fit both the short browser viewport and the fullscreen viewport.
 
 Keep a consistent scheme, host and port for local progress. Dev and preview normally have separate localStorage areas. Use an isolated browser profile for fixtures. Browser music may require a click. See the [stage 0 baseline](../plans/STAGE_0_BASELINE.md) for target devices and verification limits.
 

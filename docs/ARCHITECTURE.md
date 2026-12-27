@@ -76,7 +76,7 @@ During arena preparation the loop clears its backlog and reschedules without dra
 
 The game canvas follows viewport resize events, including phone rotation, while world dimensions remain unchanged. Screen-space overlays and camera bounds use the resized canvas dimensions.
 
-After the first menu frame, the shell shows a tap or click prompt. On a coarse-pointer device that gesture also attempts fullscreen and a landscape orientation lock; browsers can reject either request, in which case the player can rotate the device manually. The installed app manifest requests landscape orientation. The prompt appears once per page load and does not change the mobile-control setting.
+After the first menu frame, the shell shows a tap or click prompt. Fullscreen defaults to off. When enabled in **Настройки → Видео**, the entry gesture and taps or clicks during play request fullscreen whenever the game is windowed. After fullscreen opens on a coarse-pointer device, the shell attempts a landscape orientation lock. Browsers can reject either request. The installed app manifest requests landscape orientation. The prompt appears once per page load and does not change the mobile-control setting.
 
 Within `update()`, the main order is:
 

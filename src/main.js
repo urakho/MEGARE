@@ -1238,6 +1238,7 @@ window.addEventListener('blur', () => { adminShortcutIndex = 0; adminTitleTaps =
 window.effectsEnabled = gameStorage.getItem('settingEffects') !== 'false';
 window.immersionEnabled = gameStorage.getItem('settingImmersion') === 'true';
 window.deviceModeMobile = gameStorage.getItem('settingMobile') === 'true';
+window.autoFullscreen = gameStorage.getItem('settingFullscreen') === 'true';
 window.screenShake = gameStorage.getItem('settingScreenShake') || 'normal';
 window.keyBindings = window.keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings'));
 
@@ -1260,9 +1261,10 @@ function applyMusicVolume(volume) {
     updateMusic();
 }
 
-function applySettings({ effects, immersion, mobile, volume, bindings, shake }) {
+function applySettings({ effects, immersion, fullscreen, mobile, volume, bindings, shake }) {
     window.effectsEnabled = effects;
     window.immersionEnabled = immersion;
+    window.autoFullscreen = fullscreen === true;
     window.deviceModeMobile = mobile;
     window.screenShake = shake || 'normal';
     window.keyBindings = { ...bindings };
@@ -1272,6 +1274,7 @@ function applySettings({ effects, immersion, mobile, volume, bindings, shake }) 
     applyMusicVolume(volume);
     gameStorage.setItem('settingEffects', effects);
     gameStorage.setItem('settingImmersion', immersion);
+    gameStorage.setItem('settingFullscreen', window.autoFullscreen);
     gameStorage.setItem('settingMobile', mobile);
     gameStorage.setItem('settingMusicVolume', volume);
     gameStorage.setItem('settingKeyBindings', JSON.stringify(bindings));
@@ -6675,6 +6678,7 @@ function refreshProfileState() {
     window.effectsEnabled = gameStorage.getItem('settingEffects') !== 'false';
     window.immersionEnabled = gameStorage.getItem('settingImmersion') === 'true';
     window.deviceModeMobile = gameStorage.getItem('settingMobile') === 'true';
+    window.autoFullscreen = gameStorage.getItem('settingFullscreen') === 'true';
     window.screenShake = gameStorage.getItem('settingScreenShake') || 'normal';
     window.keyBindings = window.keyboard.readKeyBindings(gameStorage.getItem('settingKeyBindings'));
     applyMusicVolume(Number(gameStorage.getItem('settingMusicVolume') ?? 0.5));

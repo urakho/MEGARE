@@ -59,6 +59,8 @@ test('settings cancel restores previewed music and discards edits; save persists
         updateMusic() { updates++; }, Event: class {}, syncTouchMode() {} });
     vm.runInContext(section(main, 'function applyMusicVolume(', '    window.goToMenuNoReload ='), context);
     const draft = settingsDraft(window, context.applyMusicVolume, context.applySettings);
+    assert.equal(draft.fullscreen, false);
+    draft.fullscreen = true;
     draft.effects = false;
     draft.mobile = true;
     draft.shake = 'off';
@@ -70,6 +72,7 @@ test('settings cancel restores previewed music and discards edits; save persists
     assert.equal(tracks.menuMusic.volume, 0.5);
     assert.equal(window.effectsEnabled, true);
     assert.equal(gameStorage.getItem('settingMobile'), null);
+    assert.equal(gameStorage.getItem('settingFullscreen'), null);
     const next = settingsDraft(window, context.applyMusicVolume, context.applySettings);
     assert.equal(next.effects, true);
     assert.equal(next.mobile, false);
@@ -78,11 +81,14 @@ test('settings cancel restores previewed music and discards edits; save persists
     assert.equal(next.bindings.turretSingle, true);
     assert.equal(next.volume, 0.5);
     next.mobile = true;
+    next.fullscreen = true;
     next.shake = 'reduced';
     next.bindings.KeyW = 'KeyI';
     next.preview(0.25);
     next.save();
     assert.equal(gameStorage.getItem('settingMobile'), 'true');
+    assert.equal(gameStorage.getItem('settingFullscreen'), 'true');
+    assert.equal(window.autoFullscreen, true);
     assert.equal(gameStorage.getItem('settingMusicVolume'), '0.25');
     assert.equal(gameStorage.getItem('settingScreenShake'), 'reduced');
     assert.equal(JSON.parse(gameStorage.getItem('settingKeyBindings')).KeyW, 'KeyI');

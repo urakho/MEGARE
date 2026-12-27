@@ -9,7 +9,7 @@ export const PROFILE_SAVE_KEYS = [
     'playerTitle','playerTitleUnlocks','pendingFreeContainers','cosmeticShop','tankRoadProgress','secretLeagueVisible','inhumanLeagueVisible','megareAlphaRewardV2'
 ];
 
-export const SETTINGS = ['settingEffects', 'settingImmersion', 'settingMobile', 'settingOffline', 'settingMusicVolume', 'settingKeyBindings', 'settingScreenShake', 'settingStickLayout'];
+export const SETTINGS = ['settingEffects', 'settingImmersion', 'settingFullscreen', 'settingMobile', 'settingOffline', 'settingMusicVolume', 'settingKeyBindings', 'settingScreenShake', 'settingStickLayout'];
 
 export function validSetting(key, value) {
     if (typeof value !== 'string') return false;
