@@ -87,7 +87,7 @@ Movement and turret aiming are separate controls. A touch-control mode provides 
 
 With mobile controls enabled in Settings, open **Настроить джойстики** to drag the movement, attack and ability controls with a mouse or touch. Choose **Для всех** for one shared layout or **По отдельности** for separate layouts. In separate mode, use **С ультой** and **Без ульты** to edit the two layouts selected automatically in battle. Each completed drag and mode selection is saved immediately. **Сбросить расположение** restores the layout currently being edited. The positions remain saved when mobile controls are turned off or the main settings dialog is closed without saving.
 
-**Настройки → Видео → Полноэкранный режим** defaults to off. When enabled, tapping or clicking in the game opens fullscreen on supported browsers, including on entry and after exiting fullscreen.
+**Настройки → Видео → Полноэкранный режим** defaults to off. Saving returns to the previous screen. When enabled, the next tap or click in the game opens fullscreen on supported browsers, including on entry and after exiting fullscreen.
 
 Open **Настройки → Управление** to enable touch controls or bind up to two keyboard or mouse inputs per action. For example, keep Space for firing and add the left mouse button in the second slot. Select a slot, then press a key, click the slot with the chosen mouse button, or scroll anywhere in Settings to capture the wheel. Selecting an already assigned input moves it to an empty slot or swaps it with an occupied slot. Focus the second slot and press Delete to clear it without opening binding capture. Escape cancels binding and opens pause during battle. The turret starts in one-key mode with the mouse wheel. Two-key mode uses Left and Right by default. Choose **Сохранить** to apply the changes.
 
@@ -109,7 +109,7 @@ The release targets `https://megare.epicvales.online`. The original GitHub Pages
 
 ### Battles and map editing on the migration branch
 
-Switching tabs pauses combat and music. Resume with **Продолжить** or Escape. Browser Back still uses browser history until the router migration. The game applies each battle result once, even if you reopen the result screen.
+Use the pause button in the upper-right corner during combat and choose **Продолжить** to resume. Both actions are available in fullscreen and windowed mode. Switching tabs also pauses combat and music. The game applies each battle result once, even if you reopen the result screen.
 
 The desktop editor automatically saves strokes, undo, clearing, map settings, messages and applied bot changes in **Мои карты**. Renaming moves the existing map. An occupied name leaves both maps intact. If storage fills up, keep the tab open, free space and press **Повторить**. After recovery, start play or export again. Closing the tab can lose unconfirmed changes.
 

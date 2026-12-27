@@ -489,7 +489,7 @@ b { color: #ffcc00; }
 }
 
 
-#trainingExitBtn { transition: background 0.2s, box-shadow 0.2s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+#trainingExitBtn { max-width: calc(100% - 8rem); transition: background 0.2s, box-shadow 0.2s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
 #trainingExitBtn:hover, #trainingExitBtn:active { background: rgba(200,30,20,0.95) !important; box-shadow: 0 0.25rem 1.25rem rgba(200,30,20,0.7); }
 
 /* Button Styles */
@@ -3570,16 +3570,46 @@ canvas.tank-display {
 }
 
 /* Pause panel */
+#battlePauseBtn {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 610;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 2px solid #c88832;
+    border-radius: 10px;
+    background: linear-gradient(#32475b, #1a2a38);
+    box-shadow: 0 3px 0 #151e28, 0 5px 12px #0007;
+    color: #f4ca76;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#battlePauseBtn span { width: 5px; height: 19px; border-radius: 2px; background: currentColor; }
+#battlePauseBtn:hover { background: #40576d; }
+#battlePauseBtn:active { transform: translateY(2px); }
+#battlePauseBtn:focus-visible { outline: 2px solid #ffe3a4; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+    #battlePauseBtn { width: 64px; height: 64px; gap: 7px; }
+    #battlePauseBtn span { width: 7px; height: 24px; }
+    #trainingExitBtn { max-width: calc(100% - 10rem); }
+}
 #pauseMenu {
     z-index: 3000;
     background: rgba(6, 11, 14, 0.76);
     backdrop-filter: blur(3px);
-    padding: 12px;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+             max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     overflow-y: auto;
 }
 #pauseMenu .pause-panel {
     width: min(420px, 100%);
-    max-height: calc(100dvh - 24px);
+    max-height: 100%;
     overflow-y: auto;
     box-sizing: border-box;
     padding: 24px;
@@ -3631,9 +3661,6 @@ canvas.tank-display {
 #pauseMenu .pause-exit { background: linear-gradient(#5b6e79,#3c505b); border-color: #8499a4; box-shadow: 0 4px 0 #24343d; }
 #pauseMenu .pause-action-icon { display: grid; place-items: center; width: 33px; height: 33px; flex: 0 0 33px; border-radius: 6px; background: rgba(0,0,0,.17); font-size: 17px; }
 #pauseMenu .pause-arrow { margin-left: auto; color: rgba(255,255,255,.7); font-size: 24px; font-weight: normal; line-height: 1; }
-#pauseMenu .pause-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #94a6a8; font-size: 11px; }
-#pauseMenu kbd { padding: 2px 5px; border: 1px solid #667b7d; border-radius: 3px; color: #d2d9d1; font: inherit; }
-#pauseMenu .pause-footer-stripes { width: 54px; height: 6px; opacity: .65; background: repeating-linear-gradient(125deg,#d7a347 0 5px,transparent 5px 9px); }
 @media (max-width: 600px), (max-height: 460px) {
     #pauseMenu .pause-panel { padding: 16px; margin: auto; }
     #pauseMenu .pause-panel-header { padding-bottom: 12px; }

@@ -813,7 +813,7 @@ onUnmounted(() => {
             <div v-show="settingsSection === 'Установка'" id="installationSettingsHost" class="settings-content dialog-scroll"></div>
         </div>
         <div class="dialog-actions">
-            <button id="settingsClose" @click="save" class="btn btn-primary">Сохранить</button>
+            <button id="settingsClose" @click.stop="save" class="btn btn-primary">Сохранить</button>
             <button id="settingsCancel" @click="back" class="btn btn-secondary" data-dialog-close>Закрыть</button>
         </div>
     </div>

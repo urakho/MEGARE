@@ -34,6 +34,11 @@ function editMap() {
 </script>
 
 <template>
+<button v-if="view.playing && view.loading.hidden && !view.paused && !result"
+        id="battlePauseBtn" type="button" aria-label="Пауза" title="Пауза"
+        @mousedown.stop @keydown.space.stop @keydown.enter.stop @click="game.openPauseMenu()">
+    <span aria-hidden="true"></span><span aria-hidden="true"></span>
+</button>
 <div id="pauseMenu" class="modal-overlay" style="display:flex" v-show="view.paused" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
     <div class="pause-panel">
         <div class="pause-panel-header">
@@ -49,7 +54,6 @@ function editMap() {
             <button id="pauseRestartBtn" @click="restart" type="button" class="pause-action pause-restart"><span class="pause-action-icon" aria-hidden="true">🔄</span><span>Перезапустить</span><span class="pause-arrow" aria-hidden="true">›</span></button>
             <button id="pauseMenuBtn" @click="game.goToMenuNoReload()" type="button" class="pause-action pause-exit"><span class="pause-action-icon" aria-hidden="true">🏠</span><span>Главное меню</span><span class="pause-arrow" aria-hidden="true">›</span></button>
         </div>
-        <div class="pause-footer"><span>Нажми <kbd>ESC</kbd>, чтобы продолжить</span><span class="pause-footer-stripes" aria-hidden="true"></span></div>
     </div>
 </div>
 <div v-if="result" id="resultOverlay" class="modal-overlay" style="display:flex;z-index:150">
