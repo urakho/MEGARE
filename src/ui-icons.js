@@ -1,5 +1,11 @@
 // Each layout uses percentages of a fixed reward frame: x, y, size, and stack height or rotation.
 const rewardPileThresholds = { coin: [50, 150, 499], part: [100, 199, 599], gem: [2, 6, 14], token: [15, 49, 99] };
+const rewardCoinLayouts = [
+    [[50, 70, 32, 4], [29, 81, 19, 2], [71, 82, 19, 1]],
+    [[38, 71, 32, 6], [65, 77, 27, 3], [53, 85, 23, 2]],
+    [[49, 70, 34, 8], [25, 77, 26, 4], [74, 78, 28, 6], [46, 85, 27, 3], [85, 87, 17, 1]],
+    [[51, 76, 34, 10], [29, 77, 29, 8], [75, 79, 28, 6], [17, 86, 20, 2], [41, 85, 26, 4], [64, 86, 24, 3], [89, 87, 17, 2]]
+];
 const rewardDiskLayouts = [
     [[50, 67, 30, 3], [30, 79, 15, 1], [69, 80, 17, 1]],
     [[38, 66, 29, 4], [63, 74, 27, 3], [54, 84, 17, 1]],
@@ -22,14 +28,16 @@ const rewardPartLayouts = [
 window.rewardPileMarkup = function (kind, amount) {
     if (!Object.hasOwn(rewardPileThresholds, kind) || !Number.isFinite(amount) || amount <= 0) return '';
     const tier = rewardPileThresholds[kind].filter(limit => amount > limit).length;
-    const disks = kind === 'coin' || kind === 'token';
-    const layout = (disks ? rewardDiskLayouts : kind === 'gem' ? rewardGemLayouts : rewardPartLayouts)[tier];
+    const coin = kind === 'coin';
+    const disks = coin || kind === 'token';
+    const layouts = coin ? rewardCoinLayouts : disks ? rewardDiskLayouts : kind === 'gem' ? rewardGemLayouts : rewardPartLayouts;
+    const layout = layouts[tier];
     const tray = (kind === 'part' && tier >= 2) || (kind === 'token' && tier === 3);
     let art = tray ? '<span class="reward-pile-tray"></span>' : '';
     for (const [x, y, size, detail] of layout) {
         const count = disks ? detail : 1;
         for (let i = 0; i < count; i++) {
-            const offset = disks ? i * 4 : 0;
+            const offset = coin ? Math.round(i * size * .16) : disks ? i * 4 : 0;
             const rotation = disks ? 0 : detail;
             art += `<span class="reward-pile-piece" style="--x:${x}%;--y:${y - offset}%;--size:${size}%;--turn:${rotation}deg"></span>`;
         }

@@ -117,6 +117,18 @@
                 engraving(ctx, 'M14 22c0-4 9-8 19-8s19 4 19 8-9 8-19 8-19-4-19-8Z', '#fff2b8');
                 metal(ctx, 'M33 15l3 4 8 1-6 3 2 4-7-2-7 2 2-4-6-3 8-1Z', ['#fff3b8', '#be7637'], .8);
                 break;
+            case 'coinDisk':
+                metal(ctx, 'M5 28v7c0 8 12 15 27 15s27-7 27-15v-7Z', ['#f9cf6d', '#bc762e', '#794527'], 1.5);
+                for (let i = 1; i < 12; i++) {
+                    const angle = i * Math.PI / 12;
+                    const x = 32 - 25.5 * Math.cos(angle);
+                    const y = 28 + 14.5 * Math.sin(angle);
+                    ink(ctx, `M${x} ${y}v5.5`, '#ffdd7da3', .9);
+                }
+                metal(ctx, 'M5 28a27 15 0 1 1 54 0a27 15 0 1 1-54 0Z', ['#fff4b0', '#ffcd5b', '#d48d38'], 1.4);
+                engraving(ctx, 'M10.5 28a21.5 11 0 1 1 43 0a21.5 11 0 1 1-43 0Z', '#fff4bb');
+                metal(ctx, 'M32 19l4 5 10 1-7 4 2 5-9-3-9 3 2-5-7-4 10-1Z', ['#fff8cb', '#e6a44e'], .9);
+                break;
             case 'token':
                 metal(ctx, 'M32 12a24 23 0 1 1 0 46 24 23 0 1 1 0-46Z', ['#698bd1', '#30548c', '#243653'], 2.5);
                 casting(ctx, 'M32 6a25 23 0 1 1 0 46 25 23 0 1 1 0-46Z', blue, 1.7);
@@ -445,7 +457,9 @@
         return cache.get(id);
     };
     const style = document.createElement('style');
-    style.textContent = ['coin', 'token', 'gem', 'part', 'trophy'].map(key =>
-        '.currency-icon--' + key + '{--currency-art:url("' + window.gameEmblemImage('currency', key) + '")}').join('\n');
+    const currencyStyles = ['coin', 'token', 'gem', 'part', 'trophy'].map(key =>
+        '.currency-icon--' + key + '{--currency-art:url("' + window.gameEmblemImage('currency', key) + '")}');
+    currencyStyles.push('.reward-pile--coin {--coin-disk-art:url("' + window.gameEmblemImage('currency', 'coinDisk') + '")}');
+    style.textContent = currencyStyles.join('\n');
     document.head.append(style);
 })();

@@ -142,24 +142,49 @@ test('glitch container count boundaries, single-slot table and multipliers', () 
     assert.equal(vm.runInContext('gems', ctx), 9);
 });
 
-test('glitch artwork renders in the shop and opening flow', () => {
+test('glitch artwork shows ERROR and only breaks during an animated opening', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
     const labels = [];
+    const scanLines = [];
+    const tornRows = [];
+    const motion = { matches: false };
+    let nextFrame;
     const drawing = new Proxy({}, { get(target, key) {
         if (key in target) return target[key];
         if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
         if (key === 'fillText') return text => labels.push(text);
+        if (key === 'drawImage') return (...args) => tornRows.push(args);
+        if (key === 'fillRect') return () => {
+            if (target.fillStyle === '#68efce') scanLines.push(true);
+        };
         return () => {};
     }});
     const canvas = { width: 240, height: 200, dataset: { containerArt: 'glitch' }, getContext: () => drawing };
-    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
+    const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => motion },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
-        performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
+        performance: { now: () => 1000 }, requestAnimationFrame(callback) { nextFrame = callback; return 1; }, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
     ctx.window.ContainerArt.showShop();
     ctx.window.ContainerArt.showFlow('glitch');
+    assert.deepEqual(labels, ['ERROR', 'ERROR']);
+    assert.equal(scanLines.length, 0);
     ctx.window.ContainerArt.setFlowStage('open');
-    assert.ok(labels.includes('ERR-?'));
+    nextFrame(1350);
+    assert.ok(scanLines.length > 0);
+    assert.ok(tornRows.some(([, sourceX, , , , destX]) => sourceX !== destX));
+    scanLines.length = 0;
+    tornRows.length = 0;
+    nextFrame(2135);
+    assert.equal(scanLines.length, 0);
+    assert.equal(tornRows.length, 0);
+    ctx.window.ContainerArt.hideFlow();
+    motion.matches = true;
+    nextFrame = null;
+    ctx.window.ContainerArt.showFlow('glitch');
+    ctx.window.ContainerArt.setFlowStage('open');
+    assert.equal(nextFrame, null);
+    assert.equal(scanLines.length, 0);
+    assert.equal(tornRows.length, 0);
     ctx.window.ContainerArt.hideFlow();
 });
 
@@ -224,6 +249,47 @@ test('closed container armor covers the hidden tops of the base and lid trim', (
     }
 });
 
+test('the parts crate opening frames complete gears inside the rim', () => {
+    let polygon = [];
+    let clip = null;
+    const stack = [];
+    const gears = [];
+    const drawing = new Proxy({
+        save() { stack.push(clip); },
+        restore() { clip = stack.pop(); },
+        beginPath() { polygon = []; },
+        moveTo(x, y) { polygon.push([x, y]); },
+        lineTo(x, y) { polygon.push([x, y]); },
+        clip() { clip = polygon.slice(); },
+        fill() {
+            if (clip && polygon.length > 20) gears.push({ rim: clip, outline: polygon.slice() });
+        },
+        createLinearGradient() { return { addColorStop() {} }; },
+        createRadialGradient() { return { addColorStop() {} }; }
+    }, { get: (target, key) => target[key] ?? (() => {}) });
+    const canvas = { width: 240, height: 200, getContext: () => drawing };
+    const ctx = vm.createContext({
+        window: { matchMedia: () => ({ matches: true }) }, gameSession: { signal: new AbortController().signal },
+        document: { getElementById: () => canvas, addEventListener() {} },
+        performance: { now: () => 1000 }
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8'), ctx);
+    ctx.window.ContainerArt.showFlow('mechParts');
+    ctx.window.ContainerArt.setFlowStage('open');
+    assert.ok(gears.length >= 40, 'the pile includes both outlines for at least twenty gears');
+    for (const { rim, outline } of gears) {
+        for (const [sampleX, sampleY] of outline) {
+            rim.forEach(([x, y], edge) => {
+                const [nextX, nextY] = rim[(edge + 1) % rim.length];
+                const width = nextX - x;
+                const height = nextY - y;
+                const clearance = (height * (sampleX - x) - width * (sampleY - y)) / Math.hypot(width, height);
+                assert.ok(clearance >= .6, 'every tooth and its outline fit inside the rim');
+            });
+        }
+    }
+});
+
 test('only container openings schedule animation and static thumbnails reuse their cached image', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
     const drawing = new Proxy({}, { get(target, key) {
@@ -281,23 +347,29 @@ test('glitch false reveal never awards the false resource', () => {
         setTimeout: fn => { timer = fn; return 1; },
         showReward: (type, amount) => { shown.push([type, amount]); ctx.gameView.rewardLocked = false; } });
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
-    const rewards = [{ type: 'coins', amount: 150 }];
+    const rewards = [{ type: 'coins', amount: 150 }, { type: 'gems', amount: 3 }];
     ctx.showContainerRewards(rewards);
     assert.deepEqual(shown, [['gems', 5]]);
     assert.equal(ctx.gameView.rewardLocked, true);
+    assert.equal(nodes.containerFlowModal.dataset.glitchReward, 'fake');
     timer();
     assert.deepEqual(shown, [['gems', 5], ['coins', 150]]);
     assert.equal(rewards[0].amount, 150);
     assert.equal(ctx.gameView.rewardLocked, false);
+    assert.equal(nodes.containerFlowModal.dataset.glitchReward, 'even');
+    ctx.Math.random = () => .75;
+    ctx.gameView.claimReward();
+    assert.deepEqual(shown.at(-1), ['gems', 3]);
+    assert.equal(nodes.containerFlowModal.dataset.glitchReward, 'odd');
 });
 
 test('glitch false rewards can depict multiple currencies, tanks and cosmetics without granting them', () => {
-    for (const [choice, expected, value] of [[0,'gems',5],[.2,'gems',15],[.4,'tank',''],[.6,'profileIcon',''],[.9,'profileBackground','']]) {
+    for (const [choice, expected, value] of [[0,'gems',5],[.2,'gems',15],[.3,'coins',100],[.55,'tank',''],[.7,'profileIcon',''],[.9,'profileBackground','']]) {
         const nodes = Object.fromEntries(['rewardModal','rewardClaimBtn','rewardAmount','rewardDesc','rewardTitle','rewardIcon'].map(id => [id, { style: {}, classList: { add() {}, remove() {} } }]));
         nodes.containerFlowModal = { dataset: { containerType: 'glitch' }, style: {} };
-        const rolls = [0, choice], shown = [];
+        const shown = [];
         let timer;
-        const ctx = vm.createContext({ window: {}, gameView: {}, Math: { random: () => rolls.shift(), floor: Math.floor },
+        const ctx = vm.createContext({ window: {}, gameView: {}, Math: { random: () => choice, floor: Math.floor },
             document: { getElementById: id => nodes[id] || null, querySelector: () => ({ classList: { add() {}, remove() {} } }) },
             setTimeout: fn => { timer = fn; return 1; }, profileAvatarMarkup: () => '<span>icon</span>',
             showReward: (type, amount) => { shown.push([type, amount]); ctx.gameView.rewardLocked = false; } });
@@ -395,7 +467,7 @@ test('drop animation shows only mystery slots and stops on cleanup', () => {
         values: [], add(...names) { this.values.push(...names); }, remove() {}
     }, setAttribute(name, value) { this.attrs[name] = value; }, appendChild(child) { this.children.push(child); } });
     const area = createNode();
-    const ctx = vm.createContext({ window: {}, containerDropArea: area, document: {
+    const ctx = vm.createContext({ window: {}, containerFlowType: 'omega', containerDropArea: area, document: {
         querySelector: () => null, createElement: createNode
     }, setTimeout: fn => { timers.set(++nextId, fn); return nextId; },
     clearTimeout: id => timers.delete(id), requestAnimationFrame: fn => fn(),
@@ -425,6 +497,46 @@ test('drop animation shows only mystery slots and stops on cleanup', () => {
     complete();
     assert.equal(finished, true);
     assert.equal(timers.size, 0);
+});
+
+test('Glitch corrects the false slot count before showing the rewards', () => {
+    const timers = new Map();
+    let nextId = 0;
+    const area = {
+        children: [],
+        set innerHTML(_) { this.children = []; },
+        appendChild(child) { this.children.push(child); },
+        classList: { add() {}, remove() {} }
+    };
+    const motion = { matches: false };
+    const view = {};
+    const ctx = vm.createContext({
+        window: { matchMedia: () => motion }, gameView: view, containerFlowType: 'glitch', containerDropArea: area,
+        document: { createElement: () => ({ style: { setProperty() {} }, setAttribute() {} }) },
+        setTimeout(fn, delay) { timers.set(++nextId, { fn, delay }); return nextId; },
+        clearTimeout: id => timers.delete(id)
+    });
+    vm.runInContext(section('let containerDropTimers = []', 'function showContainerFlow('), ctx);
+    const rewards = [{ type: 'coins', amount: 150 }, { type: 'gems', amount: 3 }];
+    let finished = false;
+    ctx.animateContainerDrops(rewards, () => { finished = true; });
+    assert.equal(view.containerText, 'Наград: 4');
+    assert.equal(area.children.length, 4);
+    const [correct, finish] = timers.values();
+    assert.ok(correct.delay < finish.delay);
+    correct.fn();
+    assert.equal(view.containerText, 'Наград: 2');
+    assert.equal(area.children.length, 2);
+    assert.equal(finished, false);
+    finish.fn();
+    assert.equal(finished, true);
+
+    motion.matches = true;
+    finished = false;
+    ctx.animateContainerDrops(rewards, () => { finished = true; });
+    assert.equal(area.children.length, 2);
+    assert.equal(timers.size, 0);
+    assert.equal(finished, true);
 });
 
 test('upcoming tank and parts jackpot burn until revealed', () => {

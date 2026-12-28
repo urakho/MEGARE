@@ -2736,6 +2736,7 @@ function closeContainerFlow() {
     if (containerFlowModal) {
         delete containerFlowModal.dataset.stage;
         delete containerFlowModal.dataset.glitchBurst;
+        delete containerFlowModal.dataset.glitchReward;
         delete containerFlowModal.dataset.leagueReward;
         containerFlowModal.style.removeProperty('--league-color');
     }
@@ -2786,27 +2787,46 @@ function animateContainerDrops(rewards, done) {
     }
     clearContainerDropTimers();
     containerDropActive = true;
-    containerDropArea.innerHTML = '';
     containerDropArea.classList.add('active');
     
     const dropCount = Math.max(rewards.length, 1);
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    for (let i = 0; i < dropCount; i++) {
-        const item = document.createElement('div');
-        item.className = 'container-drop-item container-drop-item--mystery visible';
-        item.textContent = '?';
-        item.setAttribute('aria-label', 'Неизвестная награда');
-        item.style.setProperty('--drop-delay', `${390 + Math.min(i * 32, 240)}ms`);
-        item.style.setProperty('--drop-sway', `${(i - (dropCount - 1) / 2) * -7}px`);
-        containerDropArea.appendChild(item);
+    const showFalseCount = containerFlowType === 'glitch' && !reducedMotion;
+    const duration = window.ContainerArt?.openingDuration ?? 1140;
+
+    function showSlots(count, firstDelay) {
+        containerDropArea.innerHTML = '';
+        for (let i = 0; i < count; i++) {
+            const item = document.createElement('div');
+            item.className = 'container-drop-item container-drop-item--mystery visible';
+            item.textContent = '?';
+            item.setAttribute('aria-label', 'Неизвестная награда');
+            item.style.setProperty('--drop-delay', `${firstDelay + Math.min(i * 32, 240)}ms`);
+            item.style.setProperty('--drop-sway', `${(i - (count - 1) / 2) * -7}px`);
+            containerDropArea.appendChild(item);
+        }
     }
+
+    if (showFalseCount) {
+        const falseCount = dropCount <= 8 ? dropCount + 2 : dropCount - 2;
+        gameView.containerText = `Наград: ${falseCount}`;
+        showSlots(falseCount, 280);
+        containerDropTimers.push(setTimeout(() => {
+            if (!containerDropActive) return;
+            gameView.containerText = `Наград: ${dropCount}`;
+            showSlots(dropCount, 0);
+        }, Math.round(duration * .76)));
+    } else {
+        showSlots(dropCount, 390);
+    }
+
     const finish = () => {
         if (!containerDropActive) return;
         clearContainerDropTimers();
         done();
     };
     if (reducedMotion) finish();
-    else containerDropTimers.push(setTimeout(finish, window.ContainerArt?.openingDuration ?? 1140));
+    else containerDropTimers.push(setTimeout(finish, duration));
 }
 
 function showContainerFlow(type) {
@@ -2969,7 +2989,7 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
 
     const glitch = flowModal && flowModal.dataset.containerType === 'glitch';
     const reducedGlitchMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (glitch && !revealReal && !reducedGlitchMotion && Math.random() < 0.2) {
+    if (glitch && !revealReal && !reducedGlitchMotion && (index === 0 || Math.random() < 0.2)) {
         const fakes = [
             { type: 'gems', amount: 5 }, { type: 'gems', amount: 15 },
             { type: 'coins', amount: 100 }, { type: 'coins', amount: 250 },
@@ -2977,8 +2997,13 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             { type: 'profileIcon', avatar: '⚔️', rarity: 'rare', category: 'Редкая иконка' },
             { type: 'profileIcon', avatar: '👑', rarity: 'epic', category: 'Эпическая иконка' },
             { type: 'profileBackground', background: 'steel', category: 'Обычный фон' }
-        ].filter(fake => fake.type !== reward.type || (fake.type === 'profileIcon' && fake.rarity !== reward.rarity));
+        ].filter(fake => fake.type !== reward.type
+            || (fake.amount !== undefined && fake.amount !== reward.amount)
+            || (fake.type === 'tank' && fake.tankType !== reward.tankType)
+            || (fake.type === 'profileIcon' && fake.rarity !== reward.rarity)
+            || (fake.type === 'profileBackground' && fake.background !== reward.background));
         const fake = fakes[Math.floor(Math.random() * fakes.length)];
+        flowModal.dataset.glitchReward = 'fake';
         showReward(fake.type, fake.amount || '', '', fake.tankType || null, { inline: true });
         if (fake.type === 'profileIcon' || fake.type === 'profileBackground') {
 
@@ -2992,16 +3017,13 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             }
             if (fake.type === 'profileBackground') showContainerBackgroundPreview(icon, fake);
         }
-        const fakeBox = document.querySelector('.reward-box');
-        if (fakeBox) {
-            if (fake.type === 'profileIcon' || fake.type === 'profileBackground') fakeBox.classList.add('reward-cosmetic--' + (fake.rarity || 'common'));
-            fakeBox.classList.add('reward-glitch-fake');
+        if (fake.type === 'profileIcon' || fake.type === 'profileBackground') {
+            document.querySelector('.reward-box')?.classList.add('reward-cosmetic--' + (fake.rarity || 'common'));
         }
         gameView.rewardLocked = true;
         gameView.claimReward = null;
         window.rewardRevealTimer = setTimeout(() => {
             window.rewardRevealTimer = null;
-            if (fakeBox) fakeBox.classList.remove('reward-glitch-fake');
             showContainerRewards(rewards, index, true);
         }, 950);
         return;
@@ -3009,6 +3031,7 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
     
     // Show current reward
     const isLast = index === rewards.length - 1;
+    if (glitch) flowModal.dataset.glitchReward = index % 2 === 0 ? 'even' : 'odd';
     if (reward.type === 'tank') {
         showReward(reward.type, 1, reward.desc || '', reward.tankType, { inline: true });
 
