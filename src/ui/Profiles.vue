@@ -95,7 +95,8 @@ function remove() {
                         <button v-for="av in tier.items" :key="av" class="profile-avatar-opt" :data-av="av"
                                 :class="{ 'tank-road-avatar-option': tier.special }" :aria-pressed="av === draft.avatar"
                                 :title="av === 'img:economy-veteran' ? 'Ветеран экономики' : undefined"
-                                :style="{ background: tier.bg, borderColor: tier.border, outline: av === draft.avatar ? '3px solid #2ecc71' : 'none' }"
+                                :style="{ background: av === 'img:economy-veteran' ? game.profileAvatarColor(av) : tier.bg,
+                                          borderColor: tier.border, outline: av === draft.avatar ? '3px solid #2ecc71' : 'none' }"
                                 @click="draft.avatar = av" v-html="game.profileAvatarMarkup(av, tier.special ? 40 : 36)"></button>
                     </div>
                 </template>

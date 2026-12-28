@@ -6349,7 +6349,7 @@ function _isSmallEgg(av) {
 }
 
 function profileIconPath(name) {
-    return name === 'economy-veteran' ? 'pictures/svg/economy-veteran.svg' : 'png/icon-png/' + name + '.png';
+    return 'png/icon-png/' + name + '.png';
 }
 
 // Common avatars are free; rare, epic and animated avatars are container rewards.

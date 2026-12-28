@@ -161,9 +161,9 @@ The [build step](../offline-build.mjs) runs after the classic scripts and assets
 
 | Release files | Count | File bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| `pictures/` including covers and active atlases | 73 | 18,923,281 | 18,146,856 |
+| `pictures/` including covers and active atlases | 72 | 18,922,608 | 18,146,446 |
 | `music/` including the WAV and seven MP3s | 8 | 40,540,795 | 39,500,230 |
-| Full set including entry, scripts, styles, Vite assets, icons, manifest and notices | 117 | 63,970,374 | 60,059,953 |
+| Full set including entry, scripts, styles, Vite assets, icons, manifest and notices | 116 | 63,969,804 | 60,059,564 |
 
 ### Preparation, recovery and updates
 

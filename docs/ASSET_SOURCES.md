@@ -35,7 +35,7 @@ When preparing a [built or offline release](VUE_MIGRATION.md#build-and-hosting),
 
 ## Retired materials
 
-Canvas generates the current league emblems, currency icons and scenery for profile backgrounds. The release excludes the retired league atlases, legacy vehicle atlas, profile background images, unused avatar sprites and old currency SVGs. The sources and usage rights of the former profile background images and raster avatar sprites remain unverified.
+Canvas generates the current league emblems, currency icons and scenery for profile backgrounds. The release excludes the retired league atlases, legacy vehicle atlas, profile background images, unused avatar sprites and old currency SVGs. The Economy Veteran avatar uses the special profile PNG sheet. Its former standalone SVG has been removed. The sources and usage rights of the former profile background images and raster avatar sprites remain unverified.
 
 | Former file | Source | Site | Author | License or terms |
 | --- | --- | --- | --- | --- |
