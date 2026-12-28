@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'cosmetic-shop.js'), 'utf8');
+const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+const avatarNames = main.slice(main.indexOf('const PROFILE_AVATAR_NAMES ='), main.indexOf('const AVATAR_PALETTES ='));
 function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
     const data = new Map(Object.entries(initial));
     let now = start, nextTimer = 0, saves = 0;
@@ -29,7 +31,7 @@ function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
         setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id),
         setInterval(fn) { intervals.set(++nextTimer, fn); return nextTimer; }, clearInterval: id => intervals.delete(id)
     };
-    vm.runInNewContext(source, context);
+    vm.runInNewContext(avatarNames + source, context);
     return { context, shop: context.window.CosmeticShop, data, rolls, timers, intervals, view: context.gameView,
         setNow(value) { now = value; }, saves: () => saves,
         advanceReveal() { const [id, fn] = timers.entries().next().value; timers.delete(id); fn(); } };
@@ -241,7 +243,7 @@ test('purchasing from the item modal removes the card and shows the result', () 
 test('cosmetic cards and confirmation show named icons and backgrounds', () => {
     const period = Math.floor((Date.UTC(2026, 0, 1, 9) - 8 * 3600000) / 86400000);
     const offers = [
-        { type: 'rareIcon', id: 'r0', price: 500, discount: 0 },
+        { type: 'rareIcon', id: '⚔️', price: 500, discount: 0 },
         { type: 'rareIcon', id: 'new-icon:rare-radar', price: 500, discount: 0 },
         { type: 'commonBackground', id: 'b0', price: 400, discount: 0 },
         null, null, null, null, null
@@ -249,11 +251,11 @@ test('cosmetic cards and confirmation show named icons and backgrounds', () => {
     const env = setup({ cosmeticShop: JSON.stringify({ period, offers, revealed: true, pricingVersion: 2 }) });
     env.context.PROFILE_BACKGROUNDS.b0 = 'Сталь';
     env.shop.open();
-    assert.match(env.view.offers[0].name, /Иконка профиля Боевые топоры/);
-    assert.match(env.view.offers[1].name, /Иконка профиля Радар/);
+    assert.equal(env.view.offers[0].name, 'Скрещённые мечи');
+    assert.equal(env.view.offers[1].name, 'Радар');
     assert.match(env.view.offers[2].name, /Фон Сталь/);
     env.shop.openItem(env.view.offers[1].index);
-    assert.equal(env.view.cosmetic.name, 'Иконка профиля Радар');
+    assert.equal(env.view.cosmetic.name, 'Радар');
     env.shop.closeItem();
     env.shop.openItem(env.view.offers[2].index);
     assert.equal(env.view.cosmetic.name, 'Фон Сталь');

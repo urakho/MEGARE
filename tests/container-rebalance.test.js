@@ -371,6 +371,7 @@ test('glitch false rewards can depict multiple currencies, tanks and cosmetics w
             document: { getElementById: id => nodes[id] || null, querySelector: () => ({ classList: { add() {}, remove() {} } }) },
             setTimeout: fn => { timer = fn; return 1; }, profileAvatarMarkup: () => '<span>icon</span>',
             showReward: (type, amount) => { shown.push([type, amount]); ctx.gameView.rewardLocked = false; } });
+        vm.runInContext(section('const PROFILE_AVATAR_NAMES =', 'const AVATAR_PALETTES ='), ctx);
         vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
         const actual = { type: 'coins', amount: 150 };
         ctx.showContainerRewards([actual]);
@@ -419,11 +420,11 @@ test('cosmetics exclude owned items, redistribute categories and persist', () =>
 
 test('cosmetic rewards identify avatar rarity and background type', () => {
     const { ctx, random } = setup();
-    for (const [roll, label] of [[0, 'Редкая иконка'], [.65, 'Эпическая иконка'], [.99, 'Анимированная иконка']]) {
+    for (const [roll, rarity] of [[0, 'rare'], [.65, 'epic'], [.99, 'animated']]) {
         random.push(roll);
         const reward = vm.runInContext("containerCosmeticReward('icon', CONTAINER_REWARDS.bronze)", ctx);
-        assert.equal(reward.category, label);
-        assert.equal(reward.desc, label + ' профиля');
+        assert.equal(reward.rarity, rarity);
+        assert.equal(reward.desc, ctx.profileAvatarName(reward.avatar));
     }
     for (const [roll, label] of [[0, 'Обычный фон'], [.8, 'Редкий фон']]) {
         random.push(roll);
@@ -441,14 +442,22 @@ test('cosmetic reward screen applies the category color and icon backdrop', () =
     };
     const box = { classes: new Set(), classList: { add(name) { box.classes.add(name); } } };
     const ctx = vm.createContext({ gameView: {}, window: {}, document: { getElementById: id => nodes[id], querySelector: () => box },
-        showReward() {}, profileAvatarMarkup: () => '<span>icon</span>', PROFILE_BACKGROUNDS: { steel: 'Сталь' } });
+        showReward(type, amount, desc) { ctx.gameView.rewardDesc = desc; },
+        profileAvatarMarkup: () => '<span>icon</span>', PROFILE_BACKGROUNDS: { steel: 'Сталь' } });
+    vm.runInContext(section('const PROFILE_AVATAR_NAMES =', 'const AVATAR_PALETTES ='), ctx);
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
-    for (const rarity of ['rare', 'epic', 'animated']) {
-        ctx.showContainerRewards([{ type: 'profileIcon', avatar: 'icon', rarity, category: rarity }]);
+    for (const [rarity, avatar, name, caption] of [
+        ['rare', '⚔️', 'Скрещённые мечи', 'Редкая иконка профиля'],
+        ['epic', '👑', 'Золотая корона', 'Эпическая иконка профиля'],
+        ['animated', 'animated:flame', 'Пламя', 'Анимированная иконка профиля']
+    ]) {
+        ctx.showContainerRewards([{ type: 'profileIcon', avatar, rarity, desc: name }]);
         assert.ok(box.classes.has('reward-cosmetic--' + rarity));
         assert.ok(box.classes.has('reward-icon-reveal'));
         assert.equal(nodes.rewardIcon.added, 'cosmetic-reward-icon');
-        assert.equal(ctx.gameView.rewardAmount, rarity);
+        assert.equal(ctx.gameView.rewardTitle, name);
+        assert.equal(ctx.gameView.rewardAmount, '');
+        assert.equal(ctx.gameView.rewardDesc, caption);
     }
     for (const rarity of ['common', 'rare']) {
         ctx.showContainerRewards([{ type: 'profileBackground', background: 'steel', rarity }]);
@@ -633,8 +642,9 @@ test('container reward card stays inline and strip reveals only the viewed rewar
     vm.runInContext(section('let containerDropTimers = []', 'function showContainerFlow('), ctx);
     vm.runInContext(section('function showReward(', 'function unlockRandomTank('), ctx);
     vm.runInContext(section('function markUpcomingContainerReward(', 'function handleContainerConfirm()'), ctx);
+    vm.runInContext(section('const PROFILE_AVATAR_NAMES =', 'const AVATAR_PALETTES ='), ctx);
     ctx.processNextContainer = () => { queued++; };
-    const rewards = [{ type: 'coins', amount: 20 }, { type: 'profileIcon', avatar: 'icon', rarity: 'rare', category: 'Редкая иконка' }, { type: 'profileBackground', background: 'steel', rarity: 'common' }];
+    const rewards = [{ type: 'coins', amount: 20 }, { type: 'profileIcon', avatar: '⚔️', rarity: 'rare' }, { type: 'profileBackground', background: 'steel', rarity: 'common' }];
     ctx.showContainerRewards(rewards);
     assert.equal(ctx.gameView.inlineReward, true);
     assert.equal(ctx.gameView.reward, false);
@@ -642,6 +652,8 @@ test('container reward card stays inline and strip reveals only the viewed rewar
     assert.ok(ids.containerDropArea.children[1].classList.contains('container-drop-item--special'));
     assert.ok(!ids.containerDropArea.children[2].classList.contains('container-drop-item--revealed'));
     ctx.gameView.claimReward();
+    assert.equal(ctx.gameView.rewardTitle, 'Скрещённые мечи');
+    assert.equal(ctx.gameView.rewardDesc, 'Редкая иконка профиля');
     assert.ok(ids.containerDropArea.children[1].classList.contains('container-drop-item--revealed'));
     assert.ok(ids.containerDropArea.children[2].classList.contains('container-drop-item--special'));
     ctx.gameView.claimReward();

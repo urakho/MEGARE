@@ -9,41 +9,6 @@
         { type: 'rareBackground', weight: 15, label: 'Редкий фон' },
         { type: 'title', weight: 5, label: 'Особое звание' }
     ];
-    const iconNames = {};
-    const oldIconNames = {
-        rare: [
-            'Боевые топоры', 'Стальной щит', 'Плазменный бластер', 'Бомба', 'Ракета',
-            'Арбалет', 'Ледяной меч', 'Техническая отвёртка', 'Огненная шестерня', 'Грозовой трезубец',
-            'Пришелец', 'Вертолёт', 'Самолёт', 'Бумеранг', 'Боевой шлем',
-            'Динамик', 'Секундомер', 'Вихрь', 'Пиратский флаг', 'Радуга',
-            'Огонь', 'Ледяной кристалл', 'Молния', 'Волна', 'Торнадо',
-            'Вулкан', 'Радиация', 'Магнит', 'Грозовая туча', 'Солнце',
-            'Хищное растение', 'Гриб', 'Микроб', 'Каменный страж', 'Ледяной страж',
-            'Орёл', 'Лис', 'Волк', 'Осьминог-пират', 'Кальмар-механик'
-        ],
-        unique: [
-            'Золотая корона', 'Робот', 'Бронированный кулак', 'Красный демон', 'Золотой лев',
-            'Огненный дракон', 'Механический паук', 'Золотой скорпион', 'Кобра', 'Динозавр',
-            'Акула-пират', 'Тёмный демон', 'Кубок', 'Кристалл', 'Золотая медаль',
-            'Магический вихрь', 'Волшебная палочка', 'Зеркало', 'Фиолетовый реактор', 'Огненный реактор',
-            'Космонавт', 'Фараон', 'Самурай', 'Горгулья', 'Рыцарь',
-            'Феникс', 'Циклоп', 'Кабан', 'Йети', 'Ворон',
-            'Броненосец', 'Череп дракона', 'Кристальный череп', 'Ворон-пират', 'Летучая мышь',
-            'Командир', 'Лазерная пушка', 'Корона полководца', 'Фонарь', 'Сокровище'
-        ],
-        animated: ['Пламя', 'Молния', 'Вихрь', 'Кристалл', 'Робот', 'Комета', 'Лев', 'Призрак', 'Снежинка', 'Токсичный череп', 'Дракон', 'Корона']
-    };
-    for (const [tier, names] of Object.entries(oldIconNames)) {
-        PROFILE_AVATAR_TIERS[tier].filter(id => !id.startsWith('new-icon:')).forEach((id, index) => { iconNames[id] = names[index]; });
-    }
-    Object.assign(iconNames, {
-        'new-icon:rare-mask': 'Противогаз', 'new-icon:rare-helmet': 'Бронешлем', 'new-icon:rare-shells': 'Снаряды',
-        'new-icon:rare-hawk': 'Боевой орёл', 'new-icon:rare-radar': 'Радар', 'new-icon:rare-drone': 'Боевой дрон',
-        'new-icon:unique-wolf': 'Бронированный волк', 'new-icon:unique-samurai': 'Киберсамурай', 'new-icon:unique-scorpion': 'Механический скорпион',
-        'new-icon:unique-pirate': 'Призрачный пират', 'new-icon:unique-bear': 'Бронированный медведь', 'new-icon:unique-skull': 'Огненный череп',
-        'new-icon:animated-phoenix': 'Солнечный феникс', 'new-icon:animated-tiger': 'Грозовой тигр', 'new-icon:animated-owl': 'Ледяная сова',
-        'new-icon:animated-golem': 'Лавовый голем', 'new-icon:animated-serpent': 'Киберзмей', 'new-icon:animated-eye': 'Космическое око'
-    });
     const dayMs = 86400000, resetOffset = 8 * 3600000, offerCount = 8;
     let ticker = null, badgeTicker = null, revealTimer = null, visible = false, state = null, shown = 0, selected = -1, renderedOwnership = '';
 
@@ -147,7 +112,7 @@
     function nameOf(offer) {
         if (offer.type === 'title') return COSMETIC_SHOP_TITLES[offer.id].name;
         if (offer.type.endsWith('Background')) return 'Фон ' + (PROFILE_BACKGROUNDS[offer.id] || offer.id);
-        return 'Иконка профиля ' + (iconNames[offer.id] || 'Неизвестная');
+        return profileAvatarName(offer.id);
     }
     function offerBadge(offer) {
         if (offer.discount === 100) return '<span class="cosmetic-sale cosmetic-sale--gift">ПОДАРОК</span>';

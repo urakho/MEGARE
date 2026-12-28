@@ -1915,7 +1915,20 @@ b { color: #ffcc00; }
 .reward-cosmetic--epic { --cosmetic-color: #d498ff; --cosmetic-glow: rgba(160,64,219,.5); }
 .reward-cosmetic--animated { --cosmetic-color: #69e6f5; --cosmetic-glow: rgba(40,183,218,.5); }
 .reward-box[class*="reward-cosmetic--"] :is(.reward-title, .reward-amount, .reward-desc) { color: var(--cosmetic-color) !important; }
-.reward-box[class*="reward-cosmetic--"] .cosmetic-reward-icon { display: flex !important; align-items: center; justify-content: center; width: 112px; height: 112px; margin: 1.25rem auto; border: 2px solid var(--cosmetic-color); border-radius: 10px; background: radial-gradient(circle, var(--cosmetic-glow), #111d27 78%); box-shadow: 0 0 22px var(--cosmetic-glow); }
+.reward-box[class*="reward-cosmetic--"] .cosmetic-reward-icon {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 112px;
+    height: 112px;
+    margin: 1.25rem auto;
+    border: 2px solid var(--cosmetic-color);
+    border-radius: 10px;
+    background: var(--cosmetic-color);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--cosmetic-color) 82%, #fff),
+        color-mix(in srgb, var(--cosmetic-color) 65%, #25354b));
+    box-shadow: 0 0 22px var(--cosmetic-glow);
+}
 .reward-amount {
     font-size: 3rem;
     font-weight: bold;
@@ -2199,6 +2212,7 @@ b { color: #ffcc00; }
 .container-reward-stage .reward-title { font-size: clamp(1rem,4vw,1.6rem); margin-bottom: 10px; }
 .container-reward-stage .reward-amount { font-size: clamp(1.3rem,5vw,2rem); margin-bottom: 10px; }
 .container-reward-stage .reward-desc { font-size: 1rem; margin-bottom: 14px; }
+.container-reward-stage :is(.reward-amount, .reward-desc):empty { display: none; }
 .reward-tank-reveal .new-tank-card { position: relative; animation: reward-tank-arrival .95s cubic-bezier(.2,.8,.2,1) both; }
 .reward-tank-reveal .new-tank-card canvas { animation: reward-tank-silhouette .95s ease-in-out forwards; }
 .reward-tank-reveal .new-tank-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg,transparent 30%,rgba(255,245,201,.8) 50%,transparent 70%); animation: reward-reveal-sweep .95s ease-out both; }
@@ -2549,21 +2563,7 @@ canvas.tank-display {
     #resultEmblem { font-size: 2.75rem; }
     #buyConfirmModal .modal-box { padding: 1rem; }
 
-    /* ════════════════════════════════════════
-       ЯЩИК И НАГРАДА — всегда по центру
-       ════════════════════════════════════════ */
-    #containerFlowModal {
-        justify-content: safe center;
-        align-items: center;
-        padding: 0.5rem;
-    }
-    .container-flow-box {
-        width: min(26.25rem, 96vw);
-        max-height: 96dvh;
-        overflow-y: auto;
-        box-sizing: border-box;
-        position: relative;
-    }
+    /* Keep standalone rewards compact on narrow screens. */
     .reward-box {
         width: min(20rem, 90vw);
         max-height: 90dvh;
@@ -2741,13 +2741,6 @@ canvas.tank-display {
     /* ══════════════════════════════════════════
        ЯЩИК — горизонтальная раскладка в пейзаже
        ══════════════════════════════════════════ */
-    .container-flow-box {
-        padding: 0.625rem 0.875rem;
-        width: min(35rem, 96vw);
-        max-height: 96svh;
-        box-sizing: border-box;
-        overflow-y: auto;
-    }
     /* Keep the container and instruction side by side in landscape. */
     .container-flow-content {
         display: grid;
@@ -3943,6 +3936,40 @@ canvas.tank-display {
     #containerFlowModal .container-drop-item { width: 2.25rem; height: 2.25rem; flex-basis: 2.25rem; }
     #containerFlowModal .reward-background-preview { width: min(23rem, 58dvh, 100%); margin-block: .35rem; }
     #containerFlowModal .reward-background-reveal :is(.reward-title, .reward-amount, .reward-desc) { margin-block: .4rem; }
+}
+
+@media (max-width: 600px), (pointer: coarse), (orientation: landscape) and (max-width: 950px) and (max-height: 550px) {
+    #containerFlowModal {
+        padding: 0;
+        overflow: hidden;
+    }
+    #containerFlowModal .container-flow-box {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        flex: 0 0 auto;
+        padding: max(.875rem, env(safe-area-inset-top)) max(.875rem, env(safe-area-inset-right))
+            max(.875rem, env(safe-area-inset-bottom)) max(.875rem, env(safe-area-inset-left));
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        overscroll-behavior: contain;
+    }
+    #containerFlowModal .container-flow-content {
+        width: min(100%, 42rem);
+        min-height: 100%;
+        margin-inline: auto;
+        justify-content: center;
+        align-content: center;
+    }
+    #containerFlowModal .container-flow-img {
+        max-width: min(100%, 58dvh);
+        height: auto;
+    }
+    /* Keep the screen fixed while the crate and its effects animate. */
+    #containerFlowModal.modal-overlay:not(#mainMenu) > .container-flow-box {
+        animation: none;
+    }
 }
 
 /* Match the vehicle choice button to the gold reward controls. */

@@ -2947,6 +2947,13 @@ function revealContainerStripReward(reward, index) {
     item.title = reward.desc || '';
 }
 
+function profileIconRewardCaption(rarity) {
+    if (rarity === 'rare') return 'Редкая иконка профиля';
+    if (rarity === 'epic') return 'Эпическая иконка профиля';
+    if (rarity === 'animated') return 'Анимированная иконка профиля';
+    return 'Иконка профиля';
+}
+
 function showContainerBackgroundPreview(icon, reward) {
     if (!icon) return;
     icon.classList.add('reward-background-preview');
@@ -2986,8 +2993,8 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             { type: 'gems', amount: 5 }, { type: 'gems', amount: 15 },
             { type: 'coins', amount: 100 }, { type: 'coins', amount: 250 },
             { type: 'tank', tankType: 'normal' },
-            { type: 'profileIcon', avatar: '⚔️', rarity: 'rare', category: 'Редкая иконка' },
-            { type: 'profileIcon', avatar: '👑', rarity: 'epic', category: 'Эпическая иконка' },
+            { type: 'profileIcon', avatar: '⚔️', rarity: 'rare' },
+            { type: 'profileIcon', avatar: '👑', rarity: 'epic' },
             { type: 'profileBackground', background: 'steel', category: 'Обычный фон' }
         ].filter(fake => fake.type !== reward.type
             || (fake.amount !== undefined && fake.amount !== reward.amount)
@@ -2996,13 +3003,14 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             || (fake.type === 'profileBackground' && fake.background !== reward.background));
         const fake = fakes[Math.floor(Math.random() * fakes.length)];
         flowModal.dataset.glitchReward = 'fake';
-        showReward(fake.type, fake.amount || '', '', fake.tankType || null, { inline: true });
+        const caption = fake.type === 'profileIcon' ? profileIconRewardCaption(fake.rarity) : '';
+        showReward(fake.type, fake.amount || '', caption, fake.tankType || null, { inline: true });
         if (fake.type === 'profileIcon' || fake.type === 'profileBackground') {
 
             const icon = document.getElementById('rewardIcon');
 
-            gameView.rewardTitle = fake.type === 'profileIcon' ? 'НОВАЯ ИКОНКА!' : 'НОВЫЙ ФОН!';
-            gameView.rewardAmount = fake.category;
+            gameView.rewardTitle = fake.type === 'profileIcon' ? profileAvatarName(fake.avatar) : 'НОВЫЙ ФОН!';
+            gameView.rewardAmount = fake.type === 'profileIcon' ? '' : fake.category;
             if (icon && fake.type === 'profileIcon') {
                 icon.classList.add('cosmetic-reward-icon');
                 icon.innerHTML = profileAvatarMarkup(fake.avatar, 80);
@@ -3047,15 +3055,17 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
             }, 950);
         } else revealContainerStripReward(reward, index);
     } else if (reward.type === 'profileIcon' || reward.type === 'profileBackground') {
-        showReward(reward.type, '', reward.desc || '', null, { inline: true });
+        const isIcon = reward.type === 'profileIcon';
+        const caption = isIcon ? profileIconRewardCaption(reward.rarity) : reward.desc || '';
+        showReward(reward.type, '', caption, null, { inline: true });
 
         const icon = document.getElementById('rewardIcon');
 
         const box = document.querySelector('.reward-box');
         if (box) box.classList.add('reward-cosmetic--' + reward.rarity);
-        if (box) box.classList.add(reward.type === 'profileIcon' ? 'reward-icon-reveal' : 'reward-background-reveal');
-        gameView.rewardTitle = reward.type === 'profileIcon' ? 'НОВАЯ ИКОНКА!' : 'НОВЫЙ ФОН!';
-        gameView.rewardAmount = reward.type === 'profileIcon' ? reward.category : PROFILE_BACKGROUNDS[reward.background];
+        if (box) box.classList.add(isIcon ? 'reward-icon-reveal' : 'reward-background-reveal');
+        gameView.rewardTitle = isIcon ? profileAvatarName(reward.avatar) : 'НОВЫЙ ФОН!';
+        gameView.rewardAmount = isIcon ? '' : PROFILE_BACKGROUNDS[reward.background];
         if (icon && reward.type === 'profileIcon') {
             icon.classList.add('cosmetic-reward-icon');
             icon.innerHTML = profileAvatarMarkup(reward.avatar, 80);
@@ -3478,7 +3488,8 @@ function showReward(type, amount, desc, tankType = null, options = {}) {
         }
     } else {
         gameView.rewardAmount = (typeof amount === 'number' ? '+' + amount : amount || '');
-        gameView.rewardDesc = desc || (type === 'coins' ? 'Блестящие золотые монеты!' : type === 'parts' ? 'Ценные запчасти!' : 'Редкая валюта!');
+        const currencyDescriptions = { coins: 'Блестящие золотые монеты!', parts: 'Ценные запчасти!' };
+        gameView.rewardDesc = desc || currencyDescriptions[type] || (currencyKind ? 'Редкая валюта!' : '');
     }
 }
 
@@ -3524,8 +3535,7 @@ function containerCosmeticReward(type, config) {
     const id = pool[getRandomInt(0, pool.length - 1)];
     if (type === 'icon') {
         _unlockAvatar(id);
-        const category = ['Редкая иконка', 'Эпическая иконка', 'Анимированная иконка'][group];
-        return { type: 'profileIcon', avatar: id, category, rarity: ['rare', 'epic', 'animated'][group], desc: category + ' профиля', icon: '⭐' };
+        return { type: 'profileIcon', avatar: id, rarity: ['rare', 'epic', 'animated'][group], desc: profileAvatarName(id), icon: '⭐' };
     }
     const unlocked = _getBackgroundUnlocks();
     unlocked.push(id);
@@ -6385,6 +6395,123 @@ const PROFILE_AVATAR_TIERS = {
         'animated:toxic', 'animated:dragon', 'animated:crown'
     ]
 };
+
+const PROFILE_AVATAR_NAMES = {
+    '⚔️': 'Скрещённые мечи',
+    '🛡️': 'Стальной щит',
+    '🔫': 'Бластер',
+    '💣': 'Бомба',
+    '🚀': 'Ракета',
+    '🏹': 'Лук',
+    '🗡️': 'Кинжал',
+    '🪛': 'Отвёртка',
+    '🔩': 'Болт',
+    '🔱': 'Трезубец',
+    '🛸': 'Летающая тарелка',
+    '🚁': 'Вертолёт',
+    '🛩️': 'Самолёт',
+    '🪃': 'Бумеранг',
+    '🪖': 'Боевой шлем',
+    '🎵': 'Нота',
+    '⏱️': 'Секундомер',
+    '🌀': 'Вихрь',
+    '🏴': 'Чёрный флаг',
+    '🌈': 'Радуга',
+    '🔥': 'Огонь',
+    '❄️': 'Снежинка',
+    '⚡': 'Молния',
+    '🌊': 'Волна',
+    '🌪️': 'Торнадо',
+    '🌋': 'Вулкан',
+    '☢️': 'Радиация',
+    '🧲': 'Магнит',
+    '🌩️': 'Грозовая туча',
+    '🌞': 'Солнце',
+    '🌿': 'Веточка',
+    '🍄': 'Гриб',
+    '🦠': 'Микроб',
+    '🪨': 'Камень',
+    '🧊': 'Кубик льда',
+    '🦅': 'Орёл',
+    '🦊': 'Лис',
+    '🐺': 'Волк',
+    '🐙': 'Осьминог',
+    '🦑': 'Кальмар',
+    '👑': 'Золотая корона',
+    '🤖': 'Робот',
+    '🦾': 'Механическая рука',
+    '😈': 'Красный демон',
+    '🦁': 'Золотой лев',
+    '🐉': 'Огненный дракон',
+    '🕷️': 'Паук',
+    '🦂': 'Скорпион',
+    '🐍': 'Кобра',
+    '🦖': 'Динозавр',
+    '🦈': 'Акула',
+    '👿': 'Тёмный демон',
+    '🏆': 'Кубок',
+    '💎': 'Алмаз',
+    '💰': 'Мешок золота',
+    '🔮': 'Хрустальный шар',
+    '🪄': 'Волшебная палочка',
+    '🪞': 'Зеркало',
+    '🟣': 'Фиолетовый реактор',
+    '🟠': 'Огненный реактор',
+    'portrait:astronaut': 'Космонавт',
+    'portrait:pharaoh': 'Фараон',
+    'portrait:samurai': 'Самурай',
+    'portrait:gargoyle': 'Горгулья',
+    'portrait:knight': 'Рыцарь',
+    'portrait:phoenix': 'Феникс',
+    'portrait:cyclops': 'Циклоп',
+    'portrait:boar': 'Кабан',
+    'portrait:yeti': 'Йети',
+    'portrait:raven': 'Ворон',
+    'portrait:armadillo': 'Броненосец',
+    'portrait:dragon-skull': 'Череп дракона',
+    'portrait:crystal-skull': 'Кристальный череп',
+    'portrait:raven-pirate': 'Ворон-пират',
+    'portrait:bat': 'Летучая мышь',
+    'portrait:commander': 'Командир',
+    'portrait:laser-cannon': 'Лазерная пушка',
+    'portrait:warlord-crown': 'Корона полководца',
+    'portrait:lantern': 'Фонарь',
+    'portrait:treasure': 'Сокровище',
+    'animated:flame': 'Пламя',
+    'animated:lightning': 'Молния',
+    'animated:vortex': 'Вихрь',
+    'animated:crystal': 'Кристалл',
+    'animated:robot': 'Робот',
+    'animated:comet': 'Комета',
+    'animated:lion': 'Лев',
+    'animated:ghost': 'Призрак',
+    'animated:snowflake': 'Снежинка',
+    'animated:toxic': 'Токсичный череп',
+    'animated:dragon': 'Дракон',
+    'animated:crown': 'Корона',
+    'new-icon:rare-mask': 'Маска',
+    'new-icon:rare-helmet': 'Бронешлем',
+    'new-icon:rare-shells': 'Снаряды',
+    'new-icon:rare-hawk': 'Боевой орёл',
+    'new-icon:rare-radar': 'Радар',
+    'new-icon:rare-drone': 'Боевой дрон',
+    'new-icon:unique-wolf': 'Бронированный волк',
+    'new-icon:unique-samurai': 'Киберсамурай',
+    'new-icon:unique-scorpion': 'Механический скорпион',
+    'new-icon:unique-pirate': 'Призрачный пират',
+    'new-icon:unique-bear': 'Бронированный медведь',
+    'new-icon:unique-skull': 'Огненный череп',
+    'new-icon:animated-phoenix': 'Солнечный феникс',
+    'new-icon:animated-tiger': 'Грозовой тигр',
+    'new-icon:animated-owl': 'Ледяная сова',
+    'new-icon:animated-golem': 'Лавовый голем',
+    'new-icon:animated-serpent': 'Киберзмей',
+    'new-icon:animated-eye': 'Космическое око',
+};
+
+function profileAvatarName(id) {
+    return Object.hasOwn(PROFILE_AVATAR_NAMES, id) ? PROFILE_AVATAR_NAMES[id] : 'Иконка';
+}
 
 const AVATAR_PALETTES = {
     flame: ['#fff28a','#ff7b27','#9e293d'], lightning: ['#ecffff','#7cd3ff','#3556b2'],
