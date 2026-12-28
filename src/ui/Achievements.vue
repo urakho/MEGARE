@@ -26,7 +26,10 @@ const game = window;
                                 <div class="achievement-progress-text">{{ a.current }} / {{ a.target }} побед</div>
                             </template>
                         </template>
-                        <div class="achievement-reward-label">Награда: {{ a.rewardDesc }}</div>
+                        <div class="achievement-reward-label container-reward-label">
+                            <img v-if="a.reward.type !== 'icon'" class="container-thumbnail" :src="game.ContainerArt.thumbnail(a.reward.type)" alt="" width="60" height="50">
+                            <span>Награда: {{ a.rewardDesc }}</span>
+                        </div>
                     </div>
                     <div class="achievement-action">
                         <div v-if="a.claimed" class="achievement-status claimed">✔ Получено</div>

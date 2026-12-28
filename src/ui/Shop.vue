@@ -16,8 +16,6 @@ watch(() => route.path, () => {
 async function select(name) {
     tab.value = name;
     await nextTick();
-    if (name === 'shopTabContainers') game.ContainerArt.showShop();
-    else game.ContainerArt.hideShop();
     if (name === 'shopTabCosmetics') game.CosmeticShop.open();
     else game.CosmeticShop.close();
 }

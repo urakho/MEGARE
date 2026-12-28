@@ -2584,7 +2584,6 @@ function prepareCollection() {
     updateShopButtonStyles();
 }
 function leaveShop() {
-    window.ContainerArt?.hideShop();
     window.CosmeticShop?.hideShop();
 }
 function closeCharacterModal() {
@@ -2777,7 +2776,7 @@ function updateContainerFlowStage(stage) {
         mechParts: 'Ящик деталей раскрывается!'
     };
     gameView.containerText = (stage === 'intro' ? introText : openingText)[containerFlowType] || introText.bronze;
-    window.ContainerArt?.setFlowStage(stage, containerFlowType);
+    window.ContainerArt?.setFlowStage(stage);
 }
 
 function animateContainerDrops(rewards, done) {
@@ -2797,7 +2796,7 @@ function animateContainerDrops(rewards, done) {
         item.className = 'container-drop-item container-drop-item--mystery visible';
         item.textContent = '?';
         item.setAttribute('aria-label', 'Неизвестная награда');
-        item.style.setProperty('--drop-delay', `${430 + i * 39}ms`);
+        item.style.setProperty('--drop-delay', `${390 + Math.min(i * 32, 240)}ms`);
         item.style.setProperty('--drop-sway', `${(i - (dropCount - 1) / 2) * -7}px`);
         containerDropArea.appendChild(item);
     }
@@ -3076,12 +3075,7 @@ function showContainerRewards(rewards, index = 0, revealReal = false) {
         } else revealContainerStripReward(reward, index);
     }
 
-    // Update button text to indicate progress if multiple rewards
-    if (rewards.length > 1) {
-        gameView.rewardLabel = isLast ? 'ГОТОВО' : `СЛЕДУЮЩАЯ НАГРАДА (${index + 1}/${rewards.length})`;
-    } else {
-        gameView.rewardLabel = 'ЗАБРАТЬ';
-    }
+    gameView.rewardLabel = isLast ? 'ГОТОВО' : `СЛЕДУЮЩАЯ НАГРАДА (${index + 1}/${rewards.length})`;
     
     // Override button to show next reward
     const nextHandler = (e) => {

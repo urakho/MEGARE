@@ -1988,6 +1988,14 @@ b { color: #ffcc00; }
 #containerFlowModal[data-stage="intro"] .container-flow-img:active {
     transform: translateY(0) scale(0.98);
 }
+@media (prefers-reduced-motion: reduce) {
+    #containerFlowModal[data-stage="intro"] .container-flow-img {
+        transition: none;
+    }
+    #containerFlowModal[data-stage="intro"] .container-flow-img:is(:hover, :active) {
+        transform: none;
+    }
+}
 .container-flow-img:focus-visible {
     outline: 3px solid #ffe680;
     outline-offset: 2px;
@@ -2118,6 +2126,8 @@ b { color: #ffcc00; }
     margin-top: 0.25rem;
 }
 .container-reward-stage { width: 100%; }
+.container-reward-label { display: flex; align-items: center; gap: .35rem; }
+.container-thumbnail { flex: 0 0 auto; width: 60px; height: 50px; object-fit: contain; }
 .container-reward-stage[hidden] { display: none; }
 #containerFlowModal[data-stage="rewards"] :is(.container-flow-img,.container-flow-text-group,.container-flow-cancel) { display: none; }
 #containerFlowModal[data-stage="rewards"] .container-flow-content { display: flex; flex-direction: column; }

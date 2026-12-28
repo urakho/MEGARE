@@ -35,7 +35,13 @@ const game = window;
                     </div>
                     <div class="trophy-item" :class="{ claimed: row.claimed, available: row.available }" :style="{ '--league-color': row.color }">
                         <div class="trophy-milestone">{{ row.reward.trophies }} <span class="currency-icon currency-icon--trophy" role="img" aria-label="трофеев"></span></div>
-                        <div class="trophy-reward" v-html="row.reward.reward"></div>
+                        <div class="trophy-reward">
+                            <div v-if="row.reward.type === 'container' || row.reward.type === 'containers'" class="container-reward-label">
+                                <img class="container-thumbnail" :src="game.ContainerArt.thumbnail(row.reward.level)" alt="" width="60" height="50">
+                                <span>{{ row.reward.reward }}</span>
+                            </div>
+                            <div v-else v-html="row.reward.reward"></div>
+                        </div>
                         <button v-if="!row.start" class="trophy-claim" :disabled="!row.available" @click="game.claimTrophyReward(row.index)">
                             {{ row.claimed ? 'Получено' : row.available ? 'Получить' : 'Заблокировано' }}
                         </button>

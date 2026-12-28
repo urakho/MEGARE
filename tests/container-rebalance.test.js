@@ -158,10 +158,9 @@ test('glitch artwork renders in the shop and opening flow', () => {
     vm.runInContext(source, ctx);
     ctx.window.ContainerArt.showShop();
     ctx.window.ContainerArt.showFlow('glitch');
-    ctx.window.ContainerArt.setFlowStage('open', 'glitch');
+    ctx.window.ContainerArt.setFlowStage('open');
     assert.ok(labels.includes('ERR-?'));
     ctx.window.ContainerArt.hideFlow();
-    ctx.window.ContainerArt.hideShop();
 });
 
 test('mini containers keep the shop palette while other league containers use their league color', () => {
@@ -187,6 +186,89 @@ test('mini containers keep the shop palette while other league containers use th
     ctx.window.ContainerArt.hideFlow();
     ctx.window.ContainerArt.showFlow('mini', '#c35b70');
     assert.deepEqual(colors.filter(color => typeof color === 'string'), paidColors);
+});
+
+test('closed container armor covers the hidden tops of the base and lid trim', () => {
+    const samples = [{ x: 147, y: 94 }, { x: 160, y: 148 }];
+    let polygon;
+    const drawing = new Proxy({
+        beginPath() { polygon = []; },
+        moveTo(x, y) { polygon.push([x, y]); },
+        lineTo(x, y) { polygon.push([x, y]); },
+        createLinearGradient() {
+            return { stops: [], addColorStop(_, color) { this.stops.push(color); } };
+        },
+        fill() {
+            for (const sample of samples) {
+                if (polygon.every(([x, y], index) => {
+                    const [nextX, nextY] = polygon[(index + 1) % polygon.length];
+                    return (nextX - x) * (sample.y - y) - (nextY - y) * (sample.x - x) < 0;
+                })) sample.paint = this.fillStyle;
+            }
+        }
+    }, { get: (target, key) => target[key] ?? (() => {}) });
+    const canvas = { width: 240, height: 200, dataset: { containerArt: 'mythic' }, getContext: () => drawing };
+    const ctx = vm.createContext({
+        window: {}, gameSession: { signal: new AbortController().signal },
+        document: { getElementById: () => canvas, querySelectorAll: () => [canvas], addEventListener() {} }
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8'), ctx);
+    ctx.window.ContainerArt.showShop();
+    for (const { paint } of samples) {
+        assert.ok(paint?.stops, 'the sampled armor is covered by a solid face');
+        for (const color of paint.stops) {
+            const red = parseInt(color.slice(1, 3), 16);
+            const green = parseInt(color.slice(3, 5), 16);
+            assert.ok(red > 2 * green, 'the red armor covers the gray metal underneath');
+        }
+    }
+});
+
+test('only container openings schedule animation and static thumbnails reuse their cached image', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
+    const drawing = new Proxy({}, { get(target, key) {
+        if (key in target) return target[key];
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
+        return () => {};
+    }});
+    const canvas = { width: 240, height: 200, dataset: { containerArt: 'bronze' }, getContext: () => drawing };
+    const frames = new Map();
+    const session = new AbortController();
+    let nextId = 0, now = 1000, thumbnailCount = 0, visibilityChanged;
+    const document = {
+        querySelectorAll: () => [canvas], getElementById: () => canvas, hidden: false,
+        createElement: () => ({ getContext: () => drawing, toDataURL: () => 'image-' + ++thumbnailCount }),
+        addEventListener: (_, listener) => { visibilityChanged = listener; }
+    };
+    const ctx = vm.createContext({
+        document, window: {}, gameSession: { signal: session.signal }, performance: { now: () => now },
+        requestAnimationFrame: callback => { frames.set(++nextId, callback); return nextId; },
+        cancelAnimationFrame: id => frames.delete(id)
+    });
+    vm.runInContext(source, ctx);
+    const art = ctx.window.ContainerArt;
+    art.showShop();
+    assert.equal(art.thumbnail('normal'), art.thumbnail('bronze'));
+    assert.equal(thumbnailCount, 1);
+    assert.equal(art.thumbnail('icon'), '');
+    art.showFlow('bronze');
+    assert.equal(frames.size, 0);
+    art.setFlowStage('open');
+    assert.equal(frames.size, 1);
+    document.hidden = true;
+    visibilityChanged();
+    assert.equal(frames.size, 0);
+    document.hidden = false;
+    visibilityChanged();
+    assert.equal(frames.size, 1);
+    now += art.openingDuration;
+    const [[id, paintFrame]] = frames;
+    frames.delete(id);
+    paintFrame(now);
+    assert.equal(frames.size, 0);
+    art.setFlowStage('open');
+    session.abort();
+    assert.equal(frames.size, 0);
 });
 
 test('glitch false reveal never awards the false resource', () => {
