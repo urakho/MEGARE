@@ -838,6 +838,10 @@ b { color: #ffcc00; }
     align-items: stretch;
     background: #120020;
 }
+#characterCancel {
+    align-self: center;
+    flex: none;
+}
 /* Character tab bar */
 .char-tabs {
     display: flex;
@@ -4263,8 +4267,6 @@ canvas.tank-display {
     }
     #characterModal.compact-dialog #characterCancel {
         display: inline-block;
-        align-self: center;
-        flex: none;
         width: auto;
         min-width: 140px;
         min-height: 44px;
@@ -4295,8 +4297,6 @@ canvas.tank-display {
 #characterModal.mobile-controls-layout.compact-dialog .char-grid { width: calc(100% - 6rem); align-self: flex-end; }
 #characterModal.mobile-controls-layout.compact-dialog #characterCancel {
     display: inline-block;
-    align-self: center;
-    flex: none;
     width: auto;
     min-width: 140px;
     min-height: 44px;
