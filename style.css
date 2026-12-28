@@ -129,11 +129,6 @@ b { color: #ffcc00; }
 .res-icon { width: 2.25rem; height: 2.25rem; vertical-align: middle; margin-right: 0.5rem; }
 .currency-total { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
 .currency-icon { display: inline-block; flex: none; width: 1.35em; height: 1.35em; vertical-align: -0.28em; background: var(--currency-art) center / contain no-repeat; }
-.currency-icon--token { --currency-art: url('pictures/svg/currency-token.svg'); }
-.currency-icon--coin { --currency-art: url('pictures/svg/currency-coin.svg'); }
-.currency-icon--gem { --currency-art: url('pictures/svg/currency-gem.svg'); }
-.currency-icon--part { --currency-art: url('pictures/svg/currency-part.svg'); }
-.currency-icon--trophy { --currency-art: url('pictures/svg/currency-trophy.svg'); }
 .currency-reward { width: 5rem; height: 5rem; margin: 1.25rem auto; background: var(--currency-art) center / contain no-repeat; }
 .reward-pile {
     position: relative;

@@ -21,23 +21,23 @@ Suno titles, profile name, and source URLs come from the embedded MP3 tags. The 
 
 | Asset and use | Source | Site | Author | License or terms |
 | --- | --- | --- | --- | --- |
-| Tabler icon artwork in `pictures/svg/profile-icons.svg` | [Tabler Icons](https://github.com/tabler/tabler-icons) | GitHub | Paweł Kuna | [MIT](https://github.com/tabler/tabler-icons/blob/main/LICENSE). The [bundled notice](../pictures/svg/TABLER-LICENSE.txt) contains the copyright and license text. |
-| Vehicle insignia atlases in `pictures/png/progression/` | Generated for MEGARE with ImageGen | OpenAI | MEGARE project | No asset-specific license recorded. |
+| Vehicle insignia atlases `pictures/png/progression/vehicles-tier-1.png` through `vehicles-tier-5.png` | Generated for MEGARE with ImageGen | OpenAI | MEGARE project | No asset-specific license recorded. |
 | `pictures/png/entry-icons.png` (start screen) | Generated for MEGARE with ImageGen using the local sidebar sheet as a style reference. Cropped and resized into a two-cell sprite. | OpenAI | MEGARE project | [OpenAI output terms](https://openai.com/policies/terms-of-use/). |
 | [Install icons](../public/icons/) for the manifest and Apple Home Screen | Original vector tank emblem drawn in code and rendered to PNG at 180, 192 and 512 px, with a separate padded maskable variant | Local project | MEGARE project | No third-party artwork or separate asset license. |
 
-The repository does not document the original source or license of the legacy raster menu icons in `pictures/png/icons-png/menu-icons/`, profile icons in `pictures/png/icons-png/profile icons/`, or profile backgrounds in `pictures/png/rare-backgrounds/` and `pictures/png/profile-bg-*.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
+The repository does not document the original source or license of the raster menu icons in `pictures/png/icons-png/menu-icons/` or the special profile sprite in `pictures/png/icons-png/profile icons/profile-special-icons.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
 
 ## Distribution and offline assets
 
 The [mode picker covers](../pictures/webp/mode-covers/) are 55 WebP screenshots grouped by mode. No separate external source or license is recorded for them. The current favicon is selected from three PNGs in `pictures/png/icons-png/menu-icons/`. The menu and sidebar sprite files are `pictures/png/menu-action-icons.png` and `pictures/png/sidebar-icons.png`. Their provenance and usage terms are unverified. The install icons are independent of these files.
 
-When preparing a [built or offline release](VUE_MIGRATION.md#build-and-hosting), carry required notices into the published files, including the Tabler notice for bundled Tabler artwork. Check outstanding attribution and usage terms before redistributing recordings or repurposing menu icons as install artwork. Record any new external icons, replacements or audio conversions here. Retired repository files do not belong in an automatic offline download.
+When preparing a [built or offline release](VUE_MIGRATION.md#build-and-hosting), carry required notices into the published files. Check outstanding attribution and usage terms before redistributing recordings or repurposing menu icons as install artwork. Record any new external icons, replacements or audio conversions here. Retired repository files do not belong in an automatic offline download.
 
 ## Retired materials
 
-The former ImageGen league insignia and background atlases remain in the repository. The game uses Canvas-generated league emblems and backgrounds in their place. Vehicle mastery insignia use the original ImageGen PNG atlases listed above.
+Canvas generates the current league emblems, currency icons and scenery for profile backgrounds. The release excludes the retired league atlases, legacy vehicle atlas, profile background images, unused avatar sprites and old currency SVGs. The sources and usage rights of the former profile background images and raster avatar sprites remain unverified.
 
 | Former file | Source | Site | Author | License or terms |
 | --- | --- | --- | --- | --- |
+| `pictures/svg/profile-icons.svg` — former profile icon sheet | [Tabler Icons](https://github.com/tabler/tabler-icons) | GitHub | Paweł Kuna | [MIT](https://github.com/tabler/tabler-icons/blob/main/LICENSE). See the [archived notice](TABLER-LICENSE.txt). |
 | `music/mp3/menu.mp3` — former main menu music | [Стальной Штурм](https://suno.com/song/96654482-1d69-4f74-a7cf-e8fbd2dfed2f) | Suno | urakho13 | Unverified. [Suno terms](https://suno.com/terms). |

@@ -151,19 +151,19 @@ The [manifest](../public/manifest.webmanifest) resolves its identity, scope, lau
 
 **Offline play (D8)** — In a browser tab, players can prepare the whole game asset set, including art and music, from **Настройки → Установка**. The installed PWA starts preparation on first launch. Once preparation finishes, the game can start without a network and supports all modes, rewards, shop, editor and local progress. Readiness depends on the cached game files.
 
-WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; Android browsers are limited mainly by free device storage. The game's assets total about 135 MiB. Verify quota and eviction on the target devices.
+WebKit's [storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) gives Safari 17 and later, including a standalone Home Screen web app, an origin quota of up to 60% of disk space and supports `navigator.storage.estimate()` and `persist()`. Older releases used smaller fixed limits, so keep about 1 GB per origin as a conservative bound; Android browsers are limited mainly by free device storage. The current offline set is about 64 MB. Verify quota and eviction on the target devices.
 
 The legacy `settingOffline` preference survives backup and restore. Ordinary navigation is independent of it. Derive readiness from the active build's required cached files. Neither an imported `settingOffline=true` nor [an active service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready) establishes that those files are available.
 
 ### Shipped offline set
 
-The [build step](../offline-build.mjs) runs after the classic scripts and assets are copied. The generated worker includes hashes for every other release file. Its revision covers both the file list and the worker source. The [stage 7 measurement](../plans/VUE_MIGRATION_PLAN.md#stage-7-verification) uses decimal MB. Gzip figures sum individually compressed files and do not predict host transfer or device quota.
+The [build step](../offline-build.mjs) runs after the classic scripts and assets are copied. The generated worker includes hashes for every release file except itself and `update.json`. Its revision covers both the file list and the worker source. The table measures the release after removing retired PNG and SVG artwork. Gzip figures sum individually compressed files and do not predict host transfer or device quota.
 
 | Release files | Count | File bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| `pictures/` including all covers and atlases | 118 | 96,501,479 | 93,898,267 |
+| `pictures/` including covers and active atlases | 73 | 18,923,281 | 18,146,856 |
 | `music/` including the WAV and seven MP3s | 8 | 40,540,795 | 39,500,230 |
-| Full set including entry, scripts, styles, Vite assets, icons, manifest and notices | 160 | 141,470,070 | 135,770,321 |
+| Full set including entry, scripts, styles, Vite assets, icons, manifest and notices | 117 | 63,970,374 | 60,059,953 |
 
 ### Preparation, recovery and updates
 

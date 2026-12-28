@@ -50,7 +50,7 @@ test('container slot and cosmetic tables total 100 percent', () => {
     assert.deepEqual(Array.from(configs.alpha.backgrounds), [50, 50]);
 });
 
-test('every background drop registers generated artwork, and menu assets are present', () => {
+test('background drops and currency icons register generated artwork, and menu assets are present', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
     const { ctx } = setup();
     const backgrounds = vm.runInContext('CONTAINER_RARE_BACKGROUNDS', ctx);
@@ -72,9 +72,15 @@ test('every background drop registers generated artwork, and menu assets are pre
     for (const name of vm.runInContext('CONTAINER_ORDINARY_BACKGROUNDS', ctx)) {
         assert.ok(generatedStyle.includes('.profile-bg--' + name + '{--ordinary-art:url("data:image/jpeg'), name);
     }
-    for (const file of ['currency-coin.svg', 'currency-gem.svg', 'currency-part.svg', 'currency-token.svg', 'currency-trophy.svg']) {
-        assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'svg', file)));
-        assert.ok(css.includes('pictures/svg/' + file));
+    const emblemSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'emblem-art.js'), 'utf8');
+    let currencyStyle = '';
+    vm.runInNewContext(emblemSource, { window: {}, Path2D: class {}, document: {
+        createElement: tag => tag === 'canvas' ? canvas : {},
+        head: { append: style => { currencyStyle = style.textContent; } }
+    } });
+    assert.doesNotMatch(css, /pictures\/svg\/currency-/);
+    for (const kind of ['coin', 'token', 'gem', 'part', 'trophy']) {
+        assert.ok(currencyStyle.includes('.currency-icon--' + kind + '{--currency-art:url("data:image/webp'), kind);
     }
     for (const file of ['drone-icon.jpg', 'mech-icon.jpg', 'tank-icon.jpg']) {
         assert.ok(fs.existsSync(path.join(__dirname, '..', 'pictures', 'png', 'icons-png', 'menu-icons', file)));

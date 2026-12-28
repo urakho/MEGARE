@@ -104,7 +104,7 @@ Training exit, battle results and profile changes return in the same document. A
 The release targets `https://megare.epicvales.online`. The original GitHub Pages game and ordinary local previews do not offer this offline download.
 
 1. Open **Настройки → Установка** for the install prompt or browser-specific instructions. Launch the web app from its icon to open it in its own window. Use **Сохранения** to [transfer progress](#transfer-saves-on-the-migration-branch) if the installed app opens with separate storage.
-2. To play offline in a browser tab, choose **Скачать для игры без сети** in the same section and wait for **Готово к игре без сети**. If the first download stops, **Продолжить загрузку** reuses the verified files from the same build. The installed app starts this download automatically on its first online launch. Allow about 141 MB for the files and extra space for updates.
+2. To play offline in a browser tab, choose **Скачать для игры без сети** in the same section and wait for **Готово к игре без сети**. If the first download stops, **Продолжить загрузку** reuses the verified files from the same build. The installed app starts this download automatically on its first online launch. Allow about 64 MB for the files and extra space for updates.
 3. The bell in the main menu opens notifications on the website and in the installed app. In the installed app, the red dot marks an unread update and the circular arrow marks an update that still needs downloading. Choose **Скачать** and wait for the download to finish. Then close other game tabs and choose **Перезапустить игру**.
 
 ### Battles and map editing on the migration branch

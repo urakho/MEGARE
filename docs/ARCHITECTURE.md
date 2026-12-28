@@ -171,7 +171,7 @@ Existing optimizations preserve this architecture:
 - Character cards use visibility tracking and a shared preview animation loop; closing the character menu calls `stopCharacterPreviewAnimations`. The mech card preview functions draw a single frame rather than starting separate perpetual loops. Character and detail previews skip drawing while the vehicle mastery road covers them, then resume when it closes. Detail/reward previews have separate lifecycles and must also stop when dismissed or replaced.
 - The exhibition displays battlefield effects on the game canvas. `ContainerArt` animates visible shop cards or the active opening flow and stops scheduling when neither is visible or the page is hidden.
 
-Container shop and opening artwork is drawn through Canvas in `container-art.js`. CSS references local currency SVGs. At startup `emblem-art.js` overrides the currency artwork with cached Canvas data URLs. `ui-icons.js` supplies the currency pile markup used by rewards.
+Container shop and opening artwork is drawn through Canvas in `container-art.js`. At startup `emblem-art.js` generates and caches currency artwork as Canvas data URLs for the interface and rewards. `ui-icons.js` supplies the currency pile markup used by rewards.
 
 `profileAvatarMarkup` in `main.js` resolves saved IDs to emoji, inline animated SVG with reduced-motion CSS, special sprites, or league and vehicle insignia. Unknown legacy image avatars use `profileIconPath`. Ordinary profile backgrounds and rare illustrated scenes are drawn once in `profile-background-art.js` and shared by profile, shop and reward previews. CSS provides weather and light overlays. The title badge renderer in `title-art.js` caches Canvas artwork by title identifier.
 

@@ -371,7 +371,7 @@ Chrome 159.0.8154.113 with touch emulation showed the settings, install guidance
 
 ### Stage 7 verification
 
-The same revision passed all 452 tests in `npm test`, including seven PWA tests. The [inventory](../docs/VUE_MIGRATION.md#shipped-offline-set) includes 160 files totaling 141.47 MB, or 135.77 MB summed after individual gzip compression. An isolated Chrome profile reported 144.33 MB of cache usage on a clean automatic download. Quota estimates can vary during cleanup and updates.
+The same revision passed all 452 tests in `npm test`, including seven PWA tests. At that revision the inventory included 160 files totaling 141.47 MB, or 135.77 MB summed after individual gzip compression. An isolated Chrome profile reported 144.33 MB of cache usage on a clean automatic download. Quota estimates can vary during cleanup and updates. See the [current inventory](../docs/VUE_MIGRATION.md#shipped-offline-set) for the release after asset cleanup.
 
 - Dev and ordinary beta and release previews served the document and a classic script with `no-store`. Each fresh profile showed zero worker registrations and empty Cache Storage.
 - On the [dedicated offline origin](../docs/DEVELOPMENT.md#run-the-game), the browser started with an empty cache. A deliberately changed MP3 failed preparation and discarded the candidate. Restoring the file and retrying reached readiness. The simulated standalone launch downloaded automatically.

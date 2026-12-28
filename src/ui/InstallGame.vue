@@ -121,7 +121,7 @@ onUnmounted(() => {
                 <p v-else-if="state.busy && !state.downloading">Загружаем игру · {{ state.progress || 0 }}%</p>
                 <p v-else-if="state.ready" class="installation-ready">Готово к игре без сети</p>
                 <p v-else-if="state.error">{{ state.error }} <span v-if="state.free >= 0">Доступно около {{ state.free }} МБ.</span></p>
-                <p v-else>Скачайте файлы игры, включая графику и музыку. Понадобится около 141 МБ.</p>
+                <p v-else>Скачайте файлы игры, включая графику и музыку. Понадобится около 64 МБ.</p>
             </div>
             <progress v-if="state.busy && !state.downloading" :value="state.progress || 0" max="100" aria-label="Загрузка игры"></progress>
             <button v-if="state.available && !state.busy && !state.downloading && !state.ready"
