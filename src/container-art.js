@@ -15,6 +15,7 @@
     const thumbnails = new Map();
     const paintedCards = new WeakSet();
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const fullScreenFlow = window.matchMedia?.('(max-width: 600px), (pointer: coarse), (orientation: landscape) and (max-width: 950px) and (max-height: 550px)');
     const openingDuration = 1140;
     let flowModel = null;
     let openedAt = null;
@@ -545,9 +546,9 @@
                 : 0;
             ctx.translate(Math.sin(elapsed / 19) * tension * 1.6 + interference, 2 * tension - 7 * recoil);
         }
-        // Leave headroom for the lid while keeping the crate on the same floor.
-        if (opening > 0) {
-            const zoom = 1 - .22 * opening;
+        // Reserve lid clearance up front in the full-screen layout.
+        const zoom = scene && fullScreenFlow?.matches ? .78 : 1 - .22 * opening;
+        if (zoom < 1) {
             ctx.translate(120, 161);
             ctx.scale(zoom, zoom);
             ctx.translate(-120, -161);

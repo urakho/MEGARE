@@ -290,8 +290,10 @@ test('the parts crate opening frames complete gears inside the rim', () => {
 
 test('only container openings schedule animation and static thumbnails reuse their cached image', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
+    const scales = [];
     const drawing = new Proxy({}, { get(target, key) {
         if (key in target) return target[key];
+        if (key === 'scale') return value => scales.push(value);
         if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop() {} });
         return () => {};
     }});
@@ -305,7 +307,8 @@ test('only container openings schedule animation and static thumbnails reuse the
         addEventListener: (_, listener) => { visibilityChanged = listener; }
     };
     const ctx = vm.createContext({
-        document, window: {}, gameSession: { signal: session.signal }, performance: { now: () => now },
+        document, window: { matchMedia: query => ({ matches: query.includes('pointer: coarse') }) },
+        gameSession: { signal: session.signal }, performance: { now: () => now },
         requestAnimationFrame: callback => { frames.set(++nextId, callback); return nextId; },
         cancelAnimationFrame: id => frames.delete(id)
     });
@@ -329,6 +332,8 @@ test('only container openings schedule animation and static thumbnails reuse the
     const [[id, paintFrame]] = frames;
     frames.delete(id);
     paintFrame(now);
+    assert.ok(scales.length >= 2);
+    assert.ok(scales.every(scale => scale === scales[0]), 'opening keeps the mobile crate at its initial scale');
     assert.equal(frames.size, 0);
     art.setFlowStage('open');
     session.abort();
