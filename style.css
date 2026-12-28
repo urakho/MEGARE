@@ -1344,6 +1344,8 @@ b { color: #ffcc00; }
 }
 .tank-detail-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; margin-bottom: 12px; }
 .tank-detail-heading .modal-title { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+#tankDetailClose { width: 48px; min-width: 48px; height: 48px; padding: 0; }
+#tankDetailClose .close-mark { display: grid; place-items: center; }
 .notifications-content { overflow-y: auto; overscroll-behavior: contain; padding: clamp(12px, 4vw, 20px); }
 .notifications-empty, .update-card, #updateProgress {
     box-sizing: border-box;
@@ -2121,9 +2123,10 @@ b { color: #ffcc00; }
     text-transform: uppercase;
 }
 .container-flow-cancel {
-    width: 100%;
+    width: min(100%, 10rem);
     box-sizing: border-box;
     margin-top: 0.25rem;
+    justify-self: center;
 }
 .container-reward-stage { width: 100%; }
 .container-reward-label { display: flex; align-items: center; gap: .35rem; }

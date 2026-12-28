@@ -179,7 +179,6 @@ defineEmits(['close', 'try']);
             <h2 id="tankDetailTitle" class="modal-title">{{ detail.name }}</h2>
             <button id="tankDetailClose" type="button" class="dialog-close-button responsive-close" data-dialog-close
                     @click="$emit('close')" aria-label="Закрыть">
-                <span class="close-label">Закрыть</span>
                 <span class="close-mark" aria-hidden="true"></span>
             </button>
         </header>
