@@ -2057,32 +2057,45 @@ b { color: #ffcc00; }
 }
 #containerFlowModal[data-stage="open"] .container-flow-img { cursor: default; }
 #containerFlowModal[data-stage="intro"] .container-drop-area { display: none; }
-.container-flow-text-group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.375rem;
-}
 .container-flow-text {
     margin: 0;
     font-size: 1.125rem;
     color: #ecf0f1;
     text-align: center;
     text-shadow: 0 0 0.5rem rgba(0, 0, 0, 0.6);
-    min-height: 3rem;
 }
-.container-flow-hint {
-    margin: 0;
-    font-size: 0.875rem;
+.container-flow-text--hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
     color: var(--flow-accent);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-weight: bold;
-    animation: hintBlink 1.5s ease-in-out infinite;
+    font-weight: 700;
+    cursor: pointer;
 }
-@keyframes hintBlink {
-    0%, 100% { opacity: 0.7; }
-    50% { opacity: 1; }
+.container-pointing-hand {
+    position: relative;
+    flex: 0 0 30px;
+    height: 34px;
+    filter: drop-shadow(1px 0 #402919) drop-shadow(-1px 0 #402919) drop-shadow(0 2px #402919);
+}
+.container-pointing-hand::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, #fff1cc 18%, #fed99e 55%, #dc9b5e);
+    clip-path: path('M10 6a3 3 0 0 1 6 0v9c1-2 5-2 6 1 2-1 5 0 5 3v4c0 3-1 5-3 7v2H13v-2c-2-1-4-3-5-5l-4-5a3 3 0 0 1 4-4l2 2Z');
+}
+.container-pointing-hand::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 21px;
+    width: 6px;
+    height: 5px;
+    border-right: 1px solid #b87441;
+    border-radius: 50%;
+    transform: rotate(-26deg);
 }
 .container-drop-area {
     display: flex;
@@ -2175,17 +2188,11 @@ b { color: #ffcc00; }
     white-space: nowrap;
     text-transform: uppercase;
 }
-.container-flow-cancel {
-    width: min(100%, 10rem);
-    box-sizing: border-box;
-    margin-top: 0.25rem;
-    justify-self: center;
-}
 .container-reward-stage { width: 100%; }
 .container-reward-label { display: flex; align-items: center; gap: .35rem; }
-.container-thumbnail { flex: 0 0 auto; width: 60px; height: 50px; object-fit: contain; }
+.container-thumbnail { flex: 0 0 auto; width: 60px; height: 50px; object-fit: contain; transform: translateY(-3px); }
 .container-reward-stage[hidden] { display: none; }
-#containerFlowModal[data-stage="rewards"] :is(.container-flow-img,.container-flow-text-group,.container-flow-cancel) { display: none; }
+#containerFlowModal[data-stage="rewards"] :is(.container-flow-img,.container-flow-text) { display: none; }
 #containerFlowModal[data-stage="rewards"] .container-flow-content { display: flex; flex-direction: column; }
 #containerFlowModal[data-stage="rewards"] .container-drop-area { padding-bottom: 1.5rem; }
 #containerFlowModal .container-reward-stage .reward-box { width: 100%; min-width: 0; max-height: none; box-sizing: border-box; padding: 12px 4px 0; transform: none; display: block; border: 0 !important; background: transparent !important; box-shadow: none !important; overflow: visible; }
@@ -2741,7 +2748,7 @@ canvas.tank-display {
         box-sizing: border-box;
         overflow-y: auto;
     }
-    /* Содержимое — картинка слева, текст+дроп+кнопка справа */
+    /* Keep the container and instruction side by side in landscape. */
     .container-flow-content {
         display: grid;
         grid-template-columns: 5.63rem minmax(0, 1fr);
@@ -2753,16 +2760,14 @@ canvas.tank-display {
         height: 4.69rem;
         flex-shrink: 0;
     }
-    .container-flow-text-group { align-items: flex-start; gap: 0.25rem; }
-    .container-flow-text { font-size: 0.81rem; min-height: 0; text-align: left; }
-    .container-flow-hint { font-size: 0.625rem; text-align: left; }
+    .container-flow-text { font-size: 0.81rem; text-align: left; }
+    .container-flow-text--hint { justify-content: flex-start; }
     .container-drop-area {
         grid-column: 1 / -1;
         min-height: 3.13rem;
         padding: 0.375rem;
         width: 100%;
     }
-    .container-flow-cancel { grid-column: 1 / -1; }
 
     /* ══════════════════════════════════════════
        НАГРАДА — компактная в пейзаже
@@ -3922,27 +3927,13 @@ canvas.tank-display {
 #trophyRoadModal .trophy-item .trophy-claim { color:#101820; border:1px solid color-mix(in srgb, var(--league-color) 65%, white); background:linear-gradient(color-mix(in srgb, var(--league-color) 75%, white), var(--league-color)); box-shadow:0 4px 0 color-mix(in srgb, var(--league-color) 45%, #101820); }
 #trophyRoadModal .trophy-item .trophy-claim:disabled { opacity:.55; color:#e4e8eb; background:color-mix(in srgb, var(--league-color) 35%, #202a33); box-shadow:none; }
 #trophyRoadModal .league-progress span { background:var(--league-color); }
-.trophy-reveal .mastery-reveal-card.modal-box { border-color:var(--league-color); background:linear-gradient(155deg, color-mix(in srgb, var(--league-color) 24%, #1a2836), #101923 70%); }
-.trophy-reveal .mastery-reveal-topline { border-color:var(--league-color); background:color-mix(in srgb, var(--league-color) 35%, #1a2631); }
-.trophy-reveal .mastery-reveal-caption { color:var(--league-color); }
-.trophy-reveal .mastery-reveal-display { border-color:var(--league-color); background:radial-gradient(circle, color-mix(in srgb, var(--league-color) 35%, #1a2835), #1a2835 70%); }
-.trophy-reveal .mastery-reveal-display::before, .trophy-reveal .mastery-reveal-display::after { background:var(--league-color); }
-.trophy-reveal .mastery-reveal-divider { background:linear-gradient(90deg,transparent,var(--league-color),transparent); }
-.trophy-reveal .mastery-reveal-card .btn { color:#101820; background:var(--league-color); border-color:var(--league-color); }
-.trophy-reward-overlay .reward-box { border-color:var(--league-color) !important; box-shadow:0 0 30px color-mix(in srgb, var(--league-color) 45%, transparent) !important; }
-.trophy-reward-overlay .reward-title { color:var(--league-color) !important; }
-.trophy-reward-overlay .reward-btn { color:#101820; background:var(--league-color); border-color:var(--league-color); }
-#choiceModal .choice-box { border-color:var(--league-color, #f39c12); background:linear-gradient(155deg,color-mix(in srgb,var(--league-color, #f39c12) 22%,#1a2836),#101923 70%); }
-#choiceModal .choice-kicker, #choiceModal .modal-title, #choiceModal .choice-option-action { color:var(--league-color, #f39c12); }
-#choiceModal .choice-option:is(:hover,:focus-visible,.is-selected) { border-color:var(--league-color, #f39c12); }
-#choiceModal .choice-confirmation { border-color:var(--league-color, #f39c12); }
-#choiceModal .choice-confirmation h3 { color:var(--league-color, #f39c12); }
-#choiceModal #choiceConfirmBtn { color:#101820; background:var(--league-color, #f39c12); border-color:var(--league-color, #f39c12); }
+#choiceModal .choice-box { border-color:#f39c12; background:linear-gradient(155deg,color-mix(in srgb,#f39c12 22%,#1a2836),#101923 70%); }
+#choiceModal .choice-kicker, #choiceModal .modal-title, #choiceModal .choice-option-action { color:#f39c12; }
+#choiceModal .choice-option:is(:hover,:focus-visible,.is-selected) { border-color:#f39c12; }
+#choiceModal .choice-confirmation { border-color:#f39c12; }
+#choiceModal .choice-confirmation h3 { color:#f39c12; }
+#choiceModal #choiceConfirmBtn { color:#101820; background:#f39c12; border-color:#f39c12; }
 
-/* League colors carry through to the earned container and its opening panel. */
-#containerFlowModal[data-league-reward="true"] { --flow-accent:var(--league-color); }
-#containerFlowModal[data-league-reward="true"] .container-flow-box { background:linear-gradient(145deg,color-mix(in srgb,var(--league-color) 22%,#17212b),#111920 75%); box-shadow:0 0 2rem color-mix(in srgb,var(--league-color) 25%,transparent),0 .8rem 2rem #000c; }
-#containerFlowModal[data-league-reward="true"] .container-flow-img { filter:drop-shadow(0 0 12px color-mix(in srgb,var(--league-color) 42%,transparent)); }
 #containerFlowModal[data-stage="open"] .container-flow-text { min-height: 0; }
 @media (max-height: 570px) {
     #containerFlowModal .container-flow-box { padding-block: .7rem; }
@@ -3954,10 +3945,10 @@ canvas.tank-display {
     #containerFlowModal .reward-background-reveal :is(.reward-title, .reward-amount, .reward-desc) { margin-block: .4rem; }
 }
 
-/* Match the depth of league buttons to their own color in every state. */
-:is(.trophy-reveal .mastery-reveal-card .btn, #choiceModal #choiceConfirmBtn, .trophy-reward-overlay .reward-btn) { box-shadow:0 5px 0 color-mix(in srgb,var(--league-color, #f39c12) 45%,#15202a); text-shadow:none; }
-:is(.trophy-reveal .mastery-reveal-card .btn, #choiceModal #choiceConfirmBtn, .trophy-reward-overlay .reward-btn):hover { background:color-mix(in srgb,var(--league-color, #f39c12) 85%,white); }
-:is(.trophy-reveal .mastery-reveal-card .btn, #choiceModal #choiceConfirmBtn, .trophy-reward-overlay .reward-btn):active { transform:translateY(3px); box-shadow:0 2px 0 color-mix(in srgb,var(--league-color, #f39c12) 45%,#15202a); }
+/* Match the vehicle choice button to the gold reward controls. */
+#choiceModal #choiceConfirmBtn { box-shadow:0 5px 0 color-mix(in srgb,#f39c12 45%,#15202a); text-shadow:none; }
+#choiceModal #choiceConfirmBtn:hover { background:color-mix(in srgb,#f39c12 85%,white); }
+#choiceModal #choiceConfirmBtn:active { transform:translateY(3px); box-shadow:0 2px 0 color-mix(in srgb,#f39c12 45%,#15202a); }
 #trophyRoadModal .trophy-item .trophy-claim:active:not(:disabled) { transform:translateY(2px); box-shadow:0 2px 0 color-mix(in srgb,var(--league-color) 45%,#101820); }
 
 .road-footer { text-align:center; margin-top:15px; flex-shrink:0; }

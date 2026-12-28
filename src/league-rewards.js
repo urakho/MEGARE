@@ -28,8 +28,8 @@
         if (!unlocks.includes(id)) unlocks.push(id);
         gameStorage.setItem('tankBackgroundUnlocks', JSON.stringify(unlocks));
         window.showProgressionRewards([
-            { title: 'УНИКАЛЬНАЯ ИКОНКА', label: league.name, leagueColor: league.color, art: window.leagueAvatarMarkup('league:' + leagueId, 150) },
-            { title: 'УНИКАЛЬНЫЙ ФОН', label: league.name, leagueColor: league.color, background: true, art: `<div class="profile-background-option profile-bg--${id} unique-league-reveal"></div>` }
+            { title: 'УНИКАЛЬНАЯ ИКОНКА', label: league.name, art: window.leagueAvatarMarkup('league:' + leagueId, 150) },
+            { title: 'УНИКАЛЬНЫЙ ФОН', label: league.name, background: true, art: `<div class="profile-background-option profile-bg--${id} unique-league-reveal"></div>` }
         ]);
     };
     // Older profiles already claimed one alpha at 10000; queue the two missing ones.
@@ -37,8 +37,7 @@
         if (gameStorage.getItem('megareAlphaRewardV2') !== 'true') {
             const index = trophyRoadRewards.findIndex(reward => reward.trophies === 10000 && reward.level === 'alpha');
             if (claimedRewards.includes(index)) {
-                const leagueColor = TROPHY_LEAGUES.find(league => league.base === 10000).color;
-                containerQueue.push({ type: 'alpha', leagueColor }, { type: 'alpha', leagueColor });
+                containerQueue.push('alpha', 'alpha');
                 gameStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
             }
             gameStorage.setItem('megareAlphaRewardV2', 'true');

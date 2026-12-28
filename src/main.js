@@ -351,34 +351,34 @@ const trophyRoadRewards = [
     { trophies: 5, type: 'container', level: 'mini', reward: 'Мини-контейнер', claimed: false },
     { trophies: 10, type: 'coins', amount: 150, reward: '150 монет', claimed: false },
     { trophies: 15, type: 'container', level: 'mini', reward: 'Мини-контейнер', claimed: false },
-    { trophies: 20, type: 'container', level: 'normal', reward: 'Обычный контейнер', claimed: false },
+    { trophies: 20, type: 'container', level: 'normal', reward: 'Бронзовый контейнер', claimed: false },
     { trophies: 25, type: 'gems', amount: 5, reward: '5 гемов', claimed: false },
     { trophies: 30, type: 'gems', amount: 10, reward: '10 гемов', claimed: false },
     { trophies: 40, type: 'coins', amount: 250, reward: '250 монет', claimed: false },
-    { trophies: 50, type: 'container', level: 'normal', reward: 'Обычный контейнер', claimed: false },
+    { trophies: 50, type: 'container', level: 'normal', reward: 'Бронзовый контейнер', claimed: false },
     { trophies: 60, type: 'container', level: 'mini', reward: 'Мини-контейнер', claimed: false },
     { trophies: 70, type: 'gems', amount: 10, reward: '10 гемов', claimed: false },
-    { trophies: 80, type: 'container', level: 'normal', reward: 'Обычный контейнер', claimed: false },
+    { trophies: 80, type: 'container', level: 'normal', reward: 'Бронзовый контейнер', claimed: false },
     { trophies: 90, type: 'gems', amount: 15, reward: '15 гемов', claimed: false },
-    { trophies: 100, type: 'container', level: 'super', reward: 'Супер-контейнер', claimed: false },
+    { trophies: 100, type: 'container', level: 'super', reward: 'Легендарный контейнер', claimed: false },
     { trophies: 125, type: 'tank', tank: 'ice', compensation: 100, reward: 'Ледяной танк', claimed: false },
     { trophies: 150, type: 'coins', amount: 400, reward: '400 монет', claimed: false },
-    { trophies: 175, type: 'container', level: 'normal', reward: 'Обычный контейнер', claimed: false },
+    { trophies: 175, type: 'container', level: 'normal', reward: 'Бронзовый контейнер', claimed: false },
     { trophies: 200, type: 'gems', amount: 25, reward: '25 гемов', claimed: false },
-    { trophies: 250, type: 'containers', level: 'normal', amount: 2, reward: '2 обычных контейнера', claimed: false },
-    { trophies: 300, type: 'container', level: 'super', reward: 'Супер-контейнер', claimed: false },
+    { trophies: 250, type: 'containers', level: 'normal', amount: 2, reward: '2 бронзовых контейнера', claimed: false },
+    { trophies: 300, type: 'container', level: 'super', reward: 'Легендарный контейнер', claimed: false },
     { trophies: 350, type: 'coins', amount: 600, reward: '600 монет', claimed: false },
     { trophies: 400, type: 'choice', options: ['machinegun', 'buckshot'], reward: 'Пулеметный или Дробовой на выбор', claimed: false },
     { trophies: 450, type: 'gems', amount: 40, reward: '40 гемов', claimed: false },
     { trophies: 500, type: 'container', level: 'omega', reward: 'Омега-контейнер', claimed: false },
-    { trophies: 575, type: 'container', level: 'super', reward: 'Супер-контейнер', claimed: false },
+    { trophies: 575, type: 'container', level: 'super', reward: 'Легендарный контейнер', claimed: false },
     { trophies: 650, type: 'coins', amount: 800, reward: '800 монет', claimed: false },
     { trophies: 725, type: 'gems', amount: 50, reward: '50 гемов', claimed: false },
 
     // 🔴 Этап истины (800–1200)
     { trophies: 900, type: 'coins', amount: 1000, reward: '1000 монет', claimed: false },
     { trophies: 1000, type: 'container', level: 'omega', reward: 'Омега-контейнер', claimed: false },
-    { trophies: 1100, type: 'container', level: 'super', reward: 'Супер-контейнер', claimed: false },
+    { trophies: 1100, type: 'container', level: 'super', reward: 'Легендарный контейнер', claimed: false },
     { trophies: 1200, type: 'coins', amount: 1200, reward: '1200 монет', claimed: false },
 
     // ⚫ Этап легенд
@@ -436,7 +436,7 @@ function isTrophyRewardVisible(reward) {
     [9500, 'omega'], [9750, 'glitch'],
     [10000, 'alpha']
 ].forEach(([count, level]) => {
-    const labels = { glitch: 'Глитч-контейнер', mechParts: 'Контейнер деталей', omega: 'Омега-контейнер', mythic: 'Мифический контейнер', alpha: 'Альфа-контейнер' };
+    const labels = { glitch: 'Глючный контейнер', mechParts: 'Ящик деталей', omega: 'Омега-контейнер', mythic: 'Мифический контейнер', alpha: 'Альфа-контейнер' };
     trophyRoadRewards.push({ trophies: count, type: 'container', level, reward: labels[level] });
 });
 // Additional resource rewards retain stable indices across saved profiles.
@@ -476,7 +476,7 @@ for (const league of TROPHY_LEAGUES) {
 // Append late-game milestones after all existing claim slots.
 [
     { trophies: 10500, type: 'coins', amount: 4000, reward: '4000 монет' },
-    { trophies: 11000, type: 'container', level: 'mechParts', reward: 'Контейнер деталей' },
+    { trophies: 11000, type: 'container', level: 'mechParts', reward: 'Ящик деталей' },
     { trophies: 11500, type: 'gems', amount: 75, reward: '75 гемов' },
     { trophies: 12000, type: 'tokens', amount: 350, reward: '350 жетонов' },
     { trophies: 12500, type: 'containers', level: 'omega', amount: 2, reward: '2 омега-контейнера' },
@@ -487,12 +487,12 @@ for (const league of TROPHY_LEAGUES) {
     { trophies: 15000, type: 'containers', level: 'alpha', amount: 4, reward: '4 альфа-контейнера' },
     { trophies: 50000, type: 'containers', level: 'alpha', amount: 5, reward: '5 альфа-контейнеров' },
     { trophies: 60000, type: 'gems', amount: 300, reward: '300 гемов' },
-    { trophies: 70000, type: 'containers', level: 'mechParts', amount: 4, reward: '4 контейнера деталей' },
+    { trophies: 70000, type: 'containers', level: 'mechParts', amount: 4, reward: '4 ящика деталей' },
     { trophies: 80000, type: 'tokens', amount: 1200, reward: '1200 жетонов' },
     { trophies: 90000, type: 'containers', level: 'alpha', amount: 6, reward: '6 альфа-контейнеров' },
     { trophies: 100000, type: 'containers', level: 'alpha', amount: 8, reward: '8 альфа-контейнеров' },
     { trophies: 105000, type: 'coins', amount: 25000, reward: '25000 монет' },
-    { trophies: 110000, type: 'containers', level: 'mechParts', amount: 6, reward: '6 контейнеров деталей' },
+    { trophies: 110000, type: 'containers', level: 'mechParts', amount: 6, reward: '6 ящиков деталей' },
     { trophies: 115000, type: 'gems', amount: 500, reward: '500 гемов' },
     { trophies: 120000, type: 'tokens', amount: 2000, reward: '2000 жетонов' },
     { trophies: 125000, type: 'containers', level: 'alpha', amount: 10, reward: '10 альфа-контейнеров' }
@@ -2689,8 +2689,8 @@ function readContainerQueue() {
         const saved = JSON.parse(gameStorage.getItem('pendingFreeContainers') || '[]');
         const validTypes = ['mini', 'bronze', 'legendary', 'glitch', 'mythic', 'omega', 'alpha', 'mechParts'];
         if (!Array.isArray(saved)) return [];
-        return saved.filter(entry => validTypes.includes(typeof entry === 'string' ? entry : entry?.type))
-            .map(entry => typeof entry === 'string' || /^#[0-9a-f]{6}$/i.test(entry.leagueColor || '') ? entry : entry.type);
+        return saved.map(entry => typeof entry === 'string' ? entry : entry?.type)
+            .filter(type => validTypes.includes(type));
     } catch (e) { return []; }
 }
 let containerQueue = readContainerQueue();
@@ -2700,20 +2700,14 @@ let isFromTrophyRoad = false; // Track if container is from trophy road
 function processNextContainer() {
     if (containerFlowType || containerDropActive || !containerQueue.length) return;
     isFromTrophyRoad = true;
-    const entry = containerQueue[0];
-    containerFlowType = typeof entry === 'string' ? entry : entry.type;
-    const leagueColor = typeof entry === 'object' ? entry.leagueColor : null;
-    if (containerFlowModal && leagueColor) {
-        containerFlowModal.dataset.leagueReward = 'true';
-        containerFlowModal.style.setProperty('--league-color', leagueColor);
-    }
+    containerFlowType = containerQueue[0];
     updateContainerFlowStage('intro');
     if (containerDropArea) {
         containerDropArea.innerHTML = '';
         containerDropArea.classList.remove('active');
     }
     gameView.container = true;
-    window.ContainerArt?.showFlow(containerFlowType, leagueColor);
+    window.ContainerArt?.showFlow(containerFlowType);
 }
 
 function clearContainerDropTimers() {
@@ -2737,8 +2731,6 @@ function closeContainerFlow() {
         delete containerFlowModal.dataset.stage;
         delete containerFlowModal.dataset.glitchBurst;
         delete containerFlowModal.dataset.glitchReward;
-        delete containerFlowModal.dataset.leagueReward;
-        containerFlowModal.style.removeProperty('--league-color');
     }
     gameView.container = false;
     gameView.reward = false;
@@ -2757,23 +2749,23 @@ function updateContainerFlowStage(stage) {
     }
     gameView.containerIntro = stage === 'intro';
     const introText = {
-        mini: 'Нажми на мини контейнер!',
-        bronze: 'Нажми на бронзовый контейнер!',
-        legendary: 'Нажми на легендарный контейнер!',
-        glitch: 'Нажми на глючный контейнер!',
-        mythic: 'Нажми на мифический контейнер!',
-        omega: 'Нажми на ОМЕГА контейнер!',
-        alpha: 'Нажми на АЛЬФА контейнер!',
-        mechParts: 'Нажми на ящик деталей!'
+        mini: 'Нажми на мини-контейнер, чтобы его открыть',
+        bronze: 'Нажми на бронзовый контейнер, чтобы его открыть',
+        legendary: 'Нажми на легендарный контейнер, чтобы его открыть',
+        glitch: 'Нажми на глючный контейнер, чтобы его открыть',
+        mythic: 'Нажми на мифический контейнер, чтобы его открыть',
+        omega: 'Нажми на омега-контейнер, чтобы его открыть',
+        alpha: 'Нажми на альфа-контейнер, чтобы его открыть',
+        mechParts: 'Нажми на ящик деталей, чтобы его открыть'
     };
     const openingText = {
-        mini: 'Мини контейнер раскрывается!',
+        mini: 'Мини-контейнер раскрывается!',
         bronze: 'Из контейнера высыпаются награды!',
         legendary: 'Легендарный контейнер раскрывается!',
         glitch: 'Сбой системы наград...',
         mythic: 'Мифический контейнер раскрывается!',
-        omega: 'ОМЕГА контейнер взрывается наградами!',
-        alpha: 'АЛЬФА контейнер взрывается наградами!',
+        omega: 'Омега-контейнер взрывается наградами!',
+        alpha: 'Альфа-контейнер взрывается наградами!',
         mechParts: 'Ящик деталей раскрывается!'
     };
     gameView.containerText = (stage === 'intro' ? introText : openingText)[containerFlowType] || introText.bronze;
@@ -2849,8 +2841,8 @@ function showContainerFlow(type) {
 }
 
 // Free version for trophy road rewards
-function showFreeContainerFlow(type, count = 1, defer = false, leagueColor = null) {
-    for (let i = 0; i < count; i++) containerQueue.push(leagueColor ? { type, leagueColor } : type);
+function showFreeContainerFlow(type, count = 1, defer = false) {
+    for (let i = 0; i < count; i++) containerQueue.push(type);
     gameStorage.setItem('pendingFreeContainers', JSON.stringify(containerQueue));
     saveProgress();
     if (!defer) processNextContainer();
@@ -3289,9 +3281,6 @@ function showReward(type, amount, desc, tankType = null, options = {}) {
     const iconContainer = document.getElementById('rewardIconContainer');
 
     if (!modal) return;
-    modal.classList.toggle('trophy-reward-overlay', !!options.leagueColor && !options.inline);
-    if (options.leagueColor && !options.inline) modal.style.setProperty('--league-color', options.leagueColor);
-    else modal.style.removeProperty('--league-color');
     gameView.multiplier = false;
 
     if (window.rewardRevealTimer) clearTimeout(window.rewardRevealTimer);
@@ -5564,10 +5553,10 @@ function generateTrophyRoad() {
     };
 }
 
-function showTrophyRoadReward(reward, label, art, onComplete, hint) {
-    const item = { title: 'НАГРАДА ДОРОГИ', label, art, hint, leagueColor: getTrophyLeague(reward.trophies).color };
+function showTrophyRoadReward(label, art, onComplete, hint) {
+    const item = { title: 'НАГРАДА ДОРОГИ', label, art, hint };
     if (window.showProgressionRewards) window.showProgressionRewards([item], onComplete);
-    else { showNotification(label, item.leagueColor); if (onComplete) onComplete(); }
+    else { showNotification(label); if (onComplete) onComplete(); }
 }
 
 // Claim trophy reward
@@ -5584,23 +5573,23 @@ function claimTrophyReward(index) {
             break;
         case 'coins':
             coins += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} монет`, window.rewardPileMarkup?.('coin', reward.amount));
+            showTrophyRoadReward(`+${reward.amount} монет`, window.rewardPileMarkup?.('coin', reward.amount));
             break;
         case 'gems':
             gems += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} гемов`, window.rewardPileMarkup?.('gem', reward.amount));
+            showTrophyRoadReward(`+${reward.amount} гемов`, window.rewardPileMarkup?.('gem', reward.amount));
             break;
         case 'tokens':
             tokens += reward.amount;
-            showTrophyRoadReward(reward, `+${reward.amount} жетонов`, window.rewardPileMarkup?.('token', reward.amount));
+            showTrophyRoadReward(`+${reward.amount} жетонов`, window.rewardPileMarkup?.('token', reward.amount));
             break;
         case 'avatar':
             if (_isAvatarUnlocked(reward.avatar)) {
                 gems += 50;
-                showTrophyRoadReward(reward, 'Иконка уже открыта · 50 гемов', window.rewardPileMarkup?.('gem', 50));
+                showTrophyRoadReward('Иконка уже открыта · 50 гемов', window.rewardPileMarkup?.('gem', 50));
             } else {
                 _unlockAvatar(reward.avatar);
-                showTrophyRoadReward(reward, reward.reward, profileAvatarMarkup(reward.avatar, 190));
+                showTrophyRoadReward(reward.reward, profileAvatarMarkup(reward.avatar, 190));
             }
             break;
         case 'bundle':
@@ -5613,7 +5602,7 @@ function claimTrophyReward(index) {
                 const types = { mini: 'mini', normal: 'bronze', super: 'legendary', omega: 'omega', alpha: 'alpha', glitch: 'glitch', mythic: 'mythic', mechParts: 'mechParts' };
                 const type = types[reward.level];
                 if (type) {
-                    showFreeContainerFlow(type, reward.amount || 1, false, getTrophyLeague(reward.trophies).color);
+                    showFreeContainerFlow(type, reward.amount || 1);
                 }
             }
             break;
@@ -5626,12 +5615,12 @@ function claimTrophyReward(index) {
             if (unlockedTanks.includes(reward.tank)) {
                 // Already has tank, give gems as compensation
                 gems += reward.compensation;
-                showTrophyRoadReward(reward, `Танк уже открыт · ${reward.compensation} гемов`, window.rewardPileMarkup?.('gem', reward.compensation));
+                showTrophyRoadReward(`Танк уже открыт · ${reward.compensation} гемов`, window.rewardPileMarkup?.('gem', reward.compensation));
             } else {
                 unlockedTanks.push(reward.tank);
                 // Show tank reward modal like in shop
                 const tankName = (window.tankDescriptions && window.tankDescriptions[reward.tank]) ? window.tankDescriptions[reward.tank].name : reward.tank;
-                showReward('tank', 1, `Новый танк разблокирован!`, reward.tank, { leagueColor: getTrophyLeague(reward.trophies).color });
+                showReward('tank', 1, `Новый танк разблокирован!`, reward.tank);
                 showNotification(`Разблокирован ${tankName}!`, '#e74c3c');
             }
             break;
@@ -6066,7 +6055,7 @@ function openChoiceModal(reward, index) {
     choiceRewardIndex = index;
     selectedChoiceIdx = -1;
     gameView.choice = {
-        color: getTrophyLeague(reward.trophies).color, selected: -1,
+        selected: -1,
         options: reward.options.map(type => {
             const unit = window.tankDescriptions?.[type] || window.mechDescriptions?.[type];
             return { type, name: unit?.name || type, description: unit?.description, owned: unlockedTanks.includes(type) };
@@ -6121,11 +6110,11 @@ window.confirmChoice = function() {
     // Process as a tank reward by default
     if (unlockedTanks.includes(chosenOption)) {
          gems += 50; // Compensation
-         showTrophyRoadReward(choiceRewardData, 'Танк уже открыт · 50 гемов', window.rewardPileMarkup?.('gem', 50));
+         showTrophyRoadReward('Танк уже открыт · 50 гемов', window.rewardPileMarkup?.('gem', 50));
     } else {
          unlockedTanks.push(chosenOption);
          const tData = (window.tankDescriptions && window.tankDescriptions[chosenOption]) ? window.tankDescriptions[chosenOption] : {name: chosenOption};
-         if (typeof showReward === 'function') showReward('tank', 1, 'Выбранная техника', chosenOption, { leagueColor: getTrophyLeague(choiceRewardData.trophies).color });
+         if (typeof showReward === 'function') showReward('tank', 1, 'Выбранная техника', chosenOption);
          else showNotification('Вы получили ' + tData.name + '!', '#2ecc71');
     }
 
@@ -6149,28 +6138,28 @@ const ACHIEVEMENT_DEFS = [
     // Wins group (sequential): only active after the previous step is claimed
     { id: 'wins_1', group: 'wins', step: 0, name: 'Новичок',      desc: 'Победи в боях 10 раз',   winsNeeded: 10,  icon: '🏅', reward: { type: 'mini',   count: 1 }, rewardDesc: '1 мини-контейнер' },
     { id: 'wins_2', group: 'wins', step: 1, name: 'Освоившийся',  desc: 'Победи в боях 20 раз',   winsNeeded: 20,  icon: '🏅', reward: { type: 'mini',   count: 2 }, rewardDesc: '2 мини-контейнера' },
-    { id: 'wins_3', group: 'wins', step: 2, name: 'Профессионал', desc: 'Победи в боях 50 раз',   winsNeeded: 50,  icon: '🥈', reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'wins_4', group: 'wins', step: 3, name: 'Мастер',       desc: 'Победи в боях 100 раз',  winsNeeded: 100, icon: '🥇', reward: { type: 'normal', count: 2 }, rewardDesc: '2 контейнера' },
-    { id: 'wins_5', group: 'wins', step: 4, name: 'Чемпион',      desc: 'Победи в боях 200 раз',  winsNeeded: 200, icon: '🏆', reward: { type: 'super',  count: 1 }, rewardDesc: '1 супер-контейнер' },
+    { id: 'wins_3', group: 'wins', step: 2, name: 'Профессионал', desc: 'Победи в боях 50 раз',   winsNeeded: 50,  icon: '🥈', reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'wins_4', group: 'wins', step: 3, name: 'Мастер',       desc: 'Победи в боях 100 раз',  winsNeeded: 100, icon: '🥇', reward: { type: 'normal', count: 2 }, rewardDesc: '2 бронзовых контейнера' },
+    { id: 'wins_5', group: 'wins', step: 4, name: 'Чемпион',      desc: 'Победи в боях 200 раз',  winsNeeded: 200, icon: '🏆', reward: { type: 'super',  count: 1 }, rewardDesc: '1 легендарный контейнер' },
     // Any trio
-    { id: 'any_trio',     group: 'trio', name: 'Коллекционер',      desc: 'Собери полное трио из любых 3 танков одной группы', icon: '🧩', trioMembers: null,                           reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
+    { id: 'any_trio',     group: 'trio', name: 'Коллекционер',      desc: 'Собери полное трио из любых 3 танков одной группы', icon: '🧩', trioMembers: null,                           reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
     // Specific trio achievements
-    { id: 'trio_techno',  group: 'trio', name: 'Техно-трио',        desc: 'Собери: Электрический + Робот + Плазма',            icon: '⚡', trioMembers: ['electric','robot','plasma'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'trio_fire',    group: 'trio', name: 'Огневое трио',      desc: 'Собери: Дробовик + Пулемёт + Огнемёт',             icon: '🔥', trioMembers: ['buckshot','machinegun','fire'], reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'trio_tactic',  group: 'trio', name: 'Древнейшее трио',   desc: 'Собери: Римский + Спартанский + Фараон',             icon: '🏛', trioMembers: ['roman','spartan','egyptian'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'trio_anomaly', group: 'trio', name: 'Аномальное трио',   desc: 'Собери: Временной + Имитатор + Иллюминат',           icon: '🌀', trioMembers: ['time','imitator','illuminat'],   reward: { type: 'super',  count: 1 }, rewardDesc: '1 супер-контейнер' },
-    { id: 'trio_base',    group: 'trio', name: 'Базовое трио',      desc: 'Собери: Обычный + Ледяной + Водомёт',              icon: '🛡️', trioMembers: ['normal','ice','waterjet'],      reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'trio_control', group: 'trio', name: 'Контролирующее трио', desc: 'Собери: Мина + Буратино + Токсик',               icon: '☢️', trioMembers: ['mine','buratino','toxic'],      reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
-    { id: 'trio_support', group: 'trio', name: 'Поддерживающее трио', desc: 'Собери: Музыкальный + Медик + Зеркало',          icon: '💫', trioMembers: ['musical','medical','mirror'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер' },
+    { id: 'trio_techno',  group: 'trio', name: 'Техно-трио',        desc: 'Собери: Электрический + Робот + Плазма',            icon: '⚡', trioMembers: ['electric','robot','plasma'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'trio_fire',    group: 'trio', name: 'Огневое трио',      desc: 'Собери: Дробовик + Пулемёт + Огнемёт',             icon: '🔥', trioMembers: ['buckshot','machinegun','fire'], reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'trio_tactic',  group: 'trio', name: 'Древнейшее трио',   desc: 'Собери: Римский + Спартанский + Фараон',             icon: '🏛', trioMembers: ['roman','spartan','egyptian'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'trio_anomaly', group: 'trio', name: 'Аномальное трио',   desc: 'Собери: Временной + Имитатор + Иллюминат',           icon: '🌀', trioMembers: ['time','imitator','illuminat'],   reward: { type: 'super',  count: 1 }, rewardDesc: '1 легендарный контейнер' },
+    { id: 'trio_base',    group: 'trio', name: 'Базовое трио',      desc: 'Собери: Обычный + Ледяной + Водомёт',              icon: '🛡️', trioMembers: ['normal','ice','waterjet'],      reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'trio_control', group: 'trio', name: 'Контролирующее трио', desc: 'Собери: Мина + Буратино + Токсик',               icon: '☢️', trioMembers: ['mine','buratino','toxic'],      reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
+    { id: 'trio_support', group: 'trio', name: 'Поддерживающее трио', desc: 'Собери: Музыкальный + Медик + Зеркало',          icon: '💫', trioMembers: ['musical','medical','mirror'],   reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер' },
     // Special icon unlock achievements
     { id: 'icon_rome', group: 'icon', name: 'Легион Рима',      desc: 'Победи 20 раз на танке "Римский"',     icon: '🏛', reward: { type: 'icon', icon: 'rome' }, rewardDesc: 'Уникальная иконка «Щит»',      tankKey: 'roman' },
     { id: 'icon_time', group: 'icon', name: 'Мастер Времени',   desc: 'Победи 20 раз на танке "Временной"',  icon: '⏰', reward: { type: 'icon', icon: 'time' }, rewardDesc: 'Уникальная иконка «Часы»',     tankKey: 'time' },
     { id: 'icon_imit', group: 'icon', name: 'Великий Имитатор', desc: 'Победи 20 раз на танке "Имитатор"',   icon: '🌈', reward: { type: 'icon', icon: 'imit' }, rewardDesc: 'Уникальная иконка «Имитация»', tankKey: 'imitator' },
     // Mythic tank achievements (reward: legendary container)
-    { id: 'mythic_illuminat', group: 'mythic', name: 'Мастер Иллюмината', desc: 'Победи 20 раз на танке "Иллюминат"',    icon: '👁️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер', tankKey: 'illuminat' },
-    { id: 'mythic_plasma',    group: 'mythic', name: 'Плазменный Мастер', desc: 'Победи 20 раз на танке "Плазменный"',   icon: '🔮', reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер', tankKey: 'plasma' },
-    { id: 'mythic_electric',  group: 'mythic', name: 'Гром и Молния',     desc: 'Победи 20 раз на танке "Электрический"', icon: '🌩️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер', tankKey: 'electric' },
-    { id: 'mythic_burovoy',   group: 'mythic', name: 'Буровой Мастер',    desc: 'Победи 20 раз на танке "Буровой"',       icon: '⛏️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 контейнер', tankKey: 'burovoy' },
+    { id: 'mythic_illuminat', group: 'mythic', name: 'Мастер Иллюмината', desc: 'Победи 20 раз на танке "Иллюминат"',    icon: '👁️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер', tankKey: 'illuminat' },
+    { id: 'mythic_plasma',    group: 'mythic', name: 'Плазменный Мастер', desc: 'Победи 20 раз на танке "Плазменный"',   icon: '🔮', reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер', tankKey: 'plasma' },
+    { id: 'mythic_electric',  group: 'mythic', name: 'Гром и Молния',     desc: 'Победи 20 раз на танке "Электрический"', icon: '🌩️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер', tankKey: 'electric' },
+    { id: 'mythic_burovoy',   group: 'mythic', name: 'Буровой Мастер',    desc: 'Победи 20 раз на танке "Буровой"',       icon: '⛏️', reward: { type: 'normal', count: 1 }, rewardDesc: '1 бронзовый контейнер', tankKey: 'burovoy' },
 ];
 
 let achievementData = (function() {

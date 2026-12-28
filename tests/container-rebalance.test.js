@@ -188,29 +188,27 @@ test('glitch artwork shows ERROR and only breaks during an animated opening', ()
     ctx.window.ContainerArt.hideFlow();
 });
 
-test('mini containers keep the shop palette while other league containers use their league color', () => {
+test('containers keep the shop palette in the opening window', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'container-art.js'), 'utf8');
     const colors = [];
     const drawing = new Proxy({}, { get(target, key) {
         if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop: (_, color) => colors.push(color) });
         return () => {};
-    }, set(target, key, value) { if (key === 'fillStyle' || key === 'strokeStyle') colors.push(value); target[key] = value; return true; } });
-    const canvas = { width: 240, height: 200, dataset: { containerArt: 'mini' }, getContext: () => drawing };
+    }, set(target, key, value) {
+        if ((key === 'fillStyle' || key === 'strokeStyle') && typeof value === 'string') colors.push(value);
+        target[key] = value;
+        return true;
+    } });
+    const canvas = { width: 240, height: 200, dataset: { containerArt: 'bronze' }, getContext: () => drawing };
     const ctx = vm.createContext({ gameSession: { signal: new AbortController().signal }, window: { matchMedia: () => ({ matches: true }) },
         document: { querySelectorAll: () => [canvas], getElementById: () => canvas, addEventListener() {}, hidden: false },
         performance: { now: () => 1000 }, requestAnimationFrame() {}, cancelAnimationFrame() {} });
     vm.runInContext(source, ctx);
-    ctx.window.ContainerArt.showFlow('bronze', '#c35b70');
-    assert.ok(colors.includes('#c35b70'));
-    ctx.window.ContainerArt.hideFlow();
-    colors.length = 0;
-    ctx.window.ContainerArt.showFlow('mini');
-    assert.ok(!colors.includes('#c35b70'));
-    const paidColors = colors.splice(0).filter(color => typeof color === 'string');
-    assert.ok(paidColors.length > 0);
-    ctx.window.ContainerArt.hideFlow();
-    ctx.window.ContainerArt.showFlow('mini', '#c35b70');
-    assert.deepEqual(colors.filter(color => typeof color === 'string'), paidColors);
+    ctx.window.ContainerArt.showShop();
+    const shopColors = colors.splice(0);
+    assert.ok(shopColors.length > 0);
+    ctx.window.ContainerArt.showFlow('bronze');
+    assert.deepEqual(colors.slice(-shopColors.length), shopColors);
 });
 
 test('closed container armor covers the hidden tops of the base and lid trim', () => {

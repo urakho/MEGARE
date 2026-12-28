@@ -31,13 +31,12 @@ function ignoreRepeatedRewardKey(event) {
     <div class="container-flow-box">
         <div class="container-flow-content">
             <canvas id="containerFlowPreview" @click="openContainer" @keydown.enter.prevent="openContainer" @keydown.space.prevent="openContainer" class="container-flow-img" width="300" height="250" role="button" :tabindex="view.containerIntro ? 0 : -1" :aria-disabled="!view.containerIntro" aria-label="Открыть контейнер"></canvas>
-            <div class="container-flow-text-group">
-                <p id="containerFlowText" @click="openContainer" class="container-flow-text">{{ view.containerText }}</p>
-                <p class="container-flow-hint" v-show="view.containerIntro">👆 Нажми на контейнер, чтобы его открыть</p>
-            </div>
+            <p id="containerFlowText" @click="openContainer" class="container-flow-text" :class="{ 'container-flow-text--hint': view.containerIntro }">
+                <span v-if="view.containerIntro" class="container-pointing-hand" aria-hidden="true"></span>
+                <span>{{ view.containerText }}</span>
+            </p>
             <div id="containerRewardStage" class="container-reward-stage" :hidden="!view.inlineReward"></div>
             <div id="containerDropArea" class="container-drop-area"></div>
-            <button id="containerFlowCancel" v-show="view.containerIntro" :disabled="!view.containerIntro" @click="game.closeContainerFlow()" class="btn btn-secondary container-flow-cancel">Отмена</button>
         </div>
     </div>
 </div>

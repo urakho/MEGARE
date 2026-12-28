@@ -375,24 +375,20 @@ test('free containers survive cancellation and reload, and paid opening costs to
     assert.equal(JSON.parse(gameStorage.getItem('megare_profiles'))[0].data.tankCoins, '120');
 });
 
-test('league container colors survive reload and do not leak to ordinary containers', () => {
+test('legacy league containers open normally and survive cancellation', () => {
     const gameStorage = storage();
-    let ctx = containerContext(gameStorage);
-    vm.runInContext("showFreeContainerFlow('mini', 2, true, '#c35b70')", ctx);
-    assert.deepEqual(JSON.parse(gameStorage.getItem('pendingFreeContainers')), [
+    gameStorage.setItem('pendingFreeContainers', JSON.stringify([
         { type: 'mini', leagueColor: '#c35b70' }, { type: 'mini', leagueColor: '#c35b70' }
-    ]);
-    ctx = containerContext(gameStorage);
+    ]));
+    const ctx = containerContext(gameStorage);
+    const opened = [];
+    ctx.window.ContainerArt = { showFlow: (...args) => opened.push(args), setFlowStage() {}, hideFlow() {} };
     vm.runInContext('processNextContainer()', ctx);
-    assert.equal(ctx.containerFlowModal.style['--league-color'], '#c35b70');
-    assert.equal(ctx.containerFlowModal.dataset.leagueReward, 'true');
+    assert.deepEqual(opened, [['mini']]);
     vm.runInContext('closeContainerFlow()', ctx);
-    assert.equal(ctx.containerFlowModal.dataset.leagueReward, undefined);
-    vm.runInContext("showFreeContainerFlow('mini')", ctx);
-    assert.equal(ctx.containerFlowModal.style['--league-color'], '#c35b70');
-    vm.runInContext('handleContainerClick(); closeContainerFlow(); processNextContainer(); handleContainerClick(); closeContainerFlow(); processNextContainer()', ctx);
-    assert.equal(ctx.containerFlowModal.dataset.leagueReward, undefined);
-    assert.equal(ctx.containerFlowModal.style['--league-color'], undefined);
+    vm.runInContext('processNextContainer(); handleContainerClick()', ctx);
+    assert.deepEqual(opened, [['mini'], ['mini']]);
+    assert.deepEqual(JSON.parse(gameStorage.getItem('pendingFreeContainers')), ['mini']);
 });
 
 test('legacy profiles start without tokens and preserve other progress', () => {

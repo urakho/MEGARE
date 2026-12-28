@@ -141,7 +141,7 @@ test('choosing an already unlocked vehicle grants compensation only once', () =>
     assert.deepEqual(ctx.claimedRewards, [index]);
 });
 
-test('road frame uses current league while each reward uses its own league', () => {
+test('road frame and milestones use league colors while rewards use the standard theme', () => {
     const ctx = createGame(10000);
     vm.runInContext(section('function generateTrophyRoad()', '// Simple notification system'), ctx);
     ctx.generateTrophyRoad();
@@ -150,22 +150,20 @@ test('road frame uses current league while each reward uses its own league', () 
     assert.equal(card.color, '#9eacb5');
     let shown;
     ctx.window.showProgressionRewards = items => { shown = items; };
-    ctx.showTrophyRoadReward({ trophies: 5 }, 'test', 'art');
-    assert.equal(shown[0].leagueColor, '#9eacb5');
-    ctx.showTrophyRoadReward({ trophies: 50000 }, 'test', 'art');
-    assert.equal(shown[0].leagueColor, '#c35b70');
+    ctx.showTrophyRoadReward('test', 'art');
+    assert.equal(shown[0].leagueColor, undefined);
 });
 
 test('container reward opens directly without a separate reveal window', () => {
     const ctx = createGame(100);
     const queued = [], calls = [];
-    Object.assign(ctx, { showFreeContainerFlow: (type, count, defer, color) => queued.push({ type, count, defer, color }),
+    Object.assign(ctx, { showFreeContainerFlow: (...args) => queued.push(args),
         processNextContainer: () => calls.push('opened'), showNotification() {}, updateCoinDisplay() {}, generateTrophyRoad() {} });
     ctx.window.showProgressionRewards = () => { calls.push('unexpected reveal'); };
     vm.runInContext(section('function showTrophyRoadReward(', '// Simple notification system'), ctx);
     const index = vm.runInContext('trophyRoadRewards.findIndex(r => r.trophies === 5 && r.type === "container")', ctx);
     ctx.claimTrophyReward(index);
-    assert.deepEqual(queued, [{ type: 'mini', count: 1, defer: false, color: '#9eacb5' }]);
+    assert.deepEqual(queued, [['mini', 1]]);
     assert.deepEqual(calls, []);
     assert.deepEqual(ctx.claimedRewards, [index]);
 });

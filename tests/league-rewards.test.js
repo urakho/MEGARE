@@ -33,6 +33,7 @@ test('league cosmetics are claimed once, stored in existing unlocks, and show tw
     assert.deepEqual(JSON.parse(data.tankAvatarUnlocks), ['league:12']);
     assert.deepEqual(JSON.parse(data.tankBackgroundUnlocks), ['league-12']);
     assert.equal(context.shown.length, 2);
+    assert.ok(context.shown.every(item => item.leagueColor === undefined));
     assert.equal(context.shown[1].background, true);
     context.shown = null;
     context.claimTrophyReward(noviceSlot);

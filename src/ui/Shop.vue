@@ -76,14 +76,14 @@ defineEmits(['close']);
             <!-- Section: Контейнеры -->
             <p style="width:80%;text-align:left;margin:4px 0 8px 0;font-size:13px;font-weight:700;color:#aaa;letter-spacing:0.08em;text-transform:uppercase;">📦 Контейнеры</p>
             <div class="container-shop-card" data-container-type="mini">
-                <canvas class="container-shop-art" data-container-art="mini" width="240" height="200" role="img" aria-label="Мини контейнер"></canvas>
-                <p class="container-shop-name">Мини Контейнер</p>
+                <canvas class="container-shop-art" data-container-art="mini" width="240" height="200" role="img" aria-label="Мини-контейнер"></canvas>
+                <p class="container-shop-name">Мини-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Небольшой контейнер только с монетами.</p>
                 <button id="buyMiniContainer" class="btn btn-buy" @click="game.showContainerFlow('mini')">Купить ({{ view.containerPrices?.mini }} жетонов)</button>
             </div>
             <div class="container-shop-card" data-container-type="bronze">
                 <canvas class="container-shop-art" data-container-art="bronze" width="240" height="200" role="img" aria-label="Бронзовый контейнер"></canvas>
-                <p class="container-shop-name">Бронзовый Контейнер</p>
+                <p class="container-shop-name">Бронзовый контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, иконки и фоны. Танки не выпадают.</p>
                 <button id="buyContainer" class="btn btn-buy" @click="game.showContainerFlow('bronze')">Купить ({{ view.containerPrices?.bronze }} жетонов)</button>
             </div>
@@ -95,7 +95,7 @@ defineEmits(['close']);
             </div>
             <div class="container-shop-card" data-container-type="legendary">
                 <canvas class="container-shop-art" data-container-art="legendary" width="240" height="200" role="img" aria-label="Легендарный контейнер"></canvas>
-                <p class="container-shop-name">Легендарный Контейнер</p>
+                <p class="container-shop-name">Легендарный контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, косметика и шанс на танк.</p>
                 <button id="buySuperContainer" class="btn btn-buy" @click="game.showContainerFlow('legendary')">Купить ({{ view.containerPrices?.legendary }} жетонов)</button>
             </div>
@@ -106,14 +106,14 @@ defineEmits(['close']);
                 <button id="buyMythicContainer" class="btn btn-buy" @click="game.showContainerFlow('mythic')">Купить ({{ view.containerPrices?.mythic }} жетонов)</button>
             </div>
             <div class="container-shop-card" data-container-type="omega">
-                <canvas class="container-shop-art" data-container-art="omega" width="240" height="200" role="img" aria-label="Омега контейнер"></canvas>
-                <p class="container-shop-name">Омега Контейнер</p>
+                <canvas class="container-shop-art" data-container-art="omega" width="240" height="200" role="img" aria-label="Омега-контейнер"></canvas>
+                <p class="container-shop-name">Омега-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, косметика и шанс на танк.</p>
                 <button id="buyOmegaContainer" class="btn btn-buy" @click="game.showContainerFlow('omega')">Купить ({{ view.containerPrices?.omega }} жетонов)</button>
             </div>
             <div class="container-shop-card" data-container-type="alpha">
-                <canvas class="container-shop-art" data-container-art="alpha" width="240" height="200" role="img" aria-label="Альфа контейнер"></canvas>
-                <p class="container-shop-name">Альфа Контейнер</p>
+                <canvas class="container-shop-art" data-container-art="alpha" width="240" height="200" role="img" aria-label="Альфа-контейнер"></canvas>
+                <p class="container-shop-name">Альфа-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Гарантированный розыгрыш танка, монеты, гемы и косметика.</p>
                 <button id="buyAlphaContainer" class="btn btn-buy" @click="game.showContainerFlow('alpha')">Купить ({{ view.containerPrices?.alpha }} жетонов)</button>
             </div>

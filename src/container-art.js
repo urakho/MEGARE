@@ -532,15 +532,7 @@
         ctx.setTransform(scale, 0, 0, scale, (canvas.width - 240 * scale) / 2, (canvas.height - 200 * scale) / 2);
         if (scene) {
             glow(ctx, 120, 121, 111, model.glow, .21);
-            ctx.beginPath();
-            ctx.ellipse(120, 168, 102, 20, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(' + model.glow + ',.28)';
-            ctx.stroke();
         }
-        ctx.beginPath();
-        ctx.ellipse(119, 161, model.size[0] * .57, 15, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#070a0e80';
-        ctx.fill();
 
         ctx.lineWidth = 1.25;
         ctx.lineJoin = 'round';
@@ -572,11 +564,8 @@
         ctx.restore();
     }
 
-    function modelFor(type, leagueColor) {
-        const model = Object.hasOwn(models, type) ? models[type] : models.bronze;
-        if (type === 'mini' || !/^#[0-9a-f]{6}$/i.test(leagueColor || '')) return model;
-        const glow = [1, 3, 5].map(start => parseInt(leagueColor.slice(start, start + 2), 16)).join(',');
-        return { ...model, armor: shade(leagueColor, .74), panel: shade(leagueColor, .9, .22), accent: leagueColor, glow };
+    function modelFor(type) {
+        return Object.hasOwn(models, type) ? models[type] : models.bronze;
     }
 
     function showShop() {
@@ -614,10 +603,10 @@
         if (elapsed < openingDuration) animationId = requestAnimationFrame(tick);
     }
 
-    function showFlow(type, leagueColor = null) {
+    function showFlow(type) {
         stopAnimation();
         openedAt = null;
-        flowModel = modelFor(type, leagueColor);
+        flowModel = modelFor(type);
         paint(flow, flowModel, { scene: true });
     }
 

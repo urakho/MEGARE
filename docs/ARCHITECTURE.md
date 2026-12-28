@@ -179,7 +179,7 @@ Container artwork projects shared 3D geometry onto Canvas 2D from a fixed camera
 
 Vue templates in `src/ui/` own the screens, dialogs, currency, rewards and notifications. `index.html` keeps the hosts, SVG symbols and developer markup; `style.css` holds the shared styles. Classic scripts still draw inside dedicated canvas and animation hosts and attach handlers to them. Container rewards temporarily mount the shared reward card in `containerRewardStage`; finishing restores it to the standalone reward overlay and clears reveal timers and previews. Music uses browser `Audio` objects pointing to local files in `music/`, with mode-based selection, saved volume, and retry after user interaction when autoplay is blocked.
 
-The free-container queue accepts legacy type strings and trophy-road entries containing a type and league color. Trophy colors persist with queued containers across profile changes and apply only to that opening; ordinary free and paid containers retain their own artwork colors.
+The free-container queue stores container type strings. On load, legacy Trophy Road entries that include a league color are read by container type. Every opening uses the artwork palette for its container type.
 
 ## Persistence
 

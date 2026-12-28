@@ -57,7 +57,7 @@ const game = window;
 </div>
 
 <!-- Trophy road vehicle choice -->
-<div id="choiceModal" v-if="view.choice" :style="{ '--league-color': view.choice.color }" class="modal-overlay" style="display:flex; z-index:200;">
+<div id="choiceModal" v-if="view.choice" class="modal-overlay" style="display:flex; z-index:200;">
     <div class="modal-box choice-box">
         <div class="choice-kicker">ДОРОГА ТРОФЕЕВ · ОСОБАЯ НАГРАДА</div>
         <h2 class="modal-title">ВЫБЕРИ ТЕХНИКУ</h2>
@@ -109,8 +109,7 @@ const game = window;
         <div class="road-footer tank-road-footer"><button class="btn btn-secondary dialog-close-button" @click="view.road = null">Закрыть</button></div>
     </div>
 </div>
-<div v-if="view.reveal" id="tankRoadReveal" class="mastery-reveal" :class="{ 'trophy-reveal': view.reveal.leagueColor }"
-     :style="{ '--league-color': view.reveal.leagueColor }">
+<div v-if="view.reveal" id="tankRoadReveal" class="mastery-reveal">
     <div class="modal-box mastery-reveal-card">
         <div class="mastery-reveal-topline"><span>MEGARE • НАГРАДА</span><span>{{ view.reveal.index + 1 }} / {{ view.reveal.count }}</span></div>
         <p class="mastery-reveal-caption">{{ view.reveal.title }}</p>

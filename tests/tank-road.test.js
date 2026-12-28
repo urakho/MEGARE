@@ -24,16 +24,16 @@ function game(initial = {}) {
     vm.runInContext(code, ctx);
     return { ctx, data, storage, elements };
 }
-test('league reveal keeps its color through both windows and finishes once', () => {
+test('a two-window progression reveal shows each reward and finishes once', () => {
     const { ctx: { window, gameView } } = game();
     let done = 0;
     window.showProgressionRewards([
-        { title: 'Иконка', label: 'Лига', art: '', leagueColor: '#c35b70' },
-        { title: 'Фон', label: 'Лига', art: '', leagueColor: '#c35b70' }
+        { title: 'Иконка', label: 'Лига', art: '' },
+        { title: 'Фон', label: 'Лига', art: '' }
     ], () => { done++; });
-    assert.equal(gameView.reveal.leagueColor, '#c35b70');
+    assert.equal(gameView.reveal.title, 'Иконка');
     gameView.reveal.next();
-    assert.equal(gameView.reveal.leagueColor, '#c35b70');
+    assert.equal(gameView.reveal.title, 'Фон');
     const next = gameView.reveal.next;
     next();
     next();
@@ -42,7 +42,7 @@ test('league reveal keeps its color through both windows and finishes once', () 
 });
 test('container reward reveal has no profile-added message', () => {
     const { ctx } = game();
-    ctx.window.showProgressionRewards([{ title: 'Ящик', label: 'Контейнер', art: '', leagueColor: '#9eacb5', hint: '' }]);
+    ctx.window.showProgressionRewards([{ title: 'Ящик', label: 'Контейнер', art: '', hint: '' }]);
     assert.equal(ctx.gameView.reveal.hint, '');
 });
 test('vehicle road can be reopened without losing progress', () => {
