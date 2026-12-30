@@ -323,7 +323,7 @@ test('background picker hides locked items and empty groups', () => {
     const groups = ctx.profileBackgroundOptions(true);
     assert.deepEqual(Array.from(groups, group => group.label), ['Обычные', 'Редкие']);
     assert.equal(groups[0].items.length, 2);
-    assert.equal(groups[1].items[0].title, 'Сияние');
+    assert.equal(groups[1].items[0].title, 'Северное сияние');
     assert.equal(ctx.profileBackgroundOptions(false).length, 1);
     assert.equal(ctx.profileBackgroundOptions(false)[0].items.length, 1);
 });

@@ -23,7 +23,31 @@ Suno titles, profile name, and source URLs come from the embedded MP3 tags. The 
 | --- | --- | --- | --- | --- |
 | Vehicle insignia atlases `pictures/png/progression/vehicles-tier-1.png` through `vehicles-tier-5.png` | Generated for MEGARE with ImageGen | OpenAI | MEGARE project | No asset-specific license recorded. |
 | `pictures/png/entry-icons.png` (start screen) | Generated for MEGARE with ImageGen using the local sidebar sheet as a style reference. Cropped and resized into a two-cell sprite. | OpenAI | MEGARE project | [OpenAI output terms](https://openai.com/policies/terms-of-use/). |
+| [Cosmetic card backs](../pictures/webp/cosmetic-card-backs/) | Four original images generated for MEGARE with the built-in ImageGen tool. Resized to 384 × 480 and encoded as WebP for the shop. | OpenAI | MEGARE project | [OpenAI output terms](https://openai.com/policies/terms-of-use/). |
 | [Install icons](../public/icons/) for the manifest and Apple Home Screen | Original vector tank emblem drawn in code and rendered to PNG at 180, 192 and 512 px, with a separate padded maskable variant | Local project | MEGARE project | No third-party artwork or separate asset license. |
+
+<details>
+<summary>Prompts used for the cosmetic card backs</summary>
+
+> Use case: stylized-concept. Create ONE production game texture for the BACK of a collectible playing card in the original browser tank game MEGARE. Portrait canvas approximately 4:5. Direct flat orthographic view, the artwork itself fills the entire image like a scan of a print (full bleed dark base, NO card sitting on a table, no mockup, no white gutter, no rounded transparent border, no perspective, no drop shadow outside the art). Readable as a rich asset on a 148x190 card, distinguished by one large bold central motif, tactile matte finish and refined printed detail, controlled contrast. Design the main border well inside the image: all decorative frame components must be inside the central 86 percent width and central 83 percent height. Keep upper and lower outer padding as an extension of the dark full-bleed material. No words, no letters, no numbers, no brand logos, no question marks, no faces or figures, no watermarks. This is one original item texture, not a sheet of different cards.
+
+**Armor**
+
+> Favor a beautiful artisan card back that combines an intricate genuine embossed gold-foil survey medallion and fine etched crosshatching. Center an unmistakable brass tank seen from the front at a slight three-quarter angle, its turret and both tracks readable, as if stamped into the metal in relief, with subtle undersurface highlights. Deep petrol teal-black enamel and warm antiqued gold. A layered machine-cut Art Deco border with restrained brass screwheads and fluting, large peripheral shapes readable at thumbnail size. The whole painting is a card back, lush but not cluttered.
+
+**Moon**
+
+> Create a midnight-blue and icy silver card back with an oversized pale luminous crescent moon above a dark blue mountain lake. The foreground reflection is engraved in fine silver strokes and the small stars subtly echo the central crescent. Ornamental Art Nouveau silver linework, sweeping elliptical curves and delicate luminous blue filigree around a dark arched frame. Matte cobalt blue printing and polished silver leaf, no warm colors, delicate rich contrast. Compose as original collector-card print art.
+
+**Sun**
+
+> Create a beautiful burnt-vermillion, oxblood and polished warm copper card back with a large sun rising above a stepped desert ridge and a metallic fan of broad radiant beams. Antique Art Deco poster ornament in strong tiers, fine linocut etched accents in the red ground, thick stepped frame with bold corner geometry, repeated sunrise accents. Vibrant deep reds in a tailored old gold collector's print, symmetrical architectural structure with a large full central design legible at thumbnail scale.
+
+**Compass**
+
+> Create a luxurious deep forest-green and aged brass card back with one large intricate antique mariner's compass rose. Surround it with fine engraved contour lines from a fictional topographic chart, iridescent brass ticks and engraved botanical stems framing the chart. Dramatic clear double-ruled shape and flowing ornament in the corners, restrained patina at the periphery, bright ivory-gold compass needles intended to read at 148 pixels. Deep bottle-green clothlike printing with embossed gold, no sky or buildings.
+
+</details>
 
 The repository does not document the original source or license of the raster menu icons in `pictures/png/icons-png/menu-icons/` or the special profile sprite in `pictures/png/icons-png/profile icons/profile-special-icons.png`. Their attribution and usage rights remain unverified. The documented ImageGen atlases are project-generated artwork. [OpenAI output terms](https://openai.com/policies/terms-of-use/).
 

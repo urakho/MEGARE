@@ -10,7 +10,14 @@
         { type: 'title', weight: 5, label: 'Особое звание' }
     ];
     const dayMs = 86400000, resetOffset = 8 * 3600000, offerCount = 8;
+    const dealDelay = 1250;
+    const cardBacks = ['armor', 'moon', 'sun', 'compass'];
     let ticker = null, badgeTicker = null, revealTimer = null, visible = false, state = null, shown = 0, selected = -1, renderedOwnership = '';
+
+    function cardBackArt(design = 0) {
+        const image = new URL('pictures/webp/cosmetic-card-backs/' + cardBacks[design] + '.webp', document.baseURI);
+        return 'url("' + image.href + '")';
+    }
 
     function periodAt(now) { return Math.floor((now - resetOffset) / dayMs); }
     function remainingAt(now) { return Math.max(0, (periodAt(now) + 1) * dayMs + resetOffset - now); }
@@ -114,9 +121,13 @@
         if (offer.type.endsWith('Background')) return 'Фон ' + (PROFILE_BACKGROUNDS[offer.id] || offer.id);
         return profileAvatarName(offer.id);
     }
-    function offerBadge(offer) {
-        if (offer.discount === 100) return '<span class="cosmetic-sale cosmetic-sale--gift">ПОДАРОК</span>';
-        return offer.discount ? '<span class="cosmetic-sale">SALE ' + offer.discount + '%</span>' : '';
+    function offerBadge({ discount }, compact = false) {
+        if (!discount) return '';
+        const gift = discount === 100;
+        const classes = 'cosmetic-sale' + (gift ? ' cosmetic-sale--gift' : '') + (compact ? ' cosmetic-sale--compact' : '');
+        const label = gift ? 'GIFT' : 'SALE ' + discount + '%';
+        const icon = gift && !compact ? '<i aria-hidden="true"></i>' : '';
+        return '<span class="' + classes + '">' + icon + label + '</span>';
     }
     function offerPrice(offer) {
         if (offer.discount === 100) return 'Бесплатно';
@@ -165,10 +176,12 @@
     function render(justRevealed = -1) {
         if (!state) return;
         renderedOwnership = ownershipKey();
+        gameView.shopCardBack = state.period % cardBacks.length;
+        gameView.shopStackIndex = state.offers.findLastIndex(Boolean);
         gameView.offers = state.offers.flatMap((offer, index) => {
-            if (offer && (offer.purchased || owned(offer))) return [];
-            if (index >= shown) return [{ index, hidden: true, next: index === shown }];
             if (!offer) return [{ index, empty: true }];
+            if (offer.purchased || owned(offer)) return [];
+            if (index >= shown) return [{ index, hidden: true }];
             return [{
                 ...itemDetails(offer, 64), index, arriving: index === justRevealed,
                 badge: offerBadge(offer), price: offerPrice(offer)
@@ -215,30 +228,45 @@
         else if (result === 'error') showNotification('Не удалось сохранить покупку', '#e74c3c');
         render();
     }
-    function revealNext() {
+    function nextHiddenOffer() {
+        return state.offers.findIndex((offer, index) => index >= shown && offer && !offer.purchased && !owned(offer));
+    }
+    function revealNext(index) {
         if (!visible || !state) return;
-        shown++;
-        state.revealedCount = shown;
-        if (shown >= offerCount) { shown = offerCount; state.revealed = true; }
+        shown = index + 1;
+        const next = nextHiddenOffer();
+        state.revealed = next === -1;
+        state.revealedCount = state.revealed ? offerCount : shown;
         persist();
-        render(shown - 1);
-        if (!state.revealed) revealTimer = setTimeout(revealNext, 450);
-        else revealTimer = null;
+        render(index);
+        revealTimer = state.revealed ? null : setTimeout(() => revealNext(next), dealDelay);
     }
     function begin() {
         if (revealTimer !== null) clearTimeout(revealTimer);
+        revealTimer = null;
+        gameView.shopDealRun = (gameView.shopDealRun || 0) + 1;
         selected = -1;
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!state.revealed && reduced) { state.revealed = true; persist(); }
-        shown = state.revealed ? offerCount : Math.min(state.revealedCount || 0, offerCount - 1);
+        shown = state.revealed ? offerCount : Math.min(state.revealedCount || 0, offerCount);
+        const next = nextHiddenOffer();
+        if (!state.revealed && (reduced || next === -1)) {
+            shown = state.revealedCount = offerCount;
+            state.revealed = true;
+            persist();
+        }
         render();
-        if (!state.revealed) revealTimer = setTimeout(revealNext, 450);
+        if (!state.revealed) revealTimer = setTimeout(() => revealNext(next), dealDelay);
     }
     function tick() {
         if (!visible) return;
         const now = Date.now();
         if (!state || state.period !== periodAt(now)) { closeItem(); getState(now); begin(); }
-        if (ownershipKey() !== renderedOwnership) { closeItem(); render(); updateBadge(); }
+        if (ownershipKey() !== renderedOwnership) {
+            closeItem();
+            if (state.revealed) render();
+            else begin();
+            updateBadge();
+        }
         gameView.shopTimer = 'Новые предложения через ' + formatRemaining(remainingAt(now));
     }
     function updateBadge() {
@@ -248,7 +276,7 @@
         }
         const available = state.offers.filter(offer => offer && !offer.purchased && !owned(offer));
         gameView.shopBadges = [100, 80, 50].filter(discount => available.some(offer => offer.discount === discount))
-            .map(discount => offerBadge({ discount })).join('');
+            .map(discount => offerBadge({ discount }, true)).join('');
     }
     function showShop() {
         updateBadge();
@@ -281,5 +309,5 @@
         updateBadge();
     }
     window.CosmeticShop = { open, close, showShop, hideShop, openItem, closeItem, buySelected,
-        refresh, getState, purchase, periodAt, remainingAt, formatRemaining };
+        refresh, getState, purchase, periodAt, remainingAt, formatRemaining, cardBackArt };
 })();

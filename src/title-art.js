@@ -12,11 +12,11 @@
         'shop-vanguard': 'M24 58L48 32L72 58M33 62L48 46L63 62M48 32V24',
         'shop-ash-marshal': 'M48 22L53 38L66 31V51Q65 67 48 69Q29 67 30 52L38 40L41 49Z',
         'shop-night-scout': 'M22 47Q48 22 74 47Q48 71 22 47ZM48 38A9 9 0 1 1 47.9 38M71 27V36M67 31H75',
-        'shop-unbroken': 'M23 58L37 44L47 51L72 26M58 26H72V40M28 31V47M22 39H34',
+        'shop-unbroken': 'M44 53L34 63Q22 72 20 58Q19 53 24 48L35 37M52 42L63 31Q74 22 77 34Q78 39 73 44L62 55M43 29L41 21M55 62L58 71',
         'shop-fortress-guard': 'M24 66V30H33V39H43V30H53V39H63V30H72V66ZM42 66V51H54V66',
         'shop-trophy-hunter': 'M38 27H58V42Q58 52 48 53Q38 52 38 42ZM38 33H27V40Q27 48 39 48M58 33H69V40Q69 48 57 48M48 53V64M36 65H60',
         'shop-wasteland-guard': 'M23 57L42 35L52 47L61 35L73 57ZM23 64H73M64 23V29M60 26H68',
-        'shop-last-bastion': 'M26 63V47L48 30L70 47V63ZM37 52H59M48 30V23',
+        'shop-last-bastion': 'M23 65V38H31V48H39V28H56V48H65V38H73V65ZM43 65V54Q48 50 53 54V65M44 36H51',
         'shop-armor-master': 'M48 23L71 35V58L48 70L25 58V35ZM48 34L60 41V52L48 59L36 52V41Z',
         'shop-frost-patrol': 'M48 23V69M28 35L68 57M28 57L68 35M42 27L48 33L54 27M42 65L48 59L54 65',
         'shop-steel-storm': 'M23 35H55Q67 35 67 28M23 46H66Q76 46 76 40M23 57H55Q65 57 65 64',
@@ -47,8 +47,8 @@
             ctx.fillStyle = aura; ctx.fillRect(18, 15, 60, 60);
             ctx.lineJoin = ctx.lineCap = 'round';
             ctx.strokeStyle = color;
-            ctx.lineWidth = 3;
             const icon = shopMotifs[id] || (id === 'legend' ? shopMotifs['shop-arena-legend'] : id === 'champion' ? shopMotifs['shop-trophy-hunter'] : motifs[seed % motifs.length]);
+            ctx.lineWidth = shopMotifs[id] ? 3.7 : 3;
             ctx.stroke(new Path2D(icon));
             if (!shopMotifs[id]) {
                 for (let i = 0; i < 10; i++) {

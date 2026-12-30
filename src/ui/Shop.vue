@@ -1,6 +1,6 @@
 <script setup>
 import CurrencyTotal from './CurrencyTotal.vue';
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch, watchPostEffect } from 'vue';
 import { useRoute } from 'vue-router';
 
 const game = window;
@@ -8,12 +8,52 @@ const route = useRoute();
 const tab = ref('shopTabContainers');
 const promo = ref('');
 const result = ref({});
+const props = defineProps({ view: Object, resources: Object });
+const offerGrid = ref(null);
+const offers = computed(() => (props.view.offers || []).filter(offer => !offer.empty));
+const deck = computed(() => offers.value.filter(offer => offer.hidden));
+const cardBack = computed(() => deck.value.length ? game.CosmeticShop.cardBackArt(props.view.shopCardBack) : null);
+const slots = computed(() => {
+    const stackIndex = props.view.shopStackIndex;
+    const finalCard = offers.value.find(offer => offer.index === stackIndex);
+    // The last card lands in the space freed by the stack.
+    if (finalCard) return [finalCard, ...offers.value.filter(offer => offer !== finalCard)];
+    if (deck.value.length) return [{ index: -1, hidden: true }, ...offers.value];
+    return offers.value;
+});
+watchPostEffect(onCleanup => {
+    if (tab.value !== 'shopTabCosmetics' || !deck.value.length || !offerGrid.value) return;
+    const grid = offerGrid.value;
+    const flight = grid.querySelector('.cosmetic-flight');
+    if (!flight) return;
+    const destination = flight.parentElement;
+    const stack = grid.firstElementChild;
+    function positionFlight() {
+        flight.style.setProperty('--deal-x', (stack.offsetLeft - destination.offsetLeft) + 'px');
+        flight.style.setProperty('--deal-y', (stack.offsetTop - destination.offsetTop) + 'px');
+    }
+    positionFlight();
+    const resize = new ResizeObserver(positionFlight);
+    resize.observe(grid);
+    onCleanup(() => resize.disconnect());
+    const pane = grid.parentElement;
+    if (destination === stack) {
+        pane.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+        const target = destination.getBoundingClientRect();
+        const viewport = pane.getBoundingClientRect();
+        if (target.top + target.height / 2 > viewport.bottom) {
+            pane.scrollBy({ top: target.bottom - viewport.bottom + 8, behavior: 'smooth' });
+        }
+    }
+});
 watch(() => route.path, () => {
     tab.value = 'shopTabContainers';
     promo.value = '';
     result.value = {};
 });
 async function select(name) {
+    if (tab.value === name) return;
     tab.value = name;
     await nextTick();
     if (name === 'shopTabCosmetics') game.CosmeticShop.open();
@@ -23,14 +63,13 @@ function activate() {
     result.value = game.activatePromo(promo.value);
     if (result.value.ok) promo.value = '';
 }
-defineProps({ view: Object, resources: Object });
 defineEmits(['close']);
 </script>
 
 <template>
 <!-- Shop modal (hidden by default) -->
 <div id="shopModal" :class="{ 'mobile-controls-layout': view.mobile }" v-show="$route.path === '/shop'" class="modal-overlay compact-dialog" style="display:flex">
-    <div class="modal-box">
+    <div class="modal-box" :class="{ 'shop-box--cosmetics': tab === 'shopTabCosmetics' }">
         <button type="button" class="modal-close-btn" aria-label="Закрыть" @click="$emit('close')"><span class="close-mark" aria-hidden="true"></span></button>
         <div class="menu-modal-heading">
         <h2 class="modal-title">🛒 Магазин</h2>
@@ -45,7 +84,7 @@ defineEmits(['close']);
         <!-- Shop tab buttons -->
         <div class="shop-tabs">
             <button class="shop-tab-btn" data-shop-tab="shopTabContainers" :class="{ 'shop-tab-active': tab === 'shopTabContainers' }" @click="select('shopTabContainers')">📦 Боксы</button>
-            <button class="shop-tab-btn" data-shop-tab="shopTabCosmetics" :class="{ 'shop-tab-active': tab === 'shopTabCosmetics' }" @click="select('shopTabCosmetics')" style="display:inline-flex;align-items:center;gap:6px;">
+            <button class="shop-tab-btn" data-shop-tab="shopTabCosmetics" :class="{ 'shop-tab-active': tab === 'shopTabCosmetics' }" @click="select('shopTabCosmetics')">
                 <svg width="18" height="18" viewBox="0 0 28 28" aria-hidden="true" style="flex-shrink:0;overflow:visible;">
                     <path d="M14 2.5 25.5 14 14 25.5 2.5 14Z" fill="rgba(100,225,195,.14)" stroke="#61ddc1" stroke-width="1.6"/>
                     <path d="M14 6.5 16 12l5.5 2-5.5 2-2 5.5-2-5.5L6.5 14l5.5-2Z" fill="#92ffdb" stroke="#338c7a" stroke-width=".8"/>
@@ -79,43 +118,50 @@ defineEmits(['close']);
                 <canvas class="container-shop-art" data-container-art="mini" width="240" height="200" role="img" aria-label="Мини-контейнер"></canvas>
                 <p class="container-shop-name">Мини-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Небольшой контейнер только с монетами.</p>
-                <button id="buyMiniContainer" class="btn btn-buy" @click="game.showContainerFlow('mini')">Купить ({{ view.containerPrices?.mini }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.mini }} жетонов</span>
+                <button id="buyMiniContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('mini')">Купить</button>
             </div>
             <div class="container-shop-card" data-container-type="bronze">
                 <canvas class="container-shop-art" data-container-art="bronze" width="240" height="200" role="img" aria-label="Бронзовый контейнер"></canvas>
                 <p class="container-shop-name">Бронзовый контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, иконки и фоны. Танки не выпадают.</p>
-                <button id="buyContainer" class="btn btn-buy" @click="game.showContainerFlow('bronze')">Купить ({{ view.containerPrices?.bronze }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.bronze }} жетонов</span>
+                <button id="buyContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('bronze')">Купить</button>
             </div>
             <div class="container-shop-card" data-container-type="glitch">
                 <canvas class="container-shop-art" data-container-art="glitch" width="240" height="200" role="img" aria-label="Глючный контейнер"></canvas>
-                <p class="container-shop-name">Глючный контейнер</p>
+                <p class="container-shop-name"><span class="glitch-label">Глючный контейнер</span><span class="glitch-distortion" aria-hidden="true">Гл_чный к█нтейнер</span></p>
                 <p style="margin:5px 0; font-size:14px;">Нестабильные награды и цифровые сбои.</p>
-                <button id="buyGlitchContainer" class="btn btn-buy" @click="game.showContainerFlow('glitch')">Купить ({{ view.containerPrices?.glitch }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.glitch }} жетонов</span>
+                <button id="buyGlitchContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('glitch')"><span class="glitch-label">Купить</span><span class="glitch-distortion" aria-hidden="true">Ку█ить</span></button>
             </div>
             <div class="container-shop-card" data-container-type="legendary">
                 <canvas class="container-shop-art" data-container-art="legendary" width="240" height="200" role="img" aria-label="Легендарный контейнер"></canvas>
                 <p class="container-shop-name">Легендарный контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, косметика и шанс на танк.</p>
-                <button id="buySuperContainer" class="btn btn-buy" @click="game.showContainerFlow('legendary')">Купить ({{ view.containerPrices?.legendary }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.legendary }} жетонов</span>
+                <button id="buySuperContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('legendary')">Купить</button>
             </div>
             <div class="container-shop-card" data-container-type="mythic">
                 <canvas class="container-shop-art" data-container-art="mythic" width="240" height="200" role="img" aria-label="Мифический контейнер"></canvas>
                 <p class="container-shop-name">Мифический контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, косметика и шанс на танк.</p>
-                <button id="buyMythicContainer" class="btn btn-buy" @click="game.showContainerFlow('mythic')">Купить ({{ view.containerPrices?.mythic }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.mythic }} жетонов</span>
+                <button id="buyMythicContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('mythic')">Купить</button>
             </div>
             <div class="container-shop-card" data-container-type="omega">
                 <canvas class="container-shop-art" data-container-art="omega" width="240" height="200" role="img" aria-label="Омега-контейнер"></canvas>
                 <p class="container-shop-name">Омега-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Монеты, гемы, косметика и шанс на танк.</p>
-                <button id="buyOmegaContainer" class="btn btn-buy" @click="game.showContainerFlow('omega')">Купить ({{ view.containerPrices?.omega }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.omega }} жетонов</span>
+                <button id="buyOmegaContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('omega')">Купить</button>
             </div>
             <div class="container-shop-card" data-container-type="alpha">
                 <canvas class="container-shop-art" data-container-art="alpha" width="240" height="200" role="img" aria-label="Альфа-контейнер"></canvas>
                 <p class="container-shop-name">Альфа-контейнер</p>
                 <p style="margin:5px 0; font-size:14px;">Гарантированный розыгрыш танка, монеты, гемы и косметика.</p>
-                <button id="buyAlphaContainer" class="btn btn-buy" @click="game.showContainerFlow('alpha')">Купить ({{ view.containerPrices?.alpha }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.alpha }} жетонов</span>
+                <button id="buyAlphaContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('alpha')">Купить</button>
             </div>
             <!-- Section: Ящики -->
             <p style="width:80%;text-align:left;margin:14px 0 8px 0;font-size:13px;font-weight:700;color:#aaa;letter-spacing:0.08em;text-transform:uppercase;">🗃️ Ящики</p>
@@ -123,29 +169,56 @@ defineEmits(['close']);
                 <canvas class="container-shop-art" data-container-art="mechParts" width="240" height="200" role="img" aria-label="Ящик деталей"></canvas>
                 <p class="container-shop-name">Ящик деталей</p>
                 <p style="margin:5px 0; font-size:14px;">Ящик с монетами и деталями для улучшений.</p>
-                <button id="buyMechPartsContainer" class="btn btn-buy" @click="game.showContainerFlow('mechParts')">Купить ({{ view.containerPrices?.mechParts }} жетонов)</button>
+                <span class="container-shop-price">{{ view.containerPrices?.mechParts }} жетонов</span>
+                <button id="buyMechPartsContainer" class="btn btn-secondary shop-buy-button" @click="game.showContainerFlow('mechParts')">
+                    <svg class="parts-button-gears" viewBox="0 0 140 48" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                        <defs>
+                            <symbol id="parts-button-gear" viewBox="0 0 24 24">
+                                <path fill-rule="evenodd" d="M20.7 9.7 24 9.3v5.4l-3.3-.4-1 2.1 2.5 2.1-3.7 3.7-2.1-2.5-2.1 1 .4 3.3H9.3l.4-3.3-2.1-1-2.1 2.5-3.7-3.7 2.5-2.1-1-2.1-3.3.4V9.3l3.3.4 1-2.1-2.5-2.1 3.7-3.7 2.1 2.5 2.1-1L9.3 0h5.4l-.4 3.3 2.1 1 2.1-2.5 3.7 3.7-2.5 2.1z M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z" />
+                            </symbol>
+                        </defs>
+                        <use href="#parts-button-gear" width="41" height="41" x="-6" y="5" />
+                        <use href="#parts-button-gear" width="31" height="31" x="29" y="-6" />
+                        <use href="#parts-button-gear" width="42" height="42" x="49" y="16" />
+                        <use href="#parts-button-gear" width="36" height="36" x="85" y="-4" />
+                        <use href="#parts-button-gear" width="37" height="37" x="112" y="21" />
+                    </svg>
+                    <span>Купить</span>
+                </button>
             </div>
         </div>
 
         <div id="shopTabCosmetics" v-show="tab === 'shopTabCosmetics'" class="shop-tab-pane cosmetic-shop" style="display:flex">
-            <div id="cosmeticShopTimer" class="cosmetic-shop-timer" aria-live="polite">{{ view.shopTimer }}</div>
-            <div id="cosmeticShopOffers" class="cosmetic-shop-offers">
-                <template v-for="offer of view.offers" :key="offer.index">
-                    <div v-if="offer.hidden" class="cosmetic-offer cosmetic-offer--hidden" :class="{ 'cosmetic-offer--next': offer.next }">?</div>
-                    <div v-else-if="offer.empty" class="cosmetic-offer cosmetic-offer--empty">Все предметы открыты</div>
-                    <div v-else class="cosmetic-offer" :class="['cosmetic-offer--' + offer.type, { 'cosmetic-offer--arrive': offer.arriving }]"
-                         tabindex="0" role="button" @click="game.CosmeticShop.openItem(offer.index)"
-                         @keydown.enter.self.prevent="game.CosmeticShop.openItem(offer.index)"
-                         @keydown.space.self.prevent="game.CosmeticShop.openItem(offer.index)">
-                        <span v-if="offer.badge" v-html="offer.badge"></span>
+            <div class="cosmetic-shop-header">
+                <div id="cosmeticShopTimer" class="cosmetic-shop-timer" role="timer">{{ view.shopTimer }}</div>
+                <div v-if="deck.length" class="cosmetic-shop-count">Карт осталось: {{ deck.length }}</div>
+            </div>
+            <div id="cosmeticShopOffers" ref="offerGrid" class="cosmetic-shop-offers" :style="{ '--card-back': cardBack }">
+                <div v-for="(offer, slot) of slots" :key="offer.index" class="cosmetic-slot" :class="{ 'cosmetic-slot--waiting': offer.hidden }">
+                    <template v-if="slot === 0 && deck.length">
+                        <span v-for="(card, layer) of deck.slice(1, 4)" :key="card.index"
+                              class="cosmetic-card-back cosmetic-deck-layer" :style="{ '--layer': layer + 1 }" aria-hidden="true"></span>
+                    </template>
+                    <span v-if="tab === 'shopTabCosmetics' && deck[0]?.index === offer.index"
+                          :key="'flight-' + view.shopDealRun" class="cosmetic-flight" aria-hidden="true">
+                        <span class="cosmetic-deck-flip">
+                            <span class="cosmetic-card-back cosmetic-deck-face"></span>
+                            <span class="cosmetic-deck-face cosmetic-deck-mystery"><span class="cosmetic-question"></span></span>
+                        </span>
+                    </span>
+                    <button v-if="!offer.hidden" type="button" class="cosmetic-offer"
+                            :class="['cosmetic-offer--' + offer.type, { 'cosmetic-offer--arrive': offer.arriving }]"
+                            @click="game.CosmeticShop.openItem(offer.index)">
+                        <span v-if="offer.badge" class="cosmetic-offer-label" v-html="offer.badge"></span>
                         <span class="cosmetic-offer-art" v-html="offer.art"></span>
                         <strong>{{ offer.name }}</strong>
                         <span class="cosmetic-offer-rarity">{{ offer.rarity }}</span>
                         <span class="cosmetic-offer-price" v-html="offer.price"></span>
-                        <button type="button" class="btn btn-buy cosmetic-offer-buy" :disabled="offer.disabled">{{ offer.action }}</button>
-                    </div>
-                </template>
+                        <span class="btn btn-secondary shop-buy-button cosmetic-offer-buy">{{ offer.action }}</span>
+                    </button>
+                </div>
             </div>
+            <p v-if="!slots.length" class="cosmetic-shop-empty">На сегодня предложений больше нет</p>
         </div>
 
         <!-- LIMITED TAB -->
@@ -218,10 +291,9 @@ defineEmits(['close']);
         <div id="cosmeticItemTitle" class="cosmetic-item-title">{{ view.cosmetic.title }}</div>
         <div id="cosmeticItemArt" class="cosmetic-item-art" v-html="view.cosmetic.art"></div>
         <div id="cosmeticItemName" class="cosmetic-item-name">{{ view.cosmetic.name }}</div>
-        <div id="cosmeticItemRarity" class="cosmetic-item-rarity">{{ view.cosmetic.rarity }}</div>
         <div id="cosmeticItemPrice" class="cosmetic-item-price" v-html="view.cosmetic.price"></div>
-        <button id="cosmeticItemBuy" v-if="!view.cosmetic.success" :disabled="view.cosmetic.disabled" @click="game.CosmeticShop.buySelected()" class="btn btn-buy">{{ view.cosmetic.action }}</button>
-        <button id="cosmeticItemClose" @click="game.CosmeticShop.closeItem()" class="btn btn-secondary">{{ view.cosmetic.close }}</button>
+        <button id="cosmeticItemBuy" v-if="!view.cosmetic.success" :disabled="view.cosmetic.disabled" @click="game.CosmeticShop.buySelected()" class="btn btn-secondary shop-buy-button">{{ view.cosmetic.action }}</button>
+        <button id="cosmeticItemClose" @click="game.CosmeticShop.closeItem()" class="btn btn-secondary dialog-close-button">{{ view.cosmetic.close }}</button>
     </div>
 </div>
 </template>

@@ -50,6 +50,22 @@ test('container slot and cosmetic tables total 100 percent', () => {
     assert.deepEqual(Array.from(configs.alpha.backgrounds), [50, 50]);
 });
 
+test('avatar names match the artwork used by the shared profile and reward renderer', () => {
+    const { ctx } = setup();
+    for (const [id, emoji, label] of [
+        ['portrait:yeti', '🦍', 'Горилла'],
+        ['portrait:armadillo', '🦔', 'Ёж'],
+        ['new-icon:unique-pirate', '🏴‍☠️', 'Пиратский флаг']
+    ]) {
+        assert.equal(ctx.profileAvatarName(id), label);
+        const markup = ctx.profileAvatarMarkup(id, 64);
+        assert.ok(markup.includes(emoji));
+        assert.ok(markup.includes('aria-label="' + label + '"'));
+    }
+    const tiers = vm.runInContext('PROFILE_AVATAR_TIERS', ctx);
+    for (const id of Object.values(tiers).flat()) assert.notEqual(ctx.profileAvatarName(id), 'Иконка', id);
+});
+
 test('background drops and currency icons register generated artwork, and menu assets are present', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
     const { ctx } = setup();

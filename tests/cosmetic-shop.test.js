@@ -16,6 +16,7 @@ function setup(initial = {}, start = Date.UTC(2026, 0, 1, 9)) {
     class Clock extends Date { static now() { return now; } }
     const list = (prefix, count) => Array.from({ length: count }, (_, i) => prefix + i);
     const context = {
+        URL, document: { baseURI: 'https://example.test/game/index.html#/shop' },
         window: { matchMedia: () => ({ matches: false }), saveActiveProfile() {} },
         gameStorage: { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) },
         gameView: {}, Math: random, Date: Clock, coins: Number(data.get('tankCoins') || 0),
@@ -55,18 +56,31 @@ test('refresh uses 08:00 UTC, including missed days and an open shop', () => {
     const env = setup({}, before);
     env.shop.open();
     const previous = env.shop.getState().period;
+    const previousBack = env.view.shopCardBack;
     assert.equal(env.shop.formatRemaining(env.shop.remainingAt(before)), '00:00:01');
     assert.equal(env.view.offers.length, 8);
     env.setNow(before + 1000);
     [...env.intervals.values()][0]();
     assert.equal(env.shop.getState().period, previous + 1);
+    assert.equal(env.view.shopCardBack, (previousBack + 1) % 4);
     assert.match(env.view.shopTimer, /24:00:00/);
     env.setNow(before + 4 * 86400000 + 1000);
     [...env.intervals.values()][0]();
     assert.equal(env.shop.getState().period, previous + 5);
+    assert.equal(env.view.shopCardBack, (previousBack + 1) % 4);
     env.shop.close();
     assert.equal(env.timers.size, 0);
     assert.equal(env.intervals.size, 0);
+});
+
+test('card back URLs use the game root even when the stylesheet has a different path', () => {
+    const { shop } = setup();
+    const cardBacks = ['armor', 'moon', 'sun', 'compass'];
+    for (const [design, name] of cardBacks.entries()) {
+        const file = 'pictures/webp/cosmetic-card-backs/' + name + '.webp';
+        assert.equal(shop.cardBackArt(design), 'url("https://example.test/game/' + file + '")');
+        assert.ok(fs.existsSync(path.join(__dirname, '..', file)), file);
+    }
 });
 
 test('reveal persists, purchases spend coins once and survive reload', () => {
@@ -183,6 +197,43 @@ test('a partially exhausted collection redistributes weights and leaves unused p
     const offers = env.shop.getState().offers;
     assert.equal(offers[0].id, rare.at(-1));
     assert.deepEqual(Array.from(offers.slice(1)), Array(7).fill(null));
+    env.shop.open();
+    assert.equal(env.view.offers.filter(card => card.hidden).length, 1);
+    assert.equal(env.view.shopStackIndex, 0);
+    env.advanceReveal();
+    assert.equal(env.shop.getState().revealed, true);
+    assert.equal(env.timers.size, 0);
+    env.shop.close();
+});
+
+test('reopening resumes the saved deck from the next unowned offer', () => {
+    const env = setup({ tankAvatarUnlocks: '[]' });
+    env.shop.open();
+    env.advanceReveal();
+    env.shop.close();
+    assert.equal(env.timers.size, 0);
+    env.data.set('tankAvatarUnlocks', '["r1"]');
+    const reload = setup(Object.fromEntries(env.data));
+    reload.shop.open();
+    assert.equal(reload.view.shopCardBack, env.view.shopCardBack);
+    assert.equal(reload.view.offers.find(card => card.hidden).index, 2);
+    reload.advanceReveal();
+    assert.equal(reload.view.offers.find(card => card.arriving).index, 2);
+    assert.equal(reload.shop.getState().revealedCount, 3);
+    reload.shop.close();
+});
+
+test('a cosmetic unlocked while dealing is skipped without a stale reveal', () => {
+    const env = setup();
+    env.shop.open();
+    env.data.set('tankAvatarUnlocks', '["r0"]');
+    [...env.intervals.values()][0]();
+    assert.equal(env.timers.size, 1);
+    assert.equal(env.view.offers.find(card => card.hidden).index, 1);
+    env.advanceReveal();
+    assert.equal(env.view.offers.find(card => card.arriving).index, 1);
+    assert.equal(env.shop.getState().revealedCount, 2);
+    env.shop.close();
 });
 
 test('reduced motion reveals offers immediately and reopening does not reroll', () => {
@@ -252,10 +303,10 @@ test('cosmetic cards and confirmation show named icons and backgrounds', () => {
     env.context.PROFILE_BACKGROUNDS.b0 = 'Сталь';
     env.shop.open();
     assert.equal(env.view.offers[0].name, 'Скрещённые мечи');
-    assert.equal(env.view.offers[1].name, 'Радар');
+    assert.equal(env.view.offers[1].name, 'Спутниковая тарелка');
     assert.match(env.view.offers[2].name, /Фон Сталь/);
     env.shop.openItem(env.view.offers[1].index);
-    assert.equal(env.view.cosmetic.name, 'Радар');
+    assert.equal(env.view.cosmetic.name, 'Спутниковая тарелка');
     env.shop.closeItem();
     env.shop.openItem(env.view.offers[2].index);
     assert.equal(env.view.cosmetic.name, 'Фон Сталь');
@@ -277,6 +328,29 @@ test('manual refresh replaces offers and restarts reveal without losing purchase
     assert.equal(env.context.coins, 1000);
     assert.equal(env.timers.size, 1);
     env.shop.close();
+});
+
+test('manual and daily refresh roll new promotions and update their shop labels', () => {
+    const reset = Date.UTC(2026, 0, 1, 8);
+    const env = setup({}, reset - 1000);
+    env.context.window.matchMedia = () => ({ matches: true });
+    env.shop.showShop();
+    env.shop.open();
+    assert.equal(env.view.shopBadges, '');
+
+    env.rolls.push(...Array(16).fill(0), .88, 0);
+    env.shop.refresh();
+    assert.equal(env.shop.getState().offers[0].price, 100);
+    assert.match(env.view.shopBadges, /SALE 80%/);
+    assert.match(env.view.offers[0].badge, /SALE 80%/);
+
+    env.setNow(reset);
+    env.rolls.push(...Array(16).fill(0), .97, 0);
+    for (const tick of env.intervals.values()) tick();
+    assert.equal(env.shop.getState().offers[0].price, 0);
+    assert.match(env.view.shopBadges, /GIFT/);
+    assert.match(env.view.offers[0].badge, /GIFT/);
+    env.shop.hideShop();
 });
 
 test('one assortment-wide roll picks at most one sale or gift', () => {
@@ -303,33 +377,35 @@ test('gift costs no coins and sale labels appear in the tab, cards and confirmat
     const env = setup({ tankCoins: '0' });
     env.rolls.push(...Array(16).fill(0), .99, 0);
     env.shop.showShop();
-    assert.match(env.view.shopBadges, /ПОДАРОК/);
+    assert.match(env.view.shopBadges, /GIFT/);
     assert.doesNotMatch(env.view.shopBadges, /SALE/);
     env.shop.open();
     for (let i = 0; i < 8; i++) env.advanceReveal();
-    assert.match(env.view.offers[0].badge, /ПОДАРОК/);
+    assert.match(env.view.offers[0].badge, /GIFT/);
     assert.doesNotMatch(env.view.offers[1].badge, /SALE/);
     assert.doesNotMatch(env.view.offers[0].name, /Иконка профиля 1/);
     env.shop.openItem(env.view.offers[0].index);
-    assert.match(env.view.cosmetic.price, /ПОДАРОК/);
+    assert.match(env.view.cosmetic.price, /GIFT/);
     assert.equal(env.view.cosmetic.close, 'Отмена');
     env.shop.buySelected();
     assert.equal(env.context.coins, 0);
     assert.equal(env.view.offers.length, 7);
-    assert.doesNotMatch(env.view.shopBadges, /ПОДАРОК/);
+    assert.doesNotMatch(env.view.shopBadges, /GIFT/);
     assert.equal(env.view.shopBadges, '');
     env.shop.hideShop();
     assert.equal(env.intervals.size, 0);
 });
 
 test('discounted purchases deduct the shown price and cancellation leaves progress untouched', () => {
-    for (const [roll, price] of [[.75,250], [.875,100]]) {
+    for (const [roll, price, discount] of [[.75,250,50], [.875,100,80]]) {
         const env = setup({ tankCoins: '500' });
         env.rolls.push(...Array(16).fill(0), roll, 0);
         env.shop.open();
         for (let i = 0; i < 8; i++) env.advanceReveal();
         env.shop.openItem(env.view.offers[0].index);
         assert.equal(env.view.cosmetic.action, 'Купить');
+        assert.ok(env.view.offers[0].badge.includes('SALE ' + discount + '%'));
+        assert.ok(env.view.cosmetic.price.includes('SALE ' + discount + '%'));
         assert.match(env.view.cosmetic.price, new RegExp(String(price) + ' монет'));
         env.shop.closeItem();
         assert.equal(env.context.coins, 500);
